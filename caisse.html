@@ -197,10 +197,11 @@ const S = {
   sb:null, level:null, me:null, tab:LS.get('caisse.tab', 'bord'),
   projets:new Map(), actifs:[], ouvriers:[], categories:[], alims:[], avances:[], depenses:[], messages:new Map(),
   soldes:[], principal:null, reglages:{}, people:new Map(), pstat:[], acces:[], users:[],
-  f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:''},
+  f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:''},
 };
 const canWrite = () => S.level === 'super' || S.level === 'gestionnaire';
 const isSuper = () => S.level === 'super';
+const MODES = {especes:'Espèces', cheque:'Chèque', virement:'Virement'};
 const LEVEL_LABEL = {super:'Super admin', gestionnaire:'Gestion caisse', lecture:'Lecture seule'};
 
 function setSync(msg, warn){ const el = $('#sync'); el.textContent = msg || ''; el.classList.toggle('warn', !!warn); }
@@ -320,7 +321,7 @@ function viewBord(){
   ${viewAlertes()}
   <div class="kpis">
     <div class="kpi"><div class="l">Caisse principale</div><div class="v ${Number(p.solde) < 0 ? 'neg' : ''}">${dh(p.solde)}</div>
-      <div class="s">Alimentations ${dh(p.alimentations)} − avances ${dh(p.avances)} − paiements directs ${dh(p.depenses_directes)}</div></div>
+      <div class="s">Alimentations ${dh(p.alimentations)} − avances ${dh(p.avances)} − paiements directs en espèces ${dh(p.depenses_directes)}${Number(p.depenses_cheque_virement) ? `<br>Hors caisse : ${dh(p.depenses_cheque_virement)} payés par chèque ou virement` : ''}</div></div>
     <div class="kpi"><div class="l">Argent chez les intervenants</div><div class="v">${dh(chezOuvriers)}</div>
       <div class="s">${dus ? `La société doit ${dh(dus)} aux intervenants en négatif` : 'Aucun intervenant en négatif'}</div></div>
     <div class="kpi"><div class="l">Dépenses validées ce mois</div><div class="v">${dh(moisDep)}</div><div class="s">depuis le ${fmtDate(m0)}</div></div>
@@ -397,9 +398,9 @@ function viewValider(){
 
 function movements(){
   const rows = [];
-  S.alims.forEach(a => rows.push({k:'alim', id:a.id, date:a.date_op, created:a.created_at, type:'Alimentation', ouvrier:'', projet:'', cat:'', libelle:[a.origine, a.note].filter(Boolean).join(' · '), entree:Number(a.montant), sortie:0, statut:'validee', raw:a}));
-  S.avances.forEach(a => rows.push({k:'avance', id:a.id, date:a.date_op, created:a.created_at, type:'Avance', ouvrier:a.ouvrier_id, projet:a.project_id || '', cat:'', libelle:a.note, entree:0, sortie:Number(a.montant), statut:'validee', raw:a}));
-  S.depenses.forEach(d => rows.push({k:'depense', id:d.id, date:d.date_op, created:d.created_at, type:d.payeur === 'direct' ? 'Paiement direct' : 'Dépense intervenant', ouvrier:d.ouvrier_id || '', projet:d.project_id || '', cat:d.categorie_id || '', libelle:d.libelle, entree:0, sortie:Number(d.montant || 0), statut:d.statut, raw:d}));
+  S.alims.forEach(a => rows.push({k:'alim', id:a.id, date:a.date_op, created:a.created_at, type:'Alimentation', ouvrier:'', projet:'', cat:'', libelle:[a.origine, a.note].filter(Boolean).join(' · '), entree:Number(a.montant), sortie:0, statut:'validee', mode:'especes', ref:'', raw:a}));
+  S.avances.forEach(a => rows.push({k:'avance', id:a.id, date:a.date_op, created:a.created_at, type:'Avance', ouvrier:a.ouvrier_id, projet:a.project_id || '', cat:'', libelle:a.note, entree:0, sortie:Number(a.montant), statut:'validee', mode:'especes', ref:'', raw:a}));
+  S.depenses.forEach(d => rows.push({k:'depense', id:d.id, date:d.date_op, created:d.created_at, type:d.payeur === 'direct' ? 'Paiement direct' + ((d.mode || 'especes') !== 'especes' ? ' · ' + MODES[d.mode] + (d.reference ? ' n° ' + d.reference : '') : '') : 'Dépense intervenant', ouvrier:d.ouvrier_id || '', projet:d.project_id || '', cat:d.categorie_id || '', libelle:d.libelle, entree:0, sortie:Number(d.montant || 0), statut:d.statut, mode:d.mode || 'especes', ref:d.reference || '', raw:d}));
   // Transfert entre intervenants : ne touche pas la caisse principale (ni entrée ni sortie) ;
   // le montant est dans le libellé. Visible avec le filtre de l'un ou l'autre intervenant.
   S.transferts.forEach(t => rows.push({k:'transfert', id:t.id, date:t.date_op, created:t.created_at, type:'Transfert', ouvrier:t.de_ouvrier_id, ouvrier2:t.vers_ouvrier_id, projet:'', cat:'',
@@ -409,7 +410,7 @@ function movements(){
 function filteredMovements(){
   const f = S.f;
   return movements().filter(r => (!f.du || r.date >= f.du) && (!f.au || r.date <= f.au) && (!f.type || r.k === f.type)
-    && (!f.projet || r.projet === f.projet) && (!f.ouvrier || r.ouvrier === f.ouvrier || r.ouvrier2 === f.ouvrier) && (!f.cat || r.cat === f.cat) && (!f.statut || r.statut === f.statut));
+    && (!f.projet || r.projet === f.projet) && (!f.ouvrier || r.ouvrier === f.ouvrier || r.ouvrier2 === f.ouvrier) && (!f.cat || r.cat === f.cat) && (!f.statut || r.statut === f.statut) && (!f.mode || r.mode === f.mode));
 }
 const STATUT = {validee:['Validée', 'p-ok'], a_valider:['À valider', 'p-warn'], rejetee:['Rejetée', 'p-bad']};
 function viewMvt(){
@@ -424,6 +425,7 @@ function viewMvt(){
     <select data-f="ouvrier" aria-label="Intervenant">${ouvOptions(f.ouvrier, 'Tous les intervenants')}</select>
     <select data-f="cat" aria-label="Catégorie"><option value="">Toutes les catégories</option>${S.categories.map(c => `<option value="${esc(c.id)}" ${f.cat === c.id ? 'selected' : ''}>${esc(c.nom)}</option>`).join('')}</select>
     <select data-f="statut" aria-label="Statut"><option value="">Tous les statuts</option>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${f.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select data-f="mode" aria-label="Mode de paiement"><option value="">Tous les modes</option>${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${f.mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <button class="btn sm" type="button" id="resetF">Effacer les filtres</button>
   </div>
   ${rows.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>Type</th><th>Intervenant</th><th>Projet</th><th>Catégorie</th><th>Libellé</th><th class="num">Entrée</th><th class="num">Sortie</th><th>Statut</th></tr></thead><tbody>
@@ -604,7 +606,7 @@ function bindView(){
       for(const c of cards){ const r = await S.sb.from('caisse_depenses').update({montant:Number(c.vals.montant), project_id:c.vals.project_id, categorie_id:c.vals.categorie_id, libelle:c.vals.libelle || '', statut:'validee'}).eq('id', c.id); if(r.error) ko++; }
       await refresh(); setSync(ko ? `${cards.length - ko} validée(s), ${ko} en erreur.` : `${cards.length} dépense(s) validée(s).`, !!ko); return;
     }
-    if(t.id === 'resetF'){ S.f = {du:'', au:'', type:'', projet:'', ouvrier:'', cat:'', statut:''}; render(); return; }
+    if(t.id === 'resetF'){ S.f = {du:'', au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:''}; render(); return; }
     if(t.id === 'exportXlsx'){ exportXlsx(t); return; }
     // réglages
     if(t.id === 'accesAdd'){
@@ -684,10 +686,18 @@ function openForm(kind, id, override){
       <label class="f"><span>Projet (optionnel)</span><select name="project_id" ${dis}>${projOptions(cur.project_id, {empty:'— Aucun projet précis —'})}</select></label>
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>`;
   } else if(kind === 'depense'){
-    const payeur = cur.payeur || 'ouvrier';
+    const payeur = cur.payeur || 'ouvrier', mode = cur.mode || 'especes';
+    // N° de chèque / référence : la gestion peut le compléter même sur un paiement verrouillé.
+    const refSeul = !editable && id && canWrite() && payeur === 'direct' && mode !== 'especes';
+    const refDis = editable || refSeul ? '' : 'disabled';
     title = id ? 'Dépense' : 'Nouvelle dépense';
     body = `<div class="seg" role="radiogroup" aria-label="Qui a payé ?"><label><input type="radio" name="payeur" value="ouvrier" ${payeur === 'ouvrier' ? 'checked' : ''} ${dis}>Payé par un intervenant</label><label><input type="radio" name="payeur" value="direct" ${payeur === 'direct' ? 'checked' : ''} ${dis}>Payé en direct</label></div>
       <label class="f" id="fOuvrier" ${payeur === 'direct' ? 'hidden' : ''}><span>Intervenant</span><select name="ouvrier_id" ${dis}>${ouvOptions(cur.ouvrier_id)}</select></label>
+      <div class="frow" id="fMode" ${payeur === 'direct' ? '' : 'hidden'}>
+        <label class="f"><span>Mode de paiement</span><select name="mode" ${dis}>${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="f" id="fRef" ${mode === 'especes' ? 'hidden' : ''}><span id="fRefL">${mode === 'virement' ? 'Référence du virement' : 'N° de chèque'} (peut être ajouté plus tard)</span>
+          <span style="display:flex;gap:6px"><input type="text" name="reference" maxlength="60" value="${esc(cur.reference || '')}" ${refDis} style="flex:1">${refSeul ? '<button class="btn sm" type="button" id="refSave">Enregistrer le n°</button>' : ''}</span></label>
+      </div>
       <div class="frow">${dateF}${montantF}</div>
       <label class="f"><span>Projet</span><select name="project_id" required ${dis}>${projOptions(cur.project_id)}</select></label>
       <label class="f"><span>Catégorie</span><select name="categorie_id" required ${dis}>${catOptions(cur.categorie_id)}</select></label>
@@ -714,8 +724,20 @@ function openForm(kind, id, override){
   const by = cur.created_by ? `<span class="muted small">Saisi par ${esc(personName(cur.created_by) || '—')}</span>` : '';
   form.innerHTML = `<h3>${esc(title)}</h3>${body}${verrou ? '<p class="muted small" style="margin:0">🔒 Mouvement enregistré : seul le super admin peut le modifier ou le supprimer.</p>' : ''}<p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts">${id && editable && isSuper() ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}${by}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
-  form.onchange = e => { if(e.target.name === 'payeur') form.querySelector('#fOuvrier').hidden = e.target.value === 'direct'; };
-  form.onclick = e => { const j = e.target.closest('[data-justif-dlg]'); if(j) openJustif(j.dataset.justifDlg); };
+  form.onchange = e => {
+    if(e.target.name === 'payeur'){ form.querySelector('#fOuvrier').hidden = e.target.value === 'direct'; form.querySelector('#fMode').hidden = e.target.value !== 'direct'; }
+    if(e.target.name === 'mode'){ form.querySelector('#fRef').hidden = e.target.value === 'especes'; form.querySelector('#fRefL').textContent = (e.target.value === 'virement' ? 'Référence du virement' : 'N° de chèque') + ' (peut être ajouté plus tard)'; }
+  };
+  form.onclick = async e => {
+    const j = e.target.closest('[data-justif-dlg]'); if(j) openJustif(j.dataset.justifDlg);
+    if(e.target.id === 'refSave'){
+      e.target.disabled = true;
+      const r = await S.sb.rpc('caisse_maj_reference', {p_depense:id, p_reference:form.reference.value});
+      e.target.disabled = false;
+      if(r.error){ $('#dlgErr').textContent = friendly(r.error); return; }
+      dlg.close(); await refresh(); setSync('Numéro enregistré.');
+    }
+  };
   $('#dlgCancel').onclick = () => dlg.close();
   if($('#dlgDel')) $('#dlgDel').onclick = async () => {
     if(!confirm('Supprimer définitivement cette ligne ? L’historique garde une trace de la suppression.')) return;
@@ -742,6 +764,8 @@ function openForm(kind, id, override){
     if(kind === 'avance'){ row.ouvrier_id = g('ouvrier_id'); row.project_id = g('project_id') || null; row.note = g('note'); if(!row.ouvrier_id){ err.textContent = 'Choisis l’intervenant.'; return; } }
     if(kind === 'depense'){
       row.payeur = g('payeur') || 'ouvrier'; row.ouvrier_id = row.payeur === 'ouvrier' ? (g('ouvrier_id') || null) : null;
+      row.mode = row.payeur === 'direct' ? (g('mode') || 'especes') : 'especes';
+      row.reference = row.mode === 'especes' ? '' : g('reference');
       row.project_id = g('project_id') || null; row.categorie_id = g('categorie_id') || null; row.libelle = g('libelle');
       row.statut = id ? g('statut') : 'validee';
       if(row.payeur === 'ouvrier' && !row.ouvrier_id){ err.textContent = 'Choisis l’intervenant qui a payé.'; return; }
@@ -790,10 +814,10 @@ async function exportXlsx(btn){
     const X = await loadXlsx();
     const serial = iso => { const [y, m, d] = iso.split('-').map(Number); return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5; };
     const data = rows.map(r => ({'Date':serial(r.date), 'Type':r.type, 'Intervenant':r.ouvrier ? ouvName(r.ouvrier) : '', 'Projet':r.projet ? projName(r.projet) : '',
-      'Catégorie':r.cat ? (catOf(r.cat) || {}).nom || '' : '', 'Libellé':r.libelle || '', 'Entrée':r.entree || null, 'Sortie':r.sortie || null, 'Statut':STATUT[r.statut][0]}));
+      'Catégorie':r.cat ? (catOf(r.cat) || {}).nom || '' : '', 'Libellé':r.libelle || '', 'Entrée':r.entree || null, 'Sortie':r.sortie || null, 'Statut':STATUT[r.statut][0], 'Mode':r.mode ? MODES[r.mode] : '', 'N° chèque / référence':r.ref || ''}));
     const ws = X.utils.json_to_sheet(data);
     for(let i = 1; i <= data.length; i++){ const c = ws[X.utils.encode_cell({r:i, c:0})]; if(c) c.z = 'dd/mm/yyyy'; ['G', 'H'].forEach(col => { const x = ws[col + (i + 1)]; if(x) x.z = '#,##0.00'; }); }
-    ws['!cols'] = [12, 16, 18, 30, 24, 36, 12, 12, 11].map(wch => ({wch}));
+    ws['!cols'] = [12, 16, 18, 30, 24, 36, 12, 12, 11, 10, 18].map(wch => ({wch}));
     ws['!autofilter'] = {ref:ws['!ref']};
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Mouvements');
     X.writeFile(wb, `caisse-mouvements-${todayISO()}.xlsx`);
