@@ -339,11 +339,24 @@ function alertes(){
   const limite = new Date(Date.now() - JOURS_A_VALIDER * 864e5).toISOString();
   const vieux = S.depenses.filter(d => d.statut === 'a_valider' && d.created_at < limite).length;
   if(vieux) out.push({n:'orange', t:`${vieux} dépense${vieux > 1 ? 's attendent' : ' attend'} une validation depuis plus de ${JOURS_A_VALIDER} jours.`, go:'valider'});
+  const ech = echeances();
+  if(ech.retard.length) out.push({n:'rouge', t:`${ech.retard.length} facture${ech.retard.length > 1 ? 's' : ''} fournisseur${ech.retard.length > 1 ? 's' : ''} en retard : ${dh(ech.retard.reduce((a, f) => a + f.reste, 0))} restent à payer.`, go:'factures-retard'});
+  if(ech.bientot.length) out.push({n:'orange', t:`${ech.bientot.length} facture${ech.bientot.length > 1 ? 's arrivent' : ' arrive'} à échéance dans les ${JOURS_ECHEANCE} jours : ${dh(ech.bientot.reduce((a, f) => a + f.reste, 0))}.`});
   return out;
+}
+// Factures fournisseurs validées qui restent à payer : en retard, ou à échéance dans les 7 jours.
+const JOURS_ECHEANCE = 7;
+function echeances(){
+  const et = etatFactures(), today = todayISO();
+  const limite = new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Casablanca'}).format(new Date(Date.now() + JOURS_ECHEANCE * 864e5));
+  const aPayer = S.factures.filter(f => f.statut === 'validee' && et.get(f.id).reste > 0).map(f => ({...f, reste:et.get(f.id).reste}));
+  const retard = aPayer.filter(f => f.echeance && f.echeance < today);
+  const bientot = aPayer.filter(f => f.echeance && f.echeance >= today && f.echeance <= limite);
+  return {et, aPayer, retard, bientot, total:aPayer.reduce((a, f) => a + f.reste, 0)};
 }
 function viewAlertes(){
   const a = alertes(); if(!a.length) return '';
-  const lien = {projets:'Voir les projets', valider:'Ouvrir la file', ouvriers:'Voir les intervenants'};
+  const lien = {projets:'Voir les projets', valider:'Ouvrir la file', ouvriers:'Voir les intervenants', 'factures-retard':'Voir les factures en retard'};
   return `<div class="alertes" role="status">${a.map(x => `<div class="alerte ${x.n}"><span aria-hidden="true">${x.n === 'rouge' ? '⚠️' : x.n === 'orange' ? '⏳' : 'ℹ️'}</span><span>${x.t}${x.go ? ` <button class="linkbtn" type="button" data-goto="${x.go}">${lien[x.go]}</button>` : ''}</span></div>`).join('')}</div>`;
 }
 
@@ -355,16 +368,20 @@ function viewBord(){
   const moisDep = S.depenses.filter(d => d.statut === 'validee' && d.date_op >= m0).reduce((a, d) => a + Number(d.montant || 0), 0);
   const nbVal = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length + S.factures.filter(f => f.statut === 'a_valider').length;
   const rows = S.soldes.filter(s => s.actif || Number(s.avances) || Number(s.depenses)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  const ech = echeances(), urgentes = [...ech.retard, ...ech.bientot].sort((a, b) => a.echeance.localeCompare(b.echeance));
   return `<div class="head"><h2>Tableau de bord</h2>${addButtons()}</div>
   ${viewAlertes()}
   <div class="kpis">
     <div class="kpi"><div class="l">Caisse principale</div><div class="v ${Number(p.solde) < 0 ? 'neg' : ''}">${dh(p.solde)}</div>
       <div class="s">Alimentations ${dh(p.alimentations)} − avances ${dh(p.avances)} − paiements directs en espèces ${dh(p.depenses_directes)}${Number(p.paiements_fournisseurs) ? ` − fournisseurs en espèces ${dh(p.paiements_fournisseurs)}` : ''}${(Number(p.depenses_cheque_virement) + Number(p.paiements_fournisseurs_cheque_virement || 0)) ? `<br>Hors caisse : ${dh(Number(p.depenses_cheque_virement) + Number(p.paiements_fournisseurs_cheque_virement || 0))} payés par chèque ou virement` : ''}</div></div>
+    <div class="kpi"><div class="l">Factures à payer</div><div class="v ${ech.retard.length ? 'neg' : ''}">${dh(ech.total)}</div>
+      <div class="s">${ech.aPayer.length ? `${ech.aPayer.length} facture${ech.aPayer.length > 1 ? 's' : ''}${ech.retard.length ? ` · <b class="neg">${ech.retard.length} en retard</b>` : ''} · <button class="linkbtn" type="button" data-goto="factures">Voir</button>` : 'Aucune facture à payer'}</div></div>
     <div class="kpi"><div class="l">Argent chez les intervenants</div><div class="v">${dh(chezOuvriers)}</div>
       <div class="s">${dus ? `La société doit ${dh(dus)} aux intervenants en négatif` : 'Aucun intervenant en négatif'}</div></div>
     <div class="kpi"><div class="l">Dépenses validées ce mois</div><div class="v">${dh(moisDep)}</div><div class="s">depuis le ${fmtDate(m0)}</div></div>
     <div class="kpi"><div class="l">À valider</div><div class="v">${nbVal}</div><div class="s">${nbVal ? '<button class="linkbtn" type="button" data-goto="valider">Ouvrir la file</button>' : 'Rien en attente'}</div></div>
   </div>
+  ${urgentes.length ? `<h3>Échéances fournisseurs <span class="muted small">en retard ou dans les ${JOURS_ECHEANCE} jours</span></h3>${lignesFactures(urgentes, ech.et, true)}<div style="height:22px"></div>` : ''}
   <h3>Solde par intervenant</h3>
   ${rows.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Intervenant</th><th class="num">Avances reçues</th><th class="num">Dépenses validées</th><th class="num">Solde en main</th><th class="num">À valider</th></tr></thead><tbody>
     ${rows.map(s => `<tr class="row" data-ouvrier="${esc(s.ouvrier_id)}"><td>${esc(s.nom)}${s.actif ? '' : ' <span class="pill p-gray">inactif</span>'}</td><td class="num">${dh(s.avances)}</td><td class="num">${dh(s.depenses)}</td>
@@ -728,7 +745,8 @@ function bindView(){
   const v = $('#view');
   v.onclick = async e => {
     const t = e.target;
-    const go = t.closest('[data-goto]'); if(go){ setTab(go.dataset.goto); return; }
+    const go = t.closest('[data-goto]');
+    if(go){ if(go.dataset.goto === 'factures-retard'){ S.ff = {fournisseur:'', projet:'', etat:'retard'}; setTab('factures'); } else setTab(go.dataset.goto); return; }
     const li = t.closest('[data-lien]'); if(li){ ouvrirLien(li.dataset.lien); return; }
     const nw = t.closest('[data-new]'); if(nw){ openForm(nw.dataset.new); return; }
     const j = t.closest('[data-justif]'); if(j){ openJustif(j.dataset.justif); return; }
