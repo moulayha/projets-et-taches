@@ -288,7 +288,7 @@ async function charger(){
   $('#nom').textContent = d.nom;
   const neg = d.solde < 0;
   $('#solde').classList.toggle('neg', neg);
-  $('#soldeL').textContent = neg ? '🔴 الشركة كتسالك' : '💰 عندك';
+  $('#soldeL').textContent = neg ? '🔴 كتسال لشركة' : '💰 عندك';
   $('#soldeV').textContent = fmt(Math.abs(d.solde));
   $('#attente').hidden = !(d.attente > 0);
   $('#attente').innerHTML = `⏳ <span class="num">${fmt(d.attente)}</span> درهم كتسنى التأكيد`;
