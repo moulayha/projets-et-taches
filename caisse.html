@@ -169,6 +169,8 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
       <button type="button" role="tab" data-tab="mvt">Mouvements</button>
       <button type="button" role="tab" data-tab="projets">Projets</button>
       <button type="button" role="tab" data-tab="ouvriers">Intervenants</button>
+      <button type="button" role="tab" data-tab="fournisseurs">Fournisseurs</button>
+      <button type="button" role="tab" data-tab="factures">Factures</button>
       <button type="button" role="tab" data-tab="reglages" id="tabReglages" hidden>Réglages</button>
     </nav>
     <section id="view" role="tabpanel"></section>
@@ -198,6 +200,7 @@ const S = {
   projets:new Map(), actifs:[], ouvriers:[], categories:[], alims:[], avances:[], depenses:[], messages:new Map(),
   soldes:[], principal:null, reglages:{}, people:new Map(), pstat:[], acces:[], users:[],
   f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:''},
+  fournisseurs:[], factures:[], paiements:[], fsel:null, ff:{fournisseur:'', projet:'', etat:''},
 };
 const canWrite = () => S.level === 'super' || S.level === 'gestionnaire';
 const isSuper = () => S.level === 'super';
@@ -213,6 +216,10 @@ function friendly(err){
   if(/telephone/.test(m) && /check/i.test(m)) return 'Numéro invalide : écris-le au format international, par exemple +212612345678.';
   if(/duplicate key/i.test(m) && /telephone/.test(m)) return 'Ce numéro est déjà utilisé par un autre intervenant.';
   if(/duplicate key/i.test(m) && /nom_court/.test(m)) return 'Ce nom court est déjà utilisé par un autre projet.';
+  if(/duplicate key/i.test(m) && /caisse_fournisseurs_nom/.test(m)) return 'Un fournisseur porte déjà ce nom.';
+  if(/caisse_factures_validee_ck/.test(m)) return 'Pour une facture, il faut le fournisseur, le montant, le projet et la catégorie.';
+  if(/caisse_paiements_payeur_ck/.test(m)) return 'Un paiement fait par un intervenant est en espèces : choisis l’intervenant.';
+  if(/caisse_paiements_validee_ck/.test(m)) return 'Choisis le fournisseur.';
   if(/foreign key|violates.*restrict/i.test(m)) return 'Impossible : des mouvements sont encore liés à cet élément.';
   if(/row-level security|permission denied|42501/i.test(m)) return 'Action non autorisée avec ton niveau d’accès.';
   return 'Erreur : ' + m;
@@ -222,12 +229,37 @@ const ouvName = id => id ? ((S.ouvriers.find(o => o.id === id) || {}).nom || 'In
 const catOf = id => S.categories.find(c => c.id === id);
 const catName = id => { const c = catOf(id); return c ? `${c.icone ? c.icone + ' ' : ''}${c.nom}` : '—'; };
 const personName = id => id ? ((S.people.get(id) || {}).name || '') : '';
+const fourName = id => id ? ((S.fournisseurs.find(f => f.id === id) || {}).nom || 'Fournisseur supprimé') : '—';
+const factOf = id => id ? S.factures.find(f => f.id === id) : null;
+
+/* ---------- factures fournisseurs : payé, reste, état ---------- */
+const ETAT = {a_payer:['À payer', 'p-warn'], partielle:['Payée en partie', 'p-info'], payee:['Payée', 'p-ok'], retard:['En retard', 'p-bad']};
+// Pour chaque facture validée : total des paiements validés, reste et état (en retard si l'échéance est passée).
+function etatFactures(){
+  const paye = new Map();
+  S.paiements.filter(p => p.statut === 'validee' && p.facture_id).forEach(p => paye.set(p.facture_id, (paye.get(p.facture_id) || 0) + Number(p.montant)));
+  const today = todayISO(), m = new Map();
+  S.factures.forEach(f => {
+    const p = paye.get(f.id) || 0, reste = Math.round((Number(f.montant || 0) - p) * 100) / 100;
+    const etat = reste <= 0 ? 'payee' : (f.echeance && f.echeance < today) ? 'retard' : p > 0 ? 'partielle' : 'a_payer';
+    m.set(f.id, {paye:p, reste:Math.max(0, reste), etat});
+  });
+  return m;
+}
+// Totaux par fournisseur (factures et paiements validés) ; acomptes = paiements sans facture.
+function totauxFournisseurs(){
+  const m = new Map(), get = id => { if(!m.has(id)) m.set(id, {facture:0, paye:0, acompte:0, nbf:0}); return m.get(id); };
+  S.factures.filter(f => f.statut === 'validee' && f.fournisseur_id).forEach(f => { const x = get(f.fournisseur_id); x.facture += Number(f.montant); x.nbf++; });
+  S.paiements.filter(p => p.statut === 'validee' && p.fournisseur_id).forEach(p => { const x = get(p.fournisseur_id); x.paye += Number(p.montant); if(!p.facture_id) x.acompte += Number(p.montant); });
+  m.forEach(x => { x.reste = Math.round((x.facture - x.paye) * 100) / 100; });
+  return m;
+}
 
 /* ---------- chargement ---------- */
 async function q(p){ const r = await p; if(r.error) throw r.error; return r.data; }
 async function loadAll(){
   const sb = S.sb;
-  const [actifs, projets, ouvriers, cats, alims, avances, depenses, soldes, principal, regl, people, settings, transferts] = await Promise.all([
+  const [actifs, projets, ouvriers, cats, alims, avances, depenses, soldes, principal, regl, people, settings, transferts, fournisseurs, factures, paiements] = await Promise.all([
     q(sb.from('caisse_projets_actifs').select('*').order('name')),
     q(sb.from('projects').select('id,name,code,status,client')),
     q(sb.from('caisse_ouvriers').select('*').order('nom')),
@@ -241,8 +273,11 @@ async function loadAll(){
     q(sb.from('people').select('id,name')),
     q(sb.from('settings').select('data').eq('id', 'options').maybeSingle()),
     q(sb.from('caisse_transferts').select('*').order('date_op', {ascending:false}).order('created_at', {ascending:false})),
+    q(sb.from('caisse_fournisseurs').select('*').order('nom')),
+    q(sb.from('caisse_factures').select('*').order('date_facture', {ascending:false}).order('created_at', {ascending:false})),
+    q(sb.from('caisse_paiements').select('*').order('date_op', {ascending:false}).order('created_at', {ascending:false})),
   ]);
-  S.transferts = transferts;
+  S.transferts = transferts; S.fournisseurs = fournisseurs; S.factures = factures; S.paiements = paiements;
   S.actifs = actifs; S.projets = new Map(projets.map(p => [p.id, p])); S.ouvriers = ouvriers; S.categories = cats;
   S.alims = alims; S.avances = avances; S.depenses = depenses; S.soldes = soldes; S.principal = principal;
   S.reglages = (regl && regl.data) || {}; S.people = new Map(people.map(p => [p.id, p]));
@@ -272,7 +307,7 @@ function render(){
   $('#nbValider').textContent = nb ? String(nb) : '';
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)));
   const v = $('#view');
-  const fn = {valider:viewValider, bord:viewBord, mvt:viewMvt, projets:viewProjets, ouvriers:viewOuvriers, reglages:viewReglages}[S.tab] || viewBord;
+  const fn = {valider:viewValider, bord:viewBord, mvt:viewMvt, projets:viewProjets, ouvriers:viewOuvriers, fournisseurs:viewFournisseurs, factures:viewFactures, reglages:viewReglages}[S.tab] || viewBord;
   v.innerHTML = fn();
   bindView();
 }
@@ -280,6 +315,8 @@ const addButtons = () => canWrite() ? `<div class="acts">
   <button class="btn" type="button" data-new="alim">+ Alimentation caisse</button>
   <button class="btn" type="button" data-new="avance">+ Avance intervenant</button>
   <button class="btn" type="button" data-new="transfert">⇄ Transfert entre intervenants</button>
+  <button class="btn" type="button" data-new="facture">🧾 Facture fournisseur</button>
+  <button class="btn" type="button" data-new="paiement">+ Paiement fournisseur</button>
   <button class="btn primary" type="button" data-new="depense">+ Dépense</button></div>` : '';
 
 // Alertes calculées en direct à partir des données chargées (rafraîchies en temps réel).
@@ -293,6 +330,7 @@ function alertes(){
     out.push({n:'rouge', t:`${esc(s.nom)} est en négatif : la société lui doit ${dh(-Number(s.solde))}.`}));
   const dep = new Map();
   S.depenses.filter(d => d.statut === 'validee' && d.project_id).forEach(d => dep.set(d.project_id, (dep.get(d.project_id) || 0) + Number(d.montant)));
+  S.factures.filter(f => f.statut === 'validee' && f.project_id).forEach(f => dep.set(f.project_id, (dep.get(f.project_id) || 0) + Number(f.montant)));
   S.actifs.filter(a => a.budget != null && Number(a.budget) > 0).forEach(a => {
     const b = Number(a.budget), c = dep.get(a.id) || 0, nom = esc((a.name || '').trim());
     if(c > b) out.push({n:'rouge', t:`Budget dépassé sur <b>${nom}</b> : ${dh(c)} dépensés pour ${dh(b)} prévus (+${dh(c - b)}).`, go:'projets'});
@@ -321,7 +359,7 @@ function viewBord(){
   ${viewAlertes()}
   <div class="kpis">
     <div class="kpi"><div class="l">Caisse principale</div><div class="v ${Number(p.solde) < 0 ? 'neg' : ''}">${dh(p.solde)}</div>
-      <div class="s">Alimentations ${dh(p.alimentations)} − avances ${dh(p.avances)} − paiements directs en espèces ${dh(p.depenses_directes)}${Number(p.depenses_cheque_virement) ? `<br>Hors caisse : ${dh(p.depenses_cheque_virement)} payés par chèque ou virement` : ''}</div></div>
+      <div class="s">Alimentations ${dh(p.alimentations)} − avances ${dh(p.avances)} − paiements directs en espèces ${dh(p.depenses_directes)}${Number(p.paiements_fournisseurs) ? ` − fournisseurs en espèces ${dh(p.paiements_fournisseurs)}` : ''}${(Number(p.depenses_cheque_virement) + Number(p.paiements_fournisseurs_cheque_virement || 0)) ? `<br>Hors caisse : ${dh(Number(p.depenses_cheque_virement) + Number(p.paiements_fournisseurs_cheque_virement || 0))} payés par chèque ou virement` : ''}</div></div>
     <div class="kpi"><div class="l">Argent chez les intervenants</div><div class="v">${dh(chezOuvriers)}</div>
       <div class="s">${dus ? `La société doit ${dh(dus)} aux intervenants en négatif` : 'Aucun intervenant en négatif'}</div></div>
     <div class="kpi"><div class="l">Dépenses validées ce mois</div><div class="v">${dh(moisDep)}</div><div class="s">depuis le ${fmtDate(m0)}</div></div>
@@ -405,6 +443,12 @@ function movements(){
   // le montant est dans le libellé. Visible avec le filtre de l'un ou l'autre intervenant.
   S.transferts.forEach(t => rows.push({k:'transfert', id:t.id, date:t.date_op, created:t.created_at, type:'Transfert', ouvrier:t.de_ouvrier_id, ouvrier2:t.vers_ouvrier_id, projet:'', cat:'',
     libelle:`${ouvName(t.de_ouvrier_id)} → ${ouvName(t.vers_ouvrier_id)} : ${dh(t.montant)}${t.note ? ' · ' + t.note : ''}`, entree:0, sortie:0, montantTr:Number(t.montant), statut:t.statut, raw:t}));
+  // Paiement fournisseur : projet et catégorie de sa facture ; un acompte n'a ni l'un ni l'autre.
+  S.paiements.forEach(p => { const fa = factOf(p.facture_id); rows.push({k:'paiement', id:p.id, date:p.date_op, created:p.created_at,
+    type:'Paiement fournisseur · ' + MODES[p.mode] + (p.reference ? ' n° ' + p.reference : ''), ouvrier:p.payeur === 'ouvrier' ? p.ouvrier_id : '',
+    projet:fa ? fa.project_id || '' : '', cat:fa ? fa.categorie_id || '' : '', fournisseur:fourName(p.fournisseur_id),
+    libelle:fourName(p.fournisseur_id) + (fa ? ' · facture n° ' + (fa.numero || '—') : ' · acompte') + (p.note ? ' · ' + p.note : ''),
+    entree:0, sortie:Number(p.montant), statut:p.statut, mode:p.mode, ref:p.reference || '', raw:p}); });
   return rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || '').localeCompare(a.created || ''));
 }
 function filteredMovements(){
@@ -416,11 +460,11 @@ const STATUT = {validee:['Validée', 'p-ok'], a_valider:['À valider', 'p-warn']
 function viewMvt(){
   const rows = filteredMovements(), f = S.f;
   const usedProj = [...new Set(movements().map(r => r.projet).filter(Boolean))].map(id => ({id, name:projName(id)})).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-  const tot = rows.filter(r => r.statut === 'validee').reduce((a, r) => ({e:a.e + r.entree, s:a.s + (r.k === 'depense' ? r.sortie : 0), v:a.v + (r.k === 'avance' ? r.sortie : 0)}), {e:0, s:0, v:0});
+  const tot = rows.filter(r => r.statut === 'validee').reduce((a, r) => ({e:a.e + r.entree, s:a.s + (r.k === 'depense' ? r.sortie : 0), v:a.v + (r.k === 'avance' ? r.sortie : 0), p:a.p + (r.k === 'paiement' ? r.sortie : 0)}), {e:0, s:0, v:0, p:0});
   return `<div class="head"><h2>Mouvements <span class="muted small">${rows.length}</span></h2><div class="acts"><button class="btn" type="button" id="exportXlsx">Exporter Excel</button>${canWrite() ? '<button class="btn primary" type="button" data-new="depense">+ Dépense</button>' : ''}</div></div>
   <div class="filters" id="filters">
     <label>Du <input type="date" data-f="du" value="${esc(f.du)}"></label><label>au <input type="date" data-f="au" value="${esc(f.au)}"></label>
-    <select data-f="type" aria-label="Type"><option value="">Tous les types</option>${[['alim', 'Alimentations'], ['avance', 'Avances'], ['depense', 'Dépenses'], ['transfert', 'Transferts']].map(([k, l]) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select data-f="type" aria-label="Type"><option value="">Tous les types</option>${[['alim', 'Alimentations'], ['avance', 'Avances'], ['depense', 'Dépenses'], ['transfert', 'Transferts'], ['paiement', 'Paiements fournisseurs']].map(([k, l]) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <select data-f="projet" aria-label="Projet"><option value="">Tous les projets</option>${usedProj.map(p => `<option value="${esc(p.id)}" ${f.projet === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
     <select data-f="ouvrier" aria-label="Intervenant">${ouvOptions(f.ouvrier, 'Tous les intervenants')}</select>
     <select data-f="cat" aria-label="Catégorie"><option value="">Toutes les catégories</option>${S.categories.map(c => `<option value="${esc(c.id)}" ${f.cat === c.id ? 'selected' : ''}>${esc(c.nom)}</option>`).join('')}</select>
@@ -432,20 +476,22 @@ function viewMvt(){
   ${rows.map(r => `<tr class="row" data-edit="${r.k}:${esc(r.id)}"><td class="date">${fmtDate(r.date)}</td><td>${esc(r.type)}</td><td>${r.ouvrier ? esc(ouvName(r.ouvrier)) : '<span class="muted">—</span>'}</td>
     <td>${r.projet ? esc(projName(r.projet)) : '<span class="muted">—</span>'}</td><td>${r.cat ? esc(catName(r.cat)) : '<span class="muted">—</span>'}</td><td dir="auto">${esc(r.libelle || '')}${r.raw.justificatif ? ' 📎' : ''}</td>
     <td class="num">${r.entree ? dh(r.entree) : ''}</td><td class="num">${r.sortie ? dh(r.sortie) : ''}</td><td><span class="pill ${STATUT[r.statut][1]}">${STATUT[r.statut][0]}</span></td></tr>`).join('')}
-  </tbody><tfoot><tr><td colspan="6">Total validé : alimentations ${dh(tot.e)} · avances ${dh(tot.v)} · dépenses ${dh(tot.s)}</td><td class="num">${dh(tot.e)}</td><td class="num">${dh(tot.s + tot.v)}</td><td></td></tr></tfoot></table></div>`
+  </tbody><tfoot><tr><td colspan="6">Total validé : alimentations ${dh(tot.e)} · avances ${dh(tot.v)} · dépenses ${dh(tot.s)}${tot.p ? ` · fournisseurs ${dh(tot.p)}` : ''}</td><td class="num">${dh(tot.e)}</td><td class="num">${dh(tot.s + tot.v + tot.p)}</td><td></td></tr></tfoot></table></div>`
   : '<div class="empty">Aucun mouvement pour ces filtres.</div>'}`;
 }
 
 function viewProjets(){
   const by = new Map();
-  const get = id => { if(!by.has(id)) by.set(id, {id, dep:0, av:0, cats:new Map(), nb:0}); return by.get(id); };
+  const get = id => { if(!by.has(id)) by.set(id, {id, dep:0, av:0, cats:new Map(), nb:0, four:0, nbf:0}); return by.get(id); };
   S.actifs.forEach(p => get(p.id));
   S.depenses.filter(d => d.statut === 'validee' && d.project_id).forEach(d => { const x = get(d.project_id); x.dep += Number(d.montant); x.nb++; x.cats.set(d.categorie_id, (x.cats.get(d.categorie_id) || 0) + Number(d.montant)); });
   S.avances.filter(a => a.project_id).forEach(a => { get(a.project_id).av += Number(a.montant); });
+  // Factures fournisseurs validées : comptent dès la saisie, payées ou non (les paiements ne s'ajoutent pas).
+  S.factures.filter(f => f.statut === 'validee' && f.project_id).forEach(f => { const x = get(f.project_id), m = Number(f.montant); x.dep += m; x.four += m; x.nbf++; x.cats.set(f.categorie_id, (x.cats.get(f.categorie_id) || 0) + m); });
   const actifIds = new Set(S.actifs.map(p => p.id));
   const list = [...by.values()].sort((a, b) => (actifIds.has(b.id) - actifIds.has(a.id)) || b.dep - a.dep || projName(a.id).localeCompare(projName(b.id), 'fr'));
   if(!list.length) return '<div class="head"><h2>Projets</h2></div><div class="empty">Aucun projet actif.</div>';
-  return `<div class="head"><h2>Coût par projet</h2></div><p class="muted small" style="margin-top:-6px">Dépenses validées, payées par un intervenant ou en direct. Projets actifs : état « ${esc((S.reglages.statuts_actifs || []).join(' », « '))} ».</p><div class="pgrid">` + list.map(x => {
+  return `<div class="head"><h2>Coût par projet</h2></div><p class="muted small" style="margin-top:-6px">Dépenses validées (intervenants et paiements directs) et factures fournisseurs. Projets actifs : état « ${esc((S.reglages.statuts_actifs || []).join(' », « '))} ».</p><div class="pgrid">` + list.map(x => {
     const p = S.projets.get(x.id) || {}, a = S.actifs.find(y => y.id === x.id) || {}, budget = a.budget != null ? Number(a.budget) : null;
     const pct = budget ? Math.min(100, x.dep / budget * 100) : 0;
     const cats = [...x.cats.entries()].sort((m, n) => n[1] - m[1]);
@@ -453,7 +499,7 @@ function viewProjets(){
       <div class="muted small">${esc([p.code, p.client].filter(Boolean).join(' · '))} ${actifIds.has(x.id) ? '' : '<span class="pill p-gray">plus actif</span>'}</div>
       <div class="tot">${dh(x.dep)}</div>
       ${budget ? `<div class="bar" title="${Math.round(x.dep / budget * 100)} % du budget"><i class="${x.dep > budget ? 'over' : ''}" style="width:${pct}%"></i></div><div class="small ${x.dep > budget ? 'neg' : 'muted'}">Budget ${dh(budget)} · ${x.dep > budget ? 'dépassé de ' + dh(x.dep - budget) : 'reste ' + dh(budget - x.dep)}</div>` : ''}
-      <div class="small muted">${x.nb} dépense${x.nb > 1 ? 's' : ''} validée${x.nb > 1 ? 's' : ''} · avances données ${dh(x.av)}</div>
+      <div class="small muted">${x.nb} dépense${x.nb > 1 ? 's' : ''} validée${x.nb > 1 ? 's' : ''}${x.nbf ? ` · ${x.nbf} facture${x.nbf > 1 ? 's' : ''} fournisseurs ${dh(x.four)}` : ''} · avances données ${dh(x.av)}</div>
       ${cats.length ? `<div class="cats">${cats.map(([c, v]) => `<div><span>${esc(catName(c))}</span><span>${dh(v)}</span></div>`).join('')}</div>` : ''}
       <div><button class="btn sm" type="button" data-projmvt="${esc(x.id)}">Voir les mouvements</button></div></article>`;
   }).join('') + '</div>';
@@ -469,6 +515,70 @@ function viewOuvriers(){
     <td>${o.actif ? '<span class="pill p-ok">Actif</span>' : '<span class="pill p-gray">Inactif</span>'}</td><td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="muted">${esc(o.note)}</td></tr>`; }).join('')}
   </tbody></table></div><p class="muted small">Chaque intervenant déclare ses dépenses dans l’application, ouverte avec son lien personnel (« 📱 Lien »).${isSuper() ? '' : ' Seul un super admin peut ajouter ou modifier un intervenant et créer les liens.'}</p>`
   : `<div class="empty">Aucun intervenant enregistré.${isSuper() ? ' Ajoute ton équipe avec « + Intervenant ».' : ''}</div>`}`;
+}
+
+/* ---------- fournisseurs et factures ---------- */
+const fourOptions = (selected, opts = {}) => `<option value="">${opts.empty || '— Fournisseur —'}</option>`
+  + S.fournisseurs.filter(f => f.actif || f.id === selected).map(f => `<option value="${esc(f.id)}" ${f.id === selected ? 'selected' : ''}>${esc(f.nom)}</option>`).join('')
+  + (opts.nouveau ? '<option value="__new">＋ Nouveau fournisseur…</option>' : '');
+const etatPill = e => `<span class="pill ${ETAT[e][1]}">${ETAT[e][0]}</span>`;
+function lignesFactures(list, et, avecFournisseur){
+  return `<div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>N°</th>${avecFournisseur ? '<th>Fournisseur</th>' : ''}<th>Projet</th><th class="num">Montant TTC</th><th class="num">Payé</th><th class="num">Reste</th><th>Échéance</th><th>État</th></tr></thead><tbody>
+  ${list.map(f => { const x = et.get(f.id); return `<tr class="row" data-edit="facture:${esc(f.id)}"><td class="date">${fmtDate(f.date_facture)}</td><td class="date">${esc(f.numero || '—')}${f.justificatif ? ' 📎' : ''}</td>
+    ${avecFournisseur ? `<td>${esc(fourName(f.fournisseur_id))}</td>` : ''}<td>${f.project_id ? esc(projName(f.project_id)) : '—'}</td>
+    <td class="num">${dh(f.montant)}</td><td class="num">${dh(x.paye)}</td><td class="num ${x.etat === 'retard' ? 'neg' : ''}">${x.reste ? dh(x.reste) : '—'}</td>
+    <td class="date">${f.echeance ? fmtDate(f.echeance) : '—'}</td><td>${f.statut === 'validee' ? etatPill(x.etat) : `<span class="pill ${STATUT[f.statut][1]}">${STATUT[f.statut][0]}</span>`}</td></tr>`; }).join('')}
+  </tbody></table></div>`;
+}
+function lignesPaiements(list, avecFournisseur){
+  return `<div class="tscroll"><table class="grid"><thead><tr><th>Date</th>${avecFournisseur ? '<th>Fournisseur</th>' : ''}<th>Facture</th><th>Mode</th><th>Payé par</th><th class="num">Montant</th><th>Statut</th></tr></thead><tbody>
+  ${list.map(p => { const fa = factOf(p.facture_id); return `<tr class="row" data-edit="paiement:${esc(p.id)}"><td class="date">${fmtDate(p.date_op)}</td>${avecFournisseur ? `<td>${esc(fourName(p.fournisseur_id))}</td>` : ''}
+    <td>${fa ? 'N° ' + esc(fa.numero || '—') : '<span class="pill p-gray">Acompte</span>'}</td>
+    <td>${MODES[p.mode]}${p.reference ? ' n° ' + esc(p.reference) : (p.mode === 'cheque' ? ' <span class="muted small">(n° à saisir)</span>' : '')}</td>
+    <td>${p.payeur === 'ouvrier' ? esc(ouvName(p.ouvrier_id)) : 'Caisse'}</td><td class="num">${dh(p.montant)}</td>
+    <td><span class="pill ${STATUT[p.statut][1]}">${STATUT[p.statut][0]}</span></td></tr>`; }).join('')}
+  </tbody></table></div>`;
+}
+function viewFournisseurs(){
+  const tot = totauxFournisseurs(), et = etatFactures();
+  const nouv = canWrite() ? '<button class="btn primary" type="button" data-new="fournisseur">+ Fournisseur</button>' : '';
+  const four = S.fsel && S.fournisseurs.find(f => f.id === S.fsel);
+  if(four){
+    const x = tot.get(four.id) || {facture:0, paye:0, acompte:0, reste:0};
+    const facts = S.factures.filter(f => f.fournisseur_id === four.id), pays = S.paiements.filter(p => p.fournisseur_id === four.id);
+    return `<div class="head"><h2><button class="linkbtn" type="button" data-fback>Fournisseurs</button> › ${esc(four.nom)}</h2><div class="acts">
+      <button class="btn" type="button" data-edit="fournisseur:${esc(four.id)}">Fiche</button>
+      ${canWrite() ? `<button class="btn" type="button" data-newf="paiement">+ Paiement</button><button class="btn primary" type="button" data-newf="facture">🧾 Facture</button>` : ''}</div></div>
+    <p class="muted small" style="margin-top:-6px">${[four.ice && 'ICE ' + esc(four.ice), four.telephone && esc(four.telephone), four.rib && 'RIB ' + esc(four.rib)].filter(Boolean).join(' · ') || 'Fiche à compléter (ICE, téléphone, RIB).'}</p>
+    <div class="kpis"><div class="kpi"><div class="l">Facturé</div><div class="v">${dh(x.facture)}</div></div>
+      <div class="kpi"><div class="l">Payé</div><div class="v">${dh(x.paye)}</div><div class="s">${x.acompte ? `dont acomptes non rattachés ${dh(x.acompte)}` : ''}</div></div>
+      <div class="kpi"><div class="l">Reste à payer</div><div class="v ${x.reste > 0 ? 'neg' : ''}">${dh(x.reste)}</div></div></div>
+    <h3>Factures <span class="muted small">${facts.length}</span></h3>${facts.length ? lignesFactures(facts, et, false) : '<div class="empty">Aucune facture.</div>'}
+    <h3 style="margin-top:20px">Paiements <span class="muted small">${pays.length}</span></h3>${pays.length ? lignesPaiements(pays, false) : '<div class="empty">Aucun paiement.</div>'}`;
+  }
+  S.fsel = null;
+  const list = [...S.fournisseurs].sort((a, b) => ((tot.get(b.id) || {}).reste || 0) - ((tot.get(a.id) || {}).reste || 0) || a.nom.localeCompare(b.nom, 'fr'));
+  const somme = [...tot.values()].reduce((a, x) => ({f:a.f + x.facture, p:a.p + x.paye, r:a.r + x.reste}), {f:0, p:0, r:0});
+  return `<div class="head"><h2>Fournisseurs <span class="muted small">${list.length}</span></h2><div class="acts">${nouv}</div></div>
+  ${list.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Fournisseur</th><th>ICE</th><th>Téléphone</th><th class="num">Factures</th><th class="num">Facturé</th><th class="num">Payé</th><th class="num">Reste à payer</th></tr></thead><tbody>
+  ${list.map(f => { const x = tot.get(f.id) || {facture:0, paye:0, reste:0, nbf:0}; return `<tr class="row" data-fsel="${esc(f.id)}"><td>${esc(f.nom)}${f.actif ? '' : ' <span class="pill p-gray">inactif</span>'}</td><td class="muted">${esc(f.ice || '—')}</td><td class="muted">${esc(f.telephone || '—')}</td>
+    <td class="num">${x.nbf}</td><td class="num">${dh(x.facture)}</td><td class="num">${dh(x.paye)}</td><td class="num ${x.reste > 0 ? 'neg' : ''}">${dh(x.reste)}</td></tr>`; }).join('')}
+  </tbody><tfoot><tr><td colspan="4">Total</td><td class="num">${dh(somme.f)}</td><td class="num">${dh(somme.p)}</td><td class="num">${dh(somme.r)}</td></tr></tfoot></table></div>`
+  : `<div class="empty">Aucun fournisseur.${canWrite() ? ' Ajoute-en un avec « + Fournisseur », ou directement depuis une facture.' : ''}</div>`}`;
+}
+function viewFactures(){
+  const et = etatFactures(), f = S.ff;
+  const list = S.factures.filter(x => (!f.fournisseur || x.fournisseur_id === f.fournisseur) && (!f.projet || x.project_id === f.projet)
+    && (!f.etat || (x.statut === 'validee' && et.get(x.id).etat === f.etat)));
+  const usedProj = [...new Set(S.factures.map(x => x.project_id).filter(Boolean))].map(id => ({id, name:projName(id)})).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const val = list.filter(x => x.statut === 'validee'), tm = val.reduce((a, x) => a + Number(x.montant), 0), tr = val.reduce((a, x) => a + et.get(x.id).reste, 0);
+  return `<div class="head"><h2>Factures fournisseurs <span class="muted small">${list.length}</span></h2><div class="acts">${canWrite() ? '<button class="btn" type="button" data-new="paiement">+ Paiement</button><button class="btn primary" type="button" data-new="facture">🧾 Facture</button>' : ''}</div></div>
+  <div class="filters">
+    <select data-ff="fournisseur" aria-label="Fournisseur">${fourOptions(f.fournisseur, {empty:'Tous les fournisseurs'})}</select>
+    <select data-ff="projet" aria-label="Projet"><option value="">Tous les projets</option>${usedProj.map(p => `<option value="${esc(p.id)}" ${f.projet === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <select data-ff="etat" aria-label="État"><option value="">Tous les états</option>${Object.entries(ETAT).map(([k, [l]]) => `<option value="${k}" ${f.etat === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  </div>
+  ${list.length ? lignesFactures(list, et, true) + `<p class="muted small">Factures validées : ${dh(tm)} · reste à payer ${dh(tr)}</p>` : '<div class="empty">Aucune facture pour ces filtres.</div>'}`;
 }
 
 /* ---------- lien personnel vers l'application intervenant ---------- */
@@ -569,6 +679,9 @@ function bindView(){
     const j = t.closest('[data-justif]'); if(j){ openJustif(j.dataset.justif); return; }
     const pm = t.closest('[data-projmvt]'); if(pm){ S.f = {...S.f, projet:pm.dataset.projmvt, du:'', au:''}; setTab('mvt'); return; }
     const ov = t.closest('tr[data-ouvrier]'); if(ov){ S.f = {...S.f, ouvrier:ov.dataset.ouvrier, du:'', au:''}; setTab('mvt'); return; }
+    const fs = t.closest('[data-fsel]'); if(fs){ S.fsel = fs.dataset.fsel; render(); window.scrollTo({top:0}); return; }
+    if(t.closest('[data-fback]')){ S.fsel = null; render(); return; }
+    const nf = t.closest('[data-newf]'); if(nf){ openForm(nf.dataset.newf, null, {fournisseur_id:S.fsel}); return; }
     const ed = t.closest('[data-edit]'); if(ed){ const [k, id] = ed.dataset.edit.split(':'); openForm(k, id); return; }
     const tra = t.closest('[data-tract]');
     if(tra){
@@ -642,6 +755,7 @@ function bindView(){
   v.onchange = async e => {
     const t = e.target;
     if(t.dataset.f !== undefined){ S.f[t.dataset.f] = t.value; render(); const again = v.querySelector(`[data-f="${t.dataset.f}"]`); if(again) again.focus(); return; }
+    if(t.dataset.ff !== undefined){ S.ff[t.dataset.ff] = t.value; render(); const again = v.querySelector(`[data-ff="${t.dataset.ff}"]`); if(again) again.focus(); return; }
     if(t.dataset.accesNiveau){ await run(S.sb.from('caisse_acces').update({niveau:t.value}).eq('person_id', t.dataset.accesNiveau), 'Niveau modifié.'); }
   };
 }
@@ -661,17 +775,118 @@ async function openJustif(path){
 
 /* ---------- fenêtre de saisie ---------- */
 const dlg = $('#dlg'), form = $('#dlgForm');
+// Choix du fournisseur, avec création à la volée (« ＋ Nouveau fournisseur… »).
+const fournChamp = (cur, dis) => `<label class="f"><span>Fournisseur</span><select name="fournisseur_id" ${dis}>${fourOptions(cur.fournisseur_id, {nouveau:!dis})}</select></label>
+  <label class="f" id="fNouveau" hidden><span>Nom du nouveau fournisseur</span><input type="text" name="nouveau_nom" ${dis}></label>`;
+// Factures d'un fournisseur qui restent à payer (et celle déjà rattachée), pour un paiement.
+function factureOptions(fournisseurId, selected){
+  const et = etatFactures();
+  const list = S.factures.filter(f => f.statut === 'validee' && f.fournisseur_id && f.fournisseur_id === fournisseurId && (et.get(f.id).reste > 0 || f.id === selected));
+  return `<option value="">— Acompte (sans facture) —</option>` + list.map(f =>
+    `<option value="${esc(f.id)}" data-reste="${et.get(f.id).reste}" ${f.id === selected ? 'selected' : ''}>N° ${esc(f.numero || '—')} du ${fmtDate(f.date_facture)} · reste ${dh(et.get(f.id).reste)}</option>`).join('');
+}
+// Mode, qui a payé (espèces : caisse ou intervenant), n° de chèque / référence.
+function paiementChamps(cur, dis, refSeul){
+  const mode = cur.mode || 'especes', payeur = cur.payeur || 'caisse';
+  return `<div class="frow"><label class="f"><span>Mode de paiement</span><select name="p_mode" ${dis}>${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f" id="pPayeur" ${mode === 'especes' ? '' : 'hidden'}><span>Payé par</span><select name="p_payeur" ${dis}><option value="caisse" ${payeur === 'caisse' ? 'selected' : ''}>La caisse</option><option value="ouvrier" ${payeur === 'ouvrier' ? 'selected' : ''}>Un intervenant</option></select></label>
+      <label class="f" id="pRef" ${mode === 'especes' ? 'hidden' : ''}><span id="pRefL">${mode === 'virement' ? 'Référence du virement' : 'N° de chèque'} (peut être ajouté plus tard)</span>
+        <span style="display:flex;gap:6px"><input type="text" name="p_reference" maxlength="60" value="${esc(cur.reference || '')}" ${dis && !refSeul ? 'disabled' : ''} style="flex:1">${refSeul ? '<button class="btn sm" type="button" id="refSaveP">Enregistrer le n°</button>' : ''}</span></label></div>
+    <label class="f" id="pOuvrier" ${mode === 'especes' && payeur === 'ouvrier' ? '' : 'hidden'}><span>Intervenant qui a payé (baisse son solde)</span><select name="p_ouvrier_id" ${dis}>${ouvOptions(cur.ouvrier_id)}</select></label>`;
+}
+// Envoie un justificatif dans le stockage ; renvoie le chemin, '' sans fichier, null en cas d'erreur.
+async function envoyerFichier(file, dateISO, err){
+  if(!file || !file.size) return '';
+  if(file.size > 10 * 1024 * 1024){ err.textContent = 'Fichier trop lourd (10 Mo maximum).'; return null; }
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+  const path = `${dateISO.slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+  err.textContent = 'Envoi du fichier…';
+  const up = await S.sb.storage.from('caisse-justificatifs').upload(path, file, {contentType:file.type || undefined, upsert:false});
+  if(up.error){ err.textContent = 'Le fichier n’a pas pu être envoyé. ' + friendly(up.error); return null; }
+  err.textContent = ''; return path;
+}
+// Fournisseur choisi, ou créé s'il est nouveau (réutilise une fiche du même nom). Renvoie l'id, '' si aucun, null en cas d'erreur.
+async function resoudreFournisseur(fd, err){
+  const choix = (fd.get('fournisseur_id') || '').toString();
+  if(choix !== '__new') return choix;
+  const nom = (fd.get('nouveau_nom') || '').toString().trim();
+  if(!nom){ err.textContent = 'Indique le nom du nouveau fournisseur.'; return null; }
+  const deja = S.fournisseurs.find(f => f.nom.trim().toLowerCase() === nom.toLowerCase());
+  if(deja) return deja.id;
+  const r = await S.sb.from('caisse_fournisseurs').insert({nom}).select('id').single();
+  if(r.error){ err.textContent = friendly(r.error); return null; }
+  return r.data.id;
+}
+function lirePaiement(fd){
+  const g = k => (fd.get(k) ?? '').toString().trim();
+  const mode = g('p_mode') || 'especes', payeur = mode === 'especes' ? (g('p_payeur') || 'caisse') : 'caisse';
+  return {mode, payeur, ouvrier_id:payeur === 'ouvrier' ? (g('p_ouvrier_id') || null) : null, reference:mode === 'especes' ? '' : g('p_reference')};
+}
+// Enregistrement des fiches fournisseurs, factures et paiements.
+async function enregistrerFourn(kind, id, fd, err){
+  const g = k => (fd.get(k) ?? '').toString().trim();
+  const save = $('#dlgSave'); save.disabled = true;
+  try {
+    if(kind === 'fournisseur'){
+      const row = {nom:g('nom'), ice:g('ice'), telephone:g('telephone'), rib:g('rib'), note:g('note'), actif:fd.get('actif') === 'on'};
+      if(!row.nom){ err.textContent = 'Indique le nom.'; return false; }
+      const r = id ? await S.sb.from('caisse_fournisseurs').update(row).eq('id', id) : await S.sb.from('caisse_fournisseurs').insert(row);
+      if(r.error){ err.textContent = friendly(r.error); return false; }
+      return 'Fournisseur enregistré.';
+    }
+    if(kind === 'facture'){
+      const row = {numero:g('numero'), montant:Number(g('montant')), date_facture:g('date_facture'), echeance:g('echeance') || null,
+        project_id:g('project_id') || null, categorie_id:g('categorie_id') || null, note:g('note')};
+      row.statut = id ? g('statut') : 'validee';
+      if(!(row.montant > 0)){ err.textContent = 'Indique le montant TTC.'; return false; }
+      if(!row.date_facture){ err.textContent = 'Indique la date de la facture.'; return false; }
+      if(row.statut === 'validee' && (!row.project_id || !row.categorie_id)){ err.textContent = 'Choisis le projet et la catégorie.'; return false; }
+      const pay = !id && fd.get('payee') === 'on' ? lirePaiement(fd) : null;
+      if(pay && pay.payeur === 'ouvrier' && !pay.ouvrier_id){ err.textContent = 'Choisis l’intervenant qui a payé.'; return false; }
+      const four = await resoudreFournisseur(fd, err); if(four === null) return false;
+      if(!four && row.statut === 'validee'){ err.textContent = 'Choisis le fournisseur.'; return false; }
+      row.fournisseur_id = four || null;
+      const path = await envoyerFichier(fd.get('fichier'), row.date_facture, err); if(path === null) return false;
+      if(path) row.justificatif = path;
+      if(!id) row.source = 'saisie';
+      const r = id ? await S.sb.from('caisse_factures').update(row).eq('id', id) : await S.sb.from('caisse_factures').insert(row).select('id').single();
+      if(r.error){ err.textContent = friendly(r.error); return false; }
+      if(pay){
+        const p = await S.sb.from('caisse_paiements').insert({...pay, facture_id:r.data.id, montant:row.montant, date_op:row.date_facture, statut:'validee', source:'saisie'});
+        if(p.error){ err.textContent = 'La facture est enregistrée, mais pas le paiement : ' + friendly(p.error); await refresh(); return false; }
+        return 'Facture et paiement enregistrés.';
+      }
+      return 'Facture enregistrée.';
+    }
+    if(kind === 'paiement'){
+      const row = {date_op:g('date_op'), montant:Number(g('montant')), facture_id:g('facture_id') || null, note:g('note'), ...lirePaiement(fd)};
+      row.statut = id ? g('statut') : 'validee';
+      if(!row.date_op){ err.textContent = 'Indique la date.'; return false; }
+      if(!(row.montant > 0)){ err.textContent = 'Indique un montant supérieur à 0.'; return false; }
+      if(row.payeur === 'ouvrier' && !row.ouvrier_id){ err.textContent = 'Choisis l’intervenant qui a payé.'; return false; }
+      const four = await resoudreFournisseur(fd, err); if(four === null) return false;
+      if(!four){ err.textContent = 'Choisis le fournisseur.'; return false; }
+      row.fournisseur_id = four;
+      if(!id) row.source = 'saisie';
+      const r = id ? await S.sb.from('caisse_paiements').update(row).eq('id', id) : await S.sb.from('caisse_paiements').insert(row);
+      if(r.error){ err.textContent = friendly(r.error); return false; }
+      return row.facture_id ? 'Paiement enregistré.' : 'Acompte enregistré.';
+    }
+  } finally { if($('#dlgSave')) $('#dlgSave').disabled = false; }
+}
 function openForm(kind, id, override){
-  const T = {alim:'caisse_alimentations', avance:'caisse_avances', depense:'caisse_depenses', ouvrier:'caisse_ouvriers', transfert:'caisse_transferts'}[kind];
-  const src = {alim:S.alims, avance:S.avances, depense:S.depenses, ouvrier:S.ouvriers, transfert:S.transferts}[kind];
+  const T = {alim:'caisse_alimentations', avance:'caisse_avances', depense:'caisse_depenses', ouvrier:'caisse_ouvriers', transfert:'caisse_transferts',
+    fournisseur:'caisse_fournisseurs', facture:'caisse_factures', paiement:'caisse_paiements'}[kind];
+  const src = {alim:S.alims, avance:S.avances, depense:S.depenses, ouvrier:S.ouvriers, transfert:S.transferts,
+    fournisseur:S.fournisseurs, facture:S.factures, paiement:S.paiements}[kind];
   if(!T) return;
-  const cur = id ? {...(src.find(x => x.id === id) || {}), ...(override || {})} : {};
+  const cur = id ? {...(src.find(x => x.id === id) || {}), ...(override || {})} : {...(override || {})};
   if(id && !cur.id) return;
   // Un mouvement enregistré ne se modifie / supprime que par le super admin ;
-  // le gestionnaire traite seulement les dépenses et transferts encore « à valider ».
-  const enAttente = (kind === 'depense' || kind === 'transfert') && cur.statut === 'a_valider';
-  const editable = kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite();
-  const verrou = id && kind !== 'ouvrier' && !editable && canWrite();
+  // le gestionnaire traite seulement ce qui est encore « à valider ». Fiches fournisseurs : la gestion les modifie.
+  const enAttente = ['depense', 'transfert', 'facture', 'paiement'].includes(kind) && cur.statut === 'a_valider';
+  const editable = kind === 'fournisseur' ? canWrite() : kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite();
+  const verrou = id && kind !== 'ouvrier' && kind !== 'fournisseur' && !editable && canWrite();
   const dis = editable ? '' : 'disabled';
   let title = '', body = '';
   const dateF = `<label class="f"><span>Date</span><input type="date" name="date_op" required value="${esc(cur.date_op || todayISO())}" ${dis}></label>`;
@@ -714,6 +929,43 @@ function openForm(kind, id, override){
       ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="muted small" style="margin:0">Un transfert saisi ici est validé directement : le montant passe du solde de l’un au solde de l’autre. La caisse principale ne bouge pas.</p>'}
       ${cur.source === 'app' ? `<p class="muted small" style="margin:0">Déclaré dans l’application${cur.confirme_par_ouvrier ? ` · confirmé par ${esc(ouvName(cur.confirme_par_ouvrier))}` : ''}</p>` : ''}
       ${cur.validee_par ? `<p class="muted small" style="margin:0">Validé par ${esc(personName(cur.validee_par) || ouvName(cur.confirme_par_ouvrier))} le ${new Date(cur.validee_le).toLocaleString('fr-FR')}</p>` : ''}`;
+  } else if(kind === 'fournisseur'){
+    title = id ? 'Fournisseur' : 'Nouveau fournisseur';
+    body = `<label class="f"><span>Nom</span><input type="text" name="nom" required value="${esc(cur.nom || '')}" ${dis}></label>
+      <div class="frow"><label class="f"><span>ICE (optionnel)</span><input type="text" name="ice" inputmode="numeric" value="${esc(cur.ice || '')}" ${dis}></label>
+      <label class="f"><span>Téléphone</span><input type="tel" name="telephone" value="${esc(cur.telephone || '')}" ${dis}></label></div>
+      <label class="f"><span>RIB (pour les virements)</span><input type="text" name="rib" value="${esc(cur.rib || '')}" ${dis}></label>
+      <label class="f"><span><input type="checkbox" name="actif" ${cur.actif !== false ? 'checked' : ''} ${dis}> Actif</span></label>
+      <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>`;
+  } else if(kind === 'facture'){
+    title = id ? `Facture ${cur.numero ? 'n° ' + cur.numero : 'fournisseur'}` : 'Nouvelle facture fournisseur';
+    const x = id ? etatFactures().get(id) : null, pays = id ? S.paiements.filter(p => p.facture_id === id) : [];
+    body = `${fournChamp(cur, dis)}
+      <div class="frow"><label class="f"><span>N° de facture</span><input type="text" name="numero" value="${esc(cur.numero || '')}" ${dis}></label>
+        <label class="f"><span>Montant TTC (DH)</span><input type="number" name="montant" min="0.01" step="0.01" inputmode="decimal" required value="${cur.montant ?? ''}" ${dis}></label></div>
+      <div class="frow"><label class="f"><span>Date de la facture</span><input type="date" name="date_facture" required value="${esc(cur.date_facture || todayISO())}" ${dis}></label>
+        <label class="f"><span>Échéance (optionnel)</span><input type="date" name="echeance" value="${esc(cur.echeance || '')}" ${dis}></label></div>
+      <label class="f"><span>Projet</span><select name="project_id" required ${dis}>${projOptions(cur.project_id)}</select></label>
+      <label class="f"><span>Catégorie</span><select name="categorie_id" required ${dis}>${catOptions(cur.categorie_id)}</select></label>
+      <label class="f"><span>Fichier de la facture (photo ou PDF, optionnel)</span>${cur.justificatif ? `<span><button class="linkbtn" type="button" data-justif-dlg="${esc(cur.justificatif)}">Voir la facture</button></span>` : ''}<input type="file" name="fichier" accept="image/*,application/pdf" ${dis}></label>
+      <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
+      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="f"><span>Paiements : ${dh(x.paye)} payés · reste ${dh(x.reste)} ${cur.statut === 'validee' ? etatPill(x.etat) : ''}</span>
+          ${pays.length ? `<div class="cats">${pays.map(p => `<div><button class="linkbtn" type="button" data-edit-dlg="paiement:${esc(p.id)}">${fmtDate(p.date_op)} · ${MODES[p.mode]}${p.reference ? ' n° ' + esc(p.reference) : ''}</button><span>${dh(p.montant)}</span></div>`).join('')}</div>` : ''}
+          ${canWrite() && cur.statut === 'validee' && x.reste > 0 ? `<span><button class="btn sm" type="button" data-pay-facture>+ Ajouter un paiement</button></span>` : ''}</div>`
+      : `<label class="f"><span><input type="checkbox" name="payee"> Payée maintenant (en totalité)</span></label>
+        <div id="fPay" hidden>${paiementChamps({}, '')}</div>
+        <p class="muted small" style="margin:0">Une facture saisie ici est validée directement et compte dans le coût du projet, payée ou non.</p>`}
+      ${cur.validee_par ? `<p class="muted small" style="margin:0">Validée par ${esc(personName(cur.validee_par))} le ${new Date(cur.validee_le).toLocaleString('fr-FR')}</p>` : ''}`;
+  } else if(kind === 'paiement'){
+    title = id ? 'Paiement fournisseur' : 'Nouveau paiement fournisseur';
+    const refSeul = !editable && id && canWrite() && cur.mode !== 'especes';
+    body = `${fournChamp(cur, dis)}
+      <label class="f"><span>Facture réglée</span><select name="facture_id" ${dis}>${factureOptions(cur.fournisseur_id, cur.facture_id)}</select></label>
+      <div class="frow">${dateF}${montantF}</div>
+      ${paiementChamps(cur, dis, refSeul)}
+      <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
+      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="muted small" style="margin:0">Sans facture, le paiement est un acompte : tu pourras le rattacher quand la facture arrivera. Payé en espèces par la caisse, il baisse le solde de la caisse ; par un intervenant, il baisse son solde.</p>'}`;
   } else if(kind === 'ouvrier'){
     title = id ? 'Intervenant' : 'Nouvel intervenant';
     body = `<label class="f"><span>Nom</span><input type="text" name="nom" required value="${esc(cur.nom || '')}" ${dis}></label>
@@ -727,9 +979,34 @@ function openForm(kind, id, override){
   form.onchange = e => {
     if(e.target.name === 'payeur'){ form.querySelector('#fOuvrier').hidden = e.target.value === 'direct'; form.querySelector('#fMode').hidden = e.target.value !== 'direct'; }
     if(e.target.name === 'mode'){ form.querySelector('#fRef').hidden = e.target.value === 'especes'; form.querySelector('#fRefL').textContent = (e.target.value === 'virement' ? 'Référence du virement' : 'N° de chèque') + ' (peut être ajouté plus tard)'; }
+    // fournisseurs / factures / paiements
+    if(e.target.name === 'fournisseur_id'){
+      form.querySelector('#fNouveau').hidden = e.target.value !== '__new';
+      const fs = form.querySelector('[name="facture_id"]'); if(fs) fs.innerHTML = factureOptions(e.target.value, '');
+    }
+    if(e.target.name === 'facture_id'){
+      const o = e.target.selectedOptions[0], m = form.querySelector('[name="montant"]');
+      if(o && o.dataset.reste && m && !m.value) m.value = o.dataset.reste;
+    }
+    if(e.target.name === 'payee') form.querySelector('#fPay').hidden = !e.target.checked;
+    if(e.target.name === 'p_mode' || e.target.name === 'p_payeur'){
+      const mode = form.querySelector('[name="p_mode"]').value, payeur = form.querySelector('[name="p_payeur"]').value;
+      form.querySelector('#pPayeur').hidden = mode !== 'especes'; form.querySelector('#pRef').hidden = mode === 'especes';
+      form.querySelector('#pOuvrier').hidden = !(mode === 'especes' && payeur === 'ouvrier');
+      form.querySelector('#pRefL').textContent = (mode === 'virement' ? 'Référence du virement' : 'N° de chèque') + ' (peut être ajouté plus tard)';
+    }
   };
   form.onclick = async e => {
     const j = e.target.closest('[data-justif-dlg]'); if(j) openJustif(j.dataset.justifDlg);
+    const ed = e.target.closest('[data-edit-dlg]'); if(ed){ const [k, x] = ed.dataset.editDlg.split(':'); openForm(k, x); return; }
+    if(e.target.closest('[data-pay-facture]')){ const x = etatFactures().get(id); openForm('paiement', null, {fournisseur_id:cur.fournisseur_id, facture_id:id, montant:x.reste}); return; }
+    if(e.target.id === 'refSaveP'){
+      e.target.disabled = true;
+      const r = await S.sb.rpc('caisse_maj_reference_paiement', {p_paiement:id, p_reference:form.p_reference.value});
+      e.target.disabled = false;
+      if(r.error){ $('#dlgErr').textContent = friendly(r.error); return; }
+      dlg.close(); await refresh(); setSync('Numéro enregistré.'); return;
+    }
     if(e.target.id === 'refSave'){
       e.target.disabled = true;
       const r = await S.sb.rpc('caisse_maj_reference', {p_depense:id, p_reference:form.reference.value});
@@ -748,6 +1025,11 @@ function openForm(kind, id, override){
   form.onsubmit = async e => {
     e.preventDefault(); if(!editable) return;
     const fd = new FormData(form), g = k => (fd.get(k) ?? '').toString().trim(), err = $('#dlgErr');
+    if(kind === 'fournisseur' || kind === 'facture' || kind === 'paiement'){
+      const ok = await enregistrerFourn(kind, id, fd, err);
+      if(ok){ dlg.close(); await refresh(); setSync(ok); }
+      return;
+    }
     let row = {};
     if(kind !== 'ouvrier'){
       row.date_op = g('date_op'); row.montant = Number(g('montant'));
@@ -795,7 +1077,7 @@ function openForm(kind, id, override){
     if(r.error){ err.textContent = friendly(r.error); return; }
     dlg.close(); await refresh(); setSync(kind === 'avance' && !id ? 'Avance enregistrée : l’intervenant la voit dans son application.' : 'Enregistré.');
   };
-  dlg.showModal();
+  if(!dlg.open) dlg.showModal();
   const first = form.querySelector('input:not([type=radio]):not([disabled]),select:not([disabled])'); if(first) first.focus();
 }
 
@@ -814,10 +1096,10 @@ async function exportXlsx(btn){
     const X = await loadXlsx();
     const serial = iso => { const [y, m, d] = iso.split('-').map(Number); return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5; };
     const data = rows.map(r => ({'Date':serial(r.date), 'Type':r.type, 'Intervenant':r.ouvrier ? ouvName(r.ouvrier) : '', 'Projet':r.projet ? projName(r.projet) : '',
-      'Catégorie':r.cat ? (catOf(r.cat) || {}).nom || '' : '', 'Libellé':r.libelle || '', 'Entrée':r.entree || null, 'Sortie':r.sortie || null, 'Statut':STATUT[r.statut][0], 'Mode':r.mode ? MODES[r.mode] : '', 'N° chèque / référence':r.ref || ''}));
+      'Catégorie':r.cat ? (catOf(r.cat) || {}).nom || '' : '', 'Libellé':r.libelle || '', 'Entrée':r.entree || null, 'Sortie':r.sortie || null, 'Statut':STATUT[r.statut][0], 'Mode':r.mode ? MODES[r.mode] : '', 'N° chèque / référence':r.ref || '', 'Fournisseur':r.fournisseur || ''}));
     const ws = X.utils.json_to_sheet(data);
     for(let i = 1; i <= data.length; i++){ const c = ws[X.utils.encode_cell({r:i, c:0})]; if(c) c.z = 'dd/mm/yyyy'; ['G', 'H'].forEach(col => { const x = ws[col + (i + 1)]; if(x) x.z = '#,##0.00'; }); }
-    ws['!cols'] = [12, 16, 18, 30, 24, 36, 12, 12, 11, 10, 18].map(wch => ({wch}));
+    ws['!cols'] = [12, 16, 18, 30, 24, 36, 12, 12, 11, 10, 18, 24].map(wch => ({wch}));
     ws['!autofilter'] = {ref:ws['!ref']};
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Mouvements');
     X.writeFile(wb, `caisse-mouvements-${todayISO()}.xlsx`);
@@ -874,6 +1156,9 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
   sb.channel('rt-caisse')
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_depenses'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_transferts'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'caisse_fournisseurs'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'caisse_factures'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'caisse_paiements'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_avances'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_alimentations'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_messages'}, scheduleReload)
