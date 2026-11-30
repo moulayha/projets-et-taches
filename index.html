@@ -396,7 +396,12 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;text-align:left;padding:0}
 .mcard:hover{border-color:color-mix(in srgb, var(--s-brown) 55%, var(--line))}
 .mph{aspect-ratio:4/3;background:var(--hover);display:grid;place-items:center;color:var(--muted);overflow:hidden}
-.mph img{width:100%;height:100%;object-fit:cover;display:block}
+.mph:has(img){background:#fff}
+.mph img{width:100%;height:100%;object-fit:contain;padding:8px;display:block}
+.mgrid,.pgrid{grid-auto-rows:1fr}
+.mcb .t,.prod .pn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em;line-height:1.3}
+.mcb .meta,.prod .pm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.45em}
+.prod .mprice{min-height:1.45em}
 .mcb{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px}
 .mcb .t{font-weight:600}
 .mcb .meta{font-size:12.5px;color:var(--muted)}
@@ -422,7 +427,8 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mplan td.c.none{background:var(--p-red-bg);color:var(--p-red-fg);font-weight:600}
 .mplan button.link,.mpast summary{border:0;background:none;padding:0;font:inherit;font-weight:600;cursor:pointer;text-align:left;color:inherit}
 .mpast summary{font-weight:500;margin:4px 0}
-.mphoto img{max-width:100%;max-height:260px;border-radius:10px;border:1px solid var(--line);display:block}
+.mphoto img{max-width:100%;max-height:420px;border-radius:10px;border:1px solid var(--line);display:block;background:#fff}
+.mphoto a{display:inline-block;cursor:zoom-in}
 .props input[type=number]{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:5px 8px;width:96px}
 .mrt{font-size:24px;margin:2px 0 0}
 .mmsg{margin:0;border-radius:8px;padding:8px 12px;font-size:13px;background:var(--hover)}
@@ -482,7 +488,8 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .cline{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px}
 .cline.bad{border-color:var(--danger)}
 .cline .thumb{width:64px;height:64px;border-radius:10px;overflow:hidden;background:var(--hover);display:grid;place-items:center;color:var(--muted);flex:none}
-.cline .thumb img{width:100%;height:100%;object-fit:cover}
+.cline .thumb:has(img){background:#fff}
+.cline .thumb img{width:100%;height:100%;object-fit:contain;padding:3px}
 .cline .thumb svg{width:30px;height:30px}
 .cline .ci{flex:1;min-width:0}
 .cline .step{box-shadow:none;flex:none}
@@ -2330,7 +2337,7 @@ function mRenderArticle(){
     </div>
     ${pk ? `<p class="mmsg err" role="alert">Attention : ${pk.v} pièces sont réservées le ${esc(fd(pk.d))} pour ${mUsable(a)} utilisable${mUsable(a) > 1 ? 's' : ''}. Réduis une réservation ou corrige le stock.</p>` : ''}
     ${mMsgBox()}
-    <div class="sect"><h3>Photo</h3><div class="mphoto">${ph ? `<img src="${esc(ph)}" alt="Photo : ${esc(a.nom)}">` : '<span class="muted">Aucune photo.</span>'}</div>
+    <div class="sect"><h3>Photo</h3><div class="mphoto">${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="Voir la photo en grand"><img src="${esc(ph)}" alt="Photo : ${esc(a.nom)}"></a>` : '<span class="muted">Aucune photo.</span>'}</div>
       ${ro ? '' : `<div class="pacts"><label class="btn" for="m-photo">${ph ? 'Changer la photo' : 'Ajouter une photo'}</label><input type="file" id="m-photo" accept="image/*" hidden>${ph ? '<button class="btn" type="button" data-mact="rmphoto">Retirer la photo</button>' : ''}</div>`}</div>
     <div class="sect"><h3>Réservations en cours et à venir</h3><div class="linked">${fut.map(r => mResItem(r, 'p')).join('') || '<span class="muted">Aucune.</span>'}</div>
       ${past.length ? `<details class="mpast"><summary class="muted">Passées et retournées (${past.length})</summary><div class="linked">${past.map(r => mResItem(r, 'p')).join('')}</div></details>` : ''}
@@ -2477,7 +2484,7 @@ function shopCard(a){
   const act = q ? shopStep(a.id, q, max) : max > 0 ? `<button type="button" class="addb" data-sstep="${esc(a.id)}|1" aria-label="Ajouter ${esc(a.nom)}">+</button>` : '';
   return `<div class="prod${q ? ' in' : ''}${!q && max <= 0 ? ' off' : ''}"><div class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}<div class="pact">${act}</div>${q > max ? '<span class="ptag">Pas assez</span>' : ''}</div>
     <div class="pb"><span class="pn">${esc(a.nom)}</span><span class="pm">${[a.ref, a.dimensions, a.couleur].filter(Boolean).map(esc).join(' · ')}</span>
-    ${mPrix(a.prix_jour) != null ? `<span class="mprice">${esc(fmtDH(mPrix(a.prix_jour)))} <span class="muted">/ jour</span></span>` : ''}
+    <span class="mprice">${mPrix(a.prix_jour) != null ? `${esc(fmtDH(mPrix(a.prix_jour)))} <span class="muted">/ jour</span>` : ''}</span>
     <div class="pf">${max > 0 ? dispoBadge(max, mUsable(a)) : '<span class="dispo none">Indisponible</span>'}</div></div></div>`;
 }
 function shopGrid(){
