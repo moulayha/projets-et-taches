@@ -57,6 +57,11 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .gros.texte{background:var(--surface);color:var(--fg);border:2px solid var(--line)}
 .gros.donner{grid-column:1/-1;background:#954610;color:#fff;min-height:84px;flex-direction:row;gap:12px}
 .gros.donner .e{font-size:36px}
+.gros.facture{grid-column:1/-1;background:#5B3E8C;color:#fff;min-height:84px;flex-direction:row;gap:12px}
+.gros.facture .e{font-size:36px}
+.modes{display:flex;flex-direction:column;gap:12px}
+.modes .gros{min-height:104px;flex-direction:row;gap:14px;font-size:24px}
+.gros.cash{background:var(--ok);color:#fff} .gros.cheque{background:#1D5889;color:#fff} .gros.virement{background:#5B3E8C;color:#fff}
 
 /* transfert reçu à confirmer */
 .recu{background:var(--warn-bg);border:2px solid #E9B98F;border-radius:20px;padding:14px;margin-bottom:12px}
@@ -141,6 +146,7 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
     <button class="gros photo" id="btnPhoto" type="button"><span class="e">📷</span>تصويرة</button>
     <button class="gros texte" id="btnTexte" type="button"><span class="e">✍️</span>كتب</button>
     <button class="gros donner" id="btnDonner" type="button"><span class="e">💸</span>عطيت الفلوس لصاحبي</button>
+    <button class="gros facture" id="btnFacture" type="button" hidden><span class="e">🧾</span>فاتورة</button>
   </div>
   <input type="file" id="fichierPhoto" accept="image/*" capture="environment" hidden>
   <input type="file" id="fichierGalerie" accept="image/*" hidden>
@@ -164,9 +170,20 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
 
 <!-- Photo : appareil photo ou galerie -->
 <div class="plein" id="pPhoto" hidden><div class="ecran">
-  <div class="titre">📷 تصويرة ديال الورقة</div>
+  <div class="titre" id="titrePhoto">📷 تصويرة ديال الورقة</div>
   <button class="gros photo" type="button" id="choixCamera"><span class="e">📷</span>صوّر دابا</button>
   <button class="gros texte" type="button" id="choixGalerie"><span class="e">🖼️</span>من التصاور</button>
+  <button class="grand-btn gris" type="button" data-fermer>✖ رجوع</button>
+</div></div>
+
+<!-- Facture : comment elle a été payée -->
+<div class="plein" id="pMode" hidden><div class="ecran">
+  <div class="titre">🧾 كيفاش تخلصات الفاتورة؟</div>
+  <div class="modes">
+    <button class="gros cash" type="button" data-mode="especes"><span class="e">💵</span>كاش</button>
+    <button class="gros cheque" type="button" data-mode="cheque"><span class="e">📝</span>شيك</button>
+    <button class="gros virement" type="button" data-mode="virement"><span class="e">🏦</span>تحويل</button>
+  </div>
   <button class="grand-btn gris" type="button" data-fermer>✖ رجوع</button>
 </div></div>
 
@@ -293,6 +310,7 @@ async function charger(){
   $('#attente').hidden = !(d.attente > 0);
   $('#attente').innerHTML = `⏳ <span class="num">${fmt(d.attente)}</span> درهم كتسنى التأكيد`;
   if(!d.projets.some(p => p.id === S.projet)) S.projet = d.projets[0] ? d.projets[0].id : null;
+  $('#btnFacture').hidden = !d.factures;
   afficherProjet();
   afficherAConfirmer();
   afficherHisto();
@@ -323,7 +341,14 @@ function afficherHisto(){
   if(!h.length){ $('#histo').innerHTML = '<div class="vide">ما كاين والو باقي</div>'; return; }
   const icone = {a_valider:'⏳', validee:'✅', rejetee:'❌'};
   const date = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
-  $('#histo').innerHTML = h.map(x => x.genre === 'avance'
+  $('#histo').innerHTML = h.map(x => x.genre === 'facture'
+    // Facture envoyée : en espèces elle baisse le solde (−) ; par chèque ou virement, montant neutre.
+    ? `<div class="ligne"><span class="s">${icone[x.statut] || '•'}</span><span class="t"><b dir="auto">🧾 ${esc(x.fournisseur || 'فاتورة')}</b><span>${MODE_AR[x.mode] || ''} · <span class="num">${date(x.date)}</span></span></span>
+        <span class="m num">${x.montant != null ? (x.mode === 'especes' ? '-' : '') + fmt(x.montant) : '؟'}</span>
+        ${x.annulable ? `<button class="x" type="button" data-annuler-facture="${esc(x.id)}">❌</button>` : ''}</div>`
+    : x.genre === 'paiement'
+    ? `<div class="ligne"><span class="s">🧾</span><span class="t"><b dir="auto">خلصتي ${esc(x.fournisseur || '')}</b><span>💵 كاش · <span class="num">${date(x.date)}</span></span></span><span class="m num">-${fmt(x.montant)}</span></div>`
+    : x.genre === 'avance'
     ? `<div class="ligne"><span class="s">💵</span><span class="t"><b>توصلتي بالفلوس</b><span>${esc(x.projet)} · <span class="num">${date(x.date)}</span></span></span><span class="m plus num">+${fmt(x.montant)}</span></div>`
     : x.genre === 'transfert'
     ? `<div class="ligne"><span class="s">${x.statut === 'validee' ? (x.sens === 'recu' ? '📥' : '💸') : '⏳'}</span><span class="t"><b dir="auto">${x.sens === 'recu' ? 'عطاك ' : 'عطيتي ل'}${esc(x.avec)}</b><span>${x.statut === 'validee' ? 'تأكد' : 'كيتسنى التأكيد'} · <span class="num">${date(x.date)}</span></span></span>
@@ -336,6 +361,13 @@ function afficherHisto(){
 
 $('#maj').onclick = charger;
 $('#histo').onclick = async e => {
+  const af = e.target.closest('[data-annuler-facture]');
+  if(af){
+    if(!confirm('نلغيو هاد الفاتورة؟')) return;
+    try { const r = await api('annuler_facture', {id:af.dataset.annulerFacture}); if(r.ok) message('❌ تلغات'); await charger(); }
+    catch(err){ erreurReseau(err); }
+    return;
+  }
   const rt = e.target.closest('[data-retirer]');
   if(rt){
     if(!confirm('نلغيو هاد الفلوس اللي عطيتي؟')) return;
@@ -419,7 +451,7 @@ function suite(r){
 
 $('#annulerOk').onclick = async () => {
   if(!S.dernier) return fermer();
-  try { const r = await api('annuler', {ids:S.dernier.ids}); fermer(); if(r.ok) message('❌ تلغات'); charger(); }
+  try { const r = S.dernier.facture ? await api('annuler_facture', {id:S.dernier.facture}) : await api('annuler', {ids:S.dernier.ids}); fermer(); if(r.ok) message('❌ تلغات'); charger(); }
   catch(e){ erreurReseau(e); }
 };
 
@@ -459,7 +491,12 @@ $('#envoyerTexte').onclick = () => {
 
 // ---------- photo (réduite avant l'envoi : plus rapide sur un réseau faible)
 // Le bouton 📷 propose l'appareil photo ou une photo déjà prise (galerie).
-$('#btnPhoto').onclick = () => { if(!S.projet) return ouvrirProjets(() => montrer('pPhoto')); montrer('pPhoto'); };
+function ouvrirPhoto(facture){
+  S.facture = facture || null;
+  $('#titrePhoto').textContent = facture ? '📷 تصويرة ديال الفاتورة' : '📷 تصويرة ديال الورقة';
+  montrer('pPhoto');
+}
+$('#btnPhoto').onclick = () => { if(!S.projet) return ouvrirProjets(() => ouvrirPhoto()); ouvrirPhoto(); };
 $('#choixCamera').onclick = () => { fermer(); $('#fichierPhoto').click(); };
 $('#choixGalerie').onclick = () => { fermer(); $('#fichierGalerie').click(); };
 $('#fichierGalerie').onchange = e => $('#fichierPhoto').onchange(e);
@@ -468,9 +505,31 @@ $('#fichierPhoto').onchange = async e => {
   if(!f) return;
   montrer('pAttente');
   let blob = f;
-  try { blob = await reduire(f, 1600, 0.82); } catch(err){ /* on envoie l'original */ }
-  envoyer('photo', {fichier:[blob, 'ticket.jpg']});
+  try { blob = await reduire(f, 2000, 0.85); } catch(err){ /* on envoie l'original */ }
+  if(S.facture) envoyerFacture(blob); else envoyer('photo', {fichier:[blob, 'ticket.jpg']});
 };
+
+// ---------- facture fournisseur : comment elle a été payée, puis la photo
+const MODE_AR = {especes:'💵 كاش', cheque:'📝 شيك', virement:'🏦 تحويل'};
+$('#btnFacture').onclick = () => { if(!S.projet) return ouvrirProjets(() => montrer('pMode')); montrer('pMode'); };
+$('#pMode').onclick = e => { const b = e.target.closest('[data-mode]'); if(b) ouvrirPhoto({mode:b.dataset.mode}); };
+async function envoyerFacture(blob){
+  const fa = S.facture; S.facture = null;
+  const f = new FormData();
+  f.append('mode', fa.mode); f.append('project_id', S.projet || ''); f.append('fichier', blob, 'facture.jpg');
+  let r;
+  try { r = await api('facture', f); }
+  catch(e){ fermer(); erreurReseau(e); return; }
+  if(r.erreur || !r.ok){ fermer(); message(r.erreur === 'interdit' ? '🔒 ماعندكش الحق تصيفط الفواتير.' : '⚠️ وقع مشكل. عاود.', 5000); return; }
+  S.dernier = {facture:r.id};
+  const p = (S.moi.projets || []).find(x => x.id === S.projet);
+  $('#carteOk').innerHTML = `<div class="r"><span>🧾</span><b dir="auto">${esc(r.fournisseur || 'فاتورة')}</b></div>`
+    + `<div class="r"><span>💰</span><b class="num">${r.montant != null ? fmt(r.montant) + ' درهم' : '؟'}</b></div>`
+    + `<div class="r"><span>${MODE_AR[r.mode] || ''}</span><b dir="auto">📁 ${esc(p ? p.nom : '')}</b></div>`;
+  $('#luOk').textContent = '⏳ كتسنى التأكيد';
+  montrer('pOk');
+  charger();
+}
 function reduire(fichier, max, qualite){
   return new Promise((ok, ko) => {
     const img = new Image(), url = URL.createObjectURL(fichier);

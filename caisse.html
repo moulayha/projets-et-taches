@@ -303,7 +303,7 @@ async function refresh(){
 
 /* ---------- rendu ---------- */
 function render(){
-  const nb = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length;
+  const nb = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length + S.factures.filter(f => f.statut === 'a_valider').length;
   $('#nbValider').textContent = nb ? String(nb) : '';
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)));
   const v = $('#view');
@@ -353,7 +353,7 @@ function viewBord(){
   const dus = S.soldes.reduce((a, s) => a + Math.max(0, -(Number(s.solde) || 0)), 0);
   const m0 = monthStart();
   const moisDep = S.depenses.filter(d => d.statut === 'validee' && d.date_op >= m0).reduce((a, d) => a + Number(d.montant || 0), 0);
-  const nbVal = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length;
+  const nbVal = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length + S.factures.filter(f => f.statut === 'a_valider').length;
   const rows = S.soldes.filter(s => s.actif || Number(s.avances) || Number(s.depenses)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   return `<div class="head"><h2>Tableau de bord</h2>${addButtons()}</div>
   ${viewAlertes()}
@@ -403,17 +403,39 @@ const STATUTS = {a_valider:'à valider', validee:'validée', rejetee:'rejetée'}
 function viewValider(){
   const list = S.depenses.filter(d => d.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   const trs = S.transferts.filter(t => t.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
-  const head = `<div class="head"><h2>À valider <span class="muted small">${list.length + trs.length}</span></h2>${canWrite() && list.length > 1 ? '<div class="acts"><button class="btn ok" type="button" id="validAll">Valider toutes les lignes complètes</button></div>' : ''}</div>`;
-  if(!list.length && !trs.length) return head + '<div class="empty">Rien à valider. Les dépenses et transferts envoyés depuis l’application des intervenants arriveront ici.</div>';
+  const fas = S.factures.filter(f => f.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  const head = `<div class="head"><h2>À valider <span class="muted small">${list.length + trs.length + fas.length}</span></h2>${canWrite() && list.length > 1 ? '<div class="acts"><button class="btn ok" type="button" id="validAll">Valider toutes les dépenses complètes</button></div>' : ''}</div>`;
+  if(!list.length && !trs.length && !fas.length) return head + '<div class="empty">Rien à valider. Les dépenses, factures et transferts envoyés depuis l’application des intervenants arriveront ici.</div>';
   const ro = canWrite() ? '' : 'disabled';
+  // Factures fournisseurs envoyées depuis لاكيس : à la validation, la facture et son paiement sont enregistrés,
+  // et le fournisseur est créé s'il n'existe pas encore.
+  const faHtml = fas.length ? `<h3 style="margin:4px 0 10px">Factures fournisseurs <span class="muted small">${fas.length}</span></h3><div class="cards" style="margin-bottom:22px">` + fas.map(f => {
+    const nouveau = !f.fournisseur_id;
+    return `<article class="vcard" data-fa="${esc(f.id)}">
+      <div class="vtop"><strong>🧾 ${esc(ouvName(f.ouvrier_id))}</strong><span class="date muted">reçue le ${fmtDate((f.created_at || '').slice(0, 10))}</span>
+        <span class="pill ${f.mode_demande === 'especes' ? 'p-warn' : 'p-info'}">${MODES[f.mode_demande] || '—'}${f.mode_demande === 'especes' ? ' · payée par l’intervenant' : ''}</span>
+        ${f.justificatif ? `<button class="linkbtn small" type="button" data-justif="${esc(f.justificatif)}">Voir la facture</button>` : ''}</div>
+      ${nouveau ? `<div class="vmsg">${f.fournisseur_nom ? `Fournisseur lu sur la facture : <b dir="auto">${esc(f.fournisseur_nom)}</b>${f.fournisseur_ice ? ' · ICE ' + esc(f.fournisseur_ice) : ''} — il sera créé à la validation, sauf si tu choisis un fournisseur existant.` : 'Fournisseur non lu : choisis-le ou écris son nom.'}</div>` : ''}
+      <div class="vfields">
+        <label>Fournisseur<select data-k="fournisseur_id" ${ro}>${fourOptions(f.fournisseur_id, {nouveau:true}).replace('value="__new"', `value="__new" ${nouveau ? 'selected' : ''}`)}</select></label>
+        <label ${nouveau ? '' : 'hidden'} data-nouveau>Nom du nouveau fournisseur<input type="text" data-k="nouveau_nom" value="${esc(f.fournisseur_nom)}" dir="auto" ${ro}></label>
+        <label>N° de facture<input type="text" data-k="numero" value="${esc(f.numero)}" ${ro}></label>
+        <label>Date<input type="date" data-k="date_facture" value="${esc(f.date_facture)}" ${ro}></label>
+        <label>Montant TTC (DH)<input type="number" min="0.01" step="0.01" inputmode="decimal" data-k="montant" value="${f.montant ?? ''}" ${ro}></label>
+        <label>Projet<select data-k="project_id" ${ro}>${projOptions(f.project_id)}</select></label>
+        <label>Catégorie<select data-k="categorie_id" ${ro}>${catOptions(f.categorie_id)}</select></label>
+        <label>Payée par<select data-k="mode" ${ro}>${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${f.mode_demande === k ? 'selected' : ''}>${l}${k === 'especes' ? ' (par l’intervenant)' : ''}</option>`).join('')}</select></label>
+      </div>
+      ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-faact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-faact="valider">Valider la facture et son paiement</button></div>` : ''}
+    </article>`; }).join('') + '</div>' : '';
   // Transferts entre intervenants en attente : celui qui reçoit peut confirmer dans l'application, ou on valide ici.
   const trHtml = trs.length ? `<h3 style="margin:4px 0 10px">Transferts entre intervenants <span class="muted small">${trs.length}</span></h3><div class="cards" style="margin-bottom:22px">` + trs.map(t =>
     `<article class="vcard" data-tr="${esc(t.id)}"><div class="vtop"><strong>${esc(ouvName(t.de_ouvrier_id))} → ${esc(ouvName(t.vers_ouvrier_id))}</strong><span class="date muted">${fmtDate(t.date_op)}</span><span class="pill p-info">${t.source === 'app' ? 'Application' : 'Saisie'}</span></div>
       <div class="vmsg"><b>${dh(t.montant)}</b> donnés par ${esc(ouvName(t.de_ouvrier_id))} à ${esc(ouvName(t.vers_ouvrier_id))}. En attente de la confirmation de ${esc(ouvName(t.vers_ouvrier_id))} dans son application.</div>
       ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-tract="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-tract="valider">Valider</button></div>` : ''}
     </article>`).join('') + '</div>' : '';
-  if(!list.length) return head + trHtml;
-  return head + trHtml + (trs.length ? '<h3 style="margin:4px 0 10px">Dépenses</h3>' : '') + '<div class="cards">' + list.map(d => {
+  if(!list.length) return head + faHtml + trHtml;
+  return head + faHtml + trHtml + (trs.length || fas.length ? '<h3 style="margin:4px 0 10px">Dépenses</h3>' : '') + '<div class="cards">' + list.map(d => {
     const m = d.message_id ? S.messages.get(d.message_id) : null;
     const src = {app_texte:'Application · texte', app_vocal:'Application · vocal', app_photo:'Application · photo',
       whatsapp_texte:'WhatsApp texte', whatsapp_vocal:'WhatsApp vocal', whatsapp_photo:'WhatsApp photo', saisie:'Saisie', import:'Import'}[d.source] || d.source;
@@ -512,7 +534,7 @@ function viewOuvriers(){
   ${S.ouvriers.map(o => { const s = so.get(o.id) || {}; return `<tr class="${isSuper() ? 'row' : ''}" ${isSuper() ? `data-edit="ouvrier:${esc(o.id)}"` : ''}><td>${esc(o.nom)}</td><td class="mono">${esc(o.telephone || '—')}</td>
     <td>${o.app_token_hash ? `<span class="pill p-ok" title="Lien créé le ${esc(fmtDate((o.app_lien_cree || '').slice(0, 10)))}">Lien actif</span>` : '<span class="pill p-gray">Pas de lien</span>'}
       ${isSuper() && o.actif ? `<button class="btn sm" type="button" data-lien="${esc(o.id)}">📱 Lien</button>` : ''}</td>
-    <td>${o.actif ? '<span class="pill p-ok">Actif</span>' : '<span class="pill p-gray">Inactif</span>'}</td><td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="muted">${esc(o.note)}</td></tr>`; }).join('')}
+    <td>${o.actif ? '<span class="pill p-ok">Actif</span>' : '<span class="pill p-gray">Inactif</span>'}${o.peut_factures ? ' <span class="pill p-info" title="Peut envoyer des factures depuis l’application">🧾 Factures</span>' : ''}</td><td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="muted">${esc(o.note)}</td></tr>`; }).join('')}
   </tbody></table></div><p class="muted small">Chaque intervenant déclare ses dépenses dans l’application, ouverte avec son lien personnel (« 📱 Lien »).${isSuper() ? '' : ' Seul un super admin peut ajouter ou modifier un intervenant et créer les liens.'}</p>`
   : `<div class="empty">Aucun intervenant enregistré.${isSuper() ? ' Ajoute ton équipe avec « + Intervenant ».' : ''}</div>`}`;
 }
@@ -669,6 +691,39 @@ async function run(p, okMsg){
   await refresh(); if(okMsg) setSync(okMsg);
   return true;
 }
+// Facture envoyée depuis لاكيس : valider (fournisseur créé si besoin, facture validée, paiement créé) ou rejeter.
+async function traiterFacture(btn){
+  const card = btn.closest('[data-fa]'), id = card.dataset.fa, fa = S.factures.find(x => x.id === id); if(!fa) return;
+  const vals = {}; card.querySelectorAll('[data-k]').forEach(i => { vals[i.dataset.k] = i.value.trim(); });
+  if(btn.dataset.faact === 'rejeter'){
+    if(!confirm('Rejeter cette facture ? Elle ne comptera ni dans le coût du projet ni dans les paiements.')) return;
+    btn.disabled = true; await run(S.sb.from('caisse_factures').update({statut:'rejetee'}).eq('id', id), 'Facture rejetée.'); return;
+  }
+  const montant = Number(vals.montant);
+  if(!(montant > 0) || !vals.project_id || !vals.categorie_id || !vals.date_facture){ setSync('Pour valider, il faut le montant, la date, le projet et la catégorie.', true); return; }
+  if(vals.fournisseur_id === '__new' && !vals.nouveau_nom){ setSync('Indique le nom du fournisseur.', true); return; }
+  if(!vals.fournisseur_id){ setSync('Choisis le fournisseur.', true); return; }
+  btn.disabled = true;
+  try {
+    let four = vals.fournisseur_id;
+    if(four === '__new'){
+      const nom = vals.nouveau_nom, deja = S.fournisseurs.find(f => f.nom.trim().toLowerCase() === nom.toLowerCase());
+      if(deja) four = deja.id;
+      else {
+        const r = await S.sb.from('caisse_fournisseurs').insert({nom, ice:fa.fournisseur_ice || ''}).select('id').single();
+        if(r.error) throw r.error; four = r.data.id;
+      }
+    }
+    const r1 = await S.sb.from('caisse_factures').update({fournisseur_id:four, numero:vals.numero, date_facture:vals.date_facture, montant,
+      project_id:vals.project_id, categorie_id:vals.categorie_id, mode_demande:vals.mode, statut:'validee'}).eq('id', id);
+    if(r1.error) throw r1.error;
+    const especes = vals.mode === 'especes';
+    const r2 = await S.sb.from('caisse_paiements').insert({facture_id:id, montant, date_op:vals.date_facture, mode:vals.mode,
+      payeur:especes && fa.ouvrier_id ? 'ouvrier' : 'caisse', ouvrier_id:especes && fa.ouvrier_id ? fa.ouvrier_id : null, statut:'validee', source:'app_photo'});
+    if(r2.error){ await refresh(); setSync('La facture est validée, mais pas son paiement : ' + friendly(r2.error) + ' Ajoute-le depuis la facture.', true); return; }
+    await refresh(); setSync(especes ? `Facture validée : ${dh(montant)} payés en espèces par ${ouvName(fa.ouvrier_id)} (déduits de son solde).` : 'Facture et paiement validés.');
+  } catch(e){ btn.disabled = false; setSync(friendly(e), true); }
+}
 function bindView(){
   const v = $('#view');
   v.onclick = async e => {
@@ -683,6 +738,8 @@ function bindView(){
     if(t.closest('[data-fback]')){ S.fsel = null; render(); return; }
     const nf = t.closest('[data-newf]'); if(nf){ openForm(nf.dataset.newf, null, {fournisseur_id:S.fsel}); return; }
     const ed = t.closest('[data-edit]'); if(ed){ const [k, id] = ed.dataset.edit.split(':'); openForm(k, id); return; }
+    const faa = t.closest('[data-faact]');
+    if(faa){ await traiterFacture(faa); return; }
     const tra = t.closest('[data-tract]');
     if(tra){
       const id = tra.closest('[data-tr]').dataset.tr, tr = S.transferts.find(x => x.id === id); if(!tr) return;
@@ -711,7 +768,7 @@ function bindView(){
       return;
     }
     if(t.id === 'validAll'){
-      const cards = [...v.querySelectorAll('.vcard')].map(card => { const vals = {}; card.querySelectorAll('[data-k]').forEach(i => { vals[i.dataset.k] = i.value; }); return {id:card.dataset.id, vals}; })
+      const cards = [...v.querySelectorAll('.vcard[data-id]')].map(card => { const vals = {}; card.querySelectorAll('[data-k]').forEach(i => { vals[i.dataset.k] = i.value; }); return {id:card.dataset.id, vals}; })
         .filter(x => Number(x.vals.montant) > 0 && x.vals.project_id && x.vals.categorie_id);
       if(!cards.length){ setSync('Aucune ligne complète : il faut un montant, un projet et une catégorie.', true); return; }
       if(!confirm(`Valider ${cards.length} dépense${cards.length > 1 ? 's' : ''} ?`)) return;
@@ -755,6 +812,7 @@ function bindView(){
   v.onchange = async e => {
     const t = e.target;
     if(t.dataset.f !== undefined){ S.f[t.dataset.f] = t.value; render(); const again = v.querySelector(`[data-f="${t.dataset.f}"]`); if(again) again.focus(); return; }
+    if(t.dataset.k === 'fournisseur_id' && t.closest('[data-fa]')){ t.closest('[data-fa]').querySelector('[data-nouveau]').hidden = t.value !== '__new'; return; }
     if(t.dataset.ff !== undefined){ S.ff[t.dataset.ff] = t.value; render(); const again = v.querySelector(`[data-ff="${t.dataset.ff}"]`); if(again) again.focus(); return; }
     if(t.dataset.accesNiveau){ await run(S.sb.from('caisse_acces').update({niveau:t.value}).eq('person_id', t.dataset.accesNiveau), 'Niveau modifié.'); }
   };
@@ -971,6 +1029,7 @@ function openForm(kind, id, override){
     body = `<label class="f"><span>Nom</span><input type="text" name="nom" required value="${esc(cur.nom || '')}" ${dis}></label>
       <label class="f"><span>Téléphone</span><input type="tel" name="telephone" placeholder="+212612345678 ou 0612345678" value="${esc(cur.telephone || '')}" ${dis}></label>
       <label class="f"><span><input type="checkbox" name="actif" ${cur.actif !== false ? 'checked' : ''} ${dis}> Actif</span></label>
+      <label class="f"><span><input type="checkbox" name="peut_factures" ${cur.peut_factures ? 'checked' : ''} ${dis}> Factures : peut envoyer des factures fournisseurs depuis l’application (🧾)</span></label>
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>`;
   }
   const by = cur.created_by ? `<span class="muted small">Saisi par ${esc(personName(cur.created_by) || '—')}</span>` : '';
@@ -1066,7 +1125,7 @@ function openForm(kind, id, override){
       if(!id) row.source = 'saisie';
     }
     if(kind === 'ouvrier'){
-      row.nom = g('nom'); row.note = g('note'); row.actif = fd.get('actif') === 'on';
+      row.nom = g('nom'); row.note = g('note'); row.actif = fd.get('actif') === 'on'; row.peut_factures = fd.get('peut_factures') === 'on';
       const raw = g('telephone'); row.telephone = raw ? normPhone(raw) : null;
       if(!row.nom){ err.textContent = 'Indique le nom.'; return; }
       if(raw && !row.telephone){ err.textContent = 'Numéro invalide : écris-le au format international, par exemple +212612345678.'; return; }
