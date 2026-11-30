@@ -390,6 +390,113 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
   .panel{animation:slidein .18s ease-out}
   @keyframes slidein{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}
 }
+/* module Mobilier */
+#tabM,#mtabs{--tc:var(--p-brown-fg);--tb:var(--p-brown-bg);--ts:var(--s-brown)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.mcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;text-align:left;padding:0}
+.mcard:hover{border-color:color-mix(in srgb, var(--s-brown) 55%, var(--line))}
+.mph{aspect-ratio:4/3;background:var(--hover);display:grid;place-items:center;color:var(--muted);overflow:hidden}
+.mph img{width:100%;height:100%;object-fit:cover;display:block}
+.mcb{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px}
+.mcb .t{font-weight:600}
+.mcb .meta{font-size:12.5px;color:var(--muted)}
+.mstock{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin-top:5px}
+.dispo{font-family:var(--mono);font-size:12px;padding:1px 7px;border-radius:6px;white-space:nowrap}
+.dispo.ok{background:var(--p-green-bg);color:var(--p-green-fg)}
+.dispo.low{background:var(--p-orange-bg);color:var(--p-orange-fg)}
+.dispo.none{background:var(--p-red-bg);color:var(--p-red-fg)}
+.sortbar input[type=search],.sortbar input[type=date]{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:5px 8px;color:var(--fg)}
+.sortbar input[type=search]{flex:1 1 220px;min-width:0}
+.mchk{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.mscroll{overflow-x:auto}
+.mplan{border-collapse:separate;border-spacing:0;font-size:12.5px}
+.mplan th,.mplan td{border-bottom:1px solid var(--line);padding:0;text-align:center}
+.mplan tr:last-child td{border-bottom:0}
+.mplan .a{position:sticky;left:0;background:var(--surface);text-align:left;padding:6px 10px;min-width:180px;max-width:240px;z-index:1;border-right:1px solid var(--line)}
+.mplan thead th{font-weight:500;color:var(--muted);padding:6px 0;font-size:11.5px;min-width:34px;line-height:1.25}
+.mplan thead th.td{color:var(--danger);font-weight:700}
+.mplan .we{background:color-mix(in srgb, var(--line) 35%, transparent)}
+.mplan td.c{font-family:var(--mono);height:34px;color:var(--muted)}
+.mplan td.c.used{background:var(--p-green-bg);color:var(--p-green-fg)}
+.mplan td.c.low{background:var(--p-orange-bg);color:var(--p-orange-fg)}
+.mplan td.c.none{background:var(--p-red-bg);color:var(--p-red-fg);font-weight:600}
+.mplan button.link,.mpast summary{border:0;background:none;padding:0;font:inherit;font-weight:600;cursor:pointer;text-align:left;color:inherit}
+.mpast summary{font-weight:500;margin:4px 0}
+.mphoto img{max-width:100%;max-height:260px;border-radius:10px;border:1px solid var(--line);display:block}
+.props input[type=number]{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:5px 8px;width:96px}
+.mrt{font-size:24px;margin:2px 0 0}
+.mmsg{margin:0;border-radius:8px;padding:8px 12px;font-size:13px;background:var(--hover)}
+.mmsg.err{background:var(--p-red-bg);color:var(--p-red-fg)}
+.btn.mbtn{background:var(--p-brown-bg);color:var(--p-brown-fg);border-color:color-mix(in srgb, var(--s-brown) 45%, transparent);font-weight:600}
+.btn.march{background:var(--p-yellow-bg);color:var(--p-yellow-fg);border-color:color-mix(in srgb, var(--s-yellow) 60%, transparent);font-weight:600}
+.btn.danger{font-weight:600}
+/* réservation façon boutique */
+.shop{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column}
+.shop[hidden]{display:none}
+.shop-in{max-width:1180px;margin:0 auto;width:100%}
+.shop-top{background:var(--surface);border-bottom:1px solid var(--line);padding:max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));box-shadow:0 2px 12px rgba(20,40,36,.06)}
+.shop-top .shop-in{display:flex;flex-direction:column;gap:10px}
+.shop-h{display:flex;align-items:center;gap:8px}
+.shop-h h2{flex:1;font-size:21px}
+.shop-ctx{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
+.shop-ctx .fld{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.shop-ctx select,.shop-ctx input{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px;text-transform:none;letter-spacing:0;font-weight:500;color:var(--fg);max-width:min(340px, 86vw)}
+.shop-search{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:11px 18px;font-size:15px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chipc{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;white-space:nowrap;cursor:pointer;font-weight:600;font-size:13.5px;display:inline-flex;gap:6px;align-items:center}
+.chipc span{font-family:var(--mono);font-size:11.5px;font-weight:400;opacity:.7}
+.chipc:hover{background:var(--hover)}
+.chipc[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.shop-body{flex:1;overflow-y:auto;padding:8px max(16px, env(safe-area-inset-right, 0px)) 120px max(16px, env(safe-area-inset-left, 0px));-webkit-overflow-scrolling:touch}
+.shop-sec h3{font-family:var(--display);font-size:19px;margin:18px 0 10px;display:flex;gap:8px;align-items:baseline}
+.shop-sec h3 .muted{font-family:var(--mono);font-size:12px;font-weight:400}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px}
+@media (max-width:420px){ .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} }
+.prod{background:var(--surface);border-radius:16px;border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;transition:border-color .15s, box-shadow .15s}
+.prod.in{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.prod.off .mph{filter:grayscale(1);opacity:.5}
+.prod .mph{aspect-ratio:1;position:relative}
+.pact{position:absolute;right:8px;bottom:8px}
+.ptag{position:absolute;left:8px;top:8px;background:var(--danger);color:#fff;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 8px}
+.prod .pb{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px;flex:1}
+.prod .pn{font-weight:600;line-height:1.3}
+.prod .pm{font-size:12px;color:var(--muted)}
+.prod .pf{margin-top:auto;padding-top:6px}
+.addb{width:40px;height:40px;border-radius:50%;border:0;background:var(--surface);color:var(--accent);box-shadow:0 3px 12px rgba(20,40,36,.25);font-size:26px;line-height:1;cursor:pointer;display:grid;place-items:center;font-weight:500}
+.addb:hover{background:var(--accent);color:var(--accent-fg)}
+.step{display:inline-flex;align-items:center;background:var(--accent);color:var(--accent-fg);border-radius:999px;box-shadow:0 3px 12px rgba(20,40,36,.25);height:40px}
+.step button{border:0;background:none;color:inherit;width:38px;height:40px;font-size:21px;line-height:1;cursor:pointer;border-radius:50%;display:grid;place-items:center}
+.step button[disabled]{opacity:.35;cursor:not-allowed}
+.step input{width:38px;border:0;background:none;color:inherit;text-align:center;font-weight:700;font-family:var(--mono);font-size:15px;padding:0;-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.cartbar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px, env(safe-area-inset-bottom, 0px));width:min(560px, calc(100% - 32px));background:var(--accent);color:var(--accent-fg);border:0;border-radius:999px;padding:13px 20px 13px 14px;display:flex;align-items:center;gap:12px;font-weight:700;font-size:15.5px;cursor:pointer;box-shadow:var(--shadow);z-index:2}
+.cartbar:hover{filter:brightness(1.07)}
+.cartbar[disabled]{opacity:.7;cursor:wait}
+.cartbar.err{background:var(--danger)}
+.cartbar .cnt{background:var(--accent-fg);color:var(--accent);border-radius:999px;min-width:28px;height:28px;padding:0 8px;display:grid;place-items:center;font-family:var(--mono);font-size:13px}
+.cartbar.err .cnt{color:var(--danger)}
+.cartbar .go{margin-left:auto;font-weight:500;font-size:14px}
+.recap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-top:12px}
+.recap > h3{font-family:var(--display);font-size:19px;margin:8px 0 0}
+.cline{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px}
+.cline.bad{border-color:var(--danger)}
+.cline .thumb{width:64px;height:64px;border-radius:10px;overflow:hidden;background:var(--hover);display:grid;place-items:center;color:var(--muted);flex:none}
+.cline .thumb img{width:100%;height:100%;object-fit:cover}
+.cline .thumb svg{width:30px;height:30px}
+.cline .ci{flex:1;min-width:0}
+.cline .step{box-shadow:none;flex:none}
+.errt{color:var(--danger);font-weight:600}
+.cform{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}
+.recap .sect{border-top:0;padding-top:4px}
+.mprice{font-weight:700;font-size:14px;color:var(--fg)}
+.mprice .muted{font-weight:400;font-size:12px}
+.mcalc{font-family:var(--mono);font-size:12.5px}
+.mcalc strong{color:var(--fg)}
+.ctotal{display:flex;align-items:baseline;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-weight:600}
+.ctotal strong{font-family:var(--display);font-size:22px}
+.sdays{align-self:center;margin-top:16px;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:5px 12px;font-weight:700;font-size:13px;white-space:nowrap}
+.mright{display:inline-flex;align-items:center;gap:8px;flex:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -411,6 +518,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
   <nav class="maintabs" id="maintabs" role="tablist" aria-label="Sections">
     <button type="button" role="tab" id="tabP" data-sec="p" aria-controls="secP"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h4.2l1.3 1.6H14v6.4H2z"/></svg>Projets<span class="mc" id="mcP"></span></button>
     <button type="button" role="tab" id="tabT" data-sec="t" aria-controls="secT"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.2 8.2l1.9 1.9 3.8-4"/></svg>Tâches<span class="mc" id="mcT"></span></button>
+    <button type="button" role="tab" id="tabM" data-sec="m" aria-controls="secM"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v5.5h-7zM3 8h10v2.5H3zM4.5 10.5v3.5M11.5 10.5v3.5"/></svg>Mobilier<span class="mc" id="mcM"></span></button>
     <div class="gsearch" role="search"><input type="search" id="gsearch" placeholder="Rechercher un projet, une tâche…" autocomplete="off" aria-label="Rechercher un projet ou une tâche" aria-controls="gresults"><div class="gresults" id="gresults" hidden></div></div>
   </nav>
   <section class="db" id="secP" role="tabpanel" aria-labelledby="hp">
@@ -432,10 +540,21 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
     </div>
     <div class="view" id="tview"></div>
   </section>
+
+  <section class="db" id="secM" role="tabpanel" aria-labelledby="hm">
+    <div class="db-head">
+      <h2 id="hm">Mobilier <span class="n" id="nm"></span></h2>
+      <div class="tabs" id="mtabs" role="tablist" aria-label="Vues du mobilier"></div>
+      <button class="btn" id="addM" type="button" hidden>Nouvel article</button>
+      <button class="btn primary" id="shopM" type="button" hidden>Réserver du mobilier</button>
+    </div>
+    <div class="view" id="mview"></div>
+  </section>
 </main>
 
 <div class="scrim" id="scrim" hidden></div>
 <aside class="panel" id="panel" hidden aria-label="Détail"></aside>
+<div class="shop" id="shop" hidden role="dialog" aria-modal="true" aria-label="Réserver du mobilier"></div>
 
 <script>
 (function(){
@@ -977,6 +1096,7 @@ function chartCharge(ts){
 function renderTabs(){
   $('#ptabs').innerHTML = PVIEWS.map(([k,l]) => `<button class="tab" role="tab" type="button" data-pv="${k}" aria-selected="${S.pView===k}">${esc(l)}</button>`).join('');
   $('#ttabs').innerHTML = TVIEWS.map(([k,l]) => `<button class="tab" role="tab" type="button" data-tv="${k}" aria-selected="${S.tView===k}">${esc(l)}</button>`).join('');
+  $('#mtabs').innerHTML = MVIEWS.map(([k,l]) => `<button class="tab" role="tab" type="button" data-mv="${k}" aria-selected="${S.mView===k}">${esc(l)}</button>`).join('');
 }
 function renderMain(){
   const np = projects().length, nt = tasks().length;
@@ -999,13 +1119,14 @@ function renderMain(){
   $('#addP').disabled = dis; $('#addT').disabled = dis;
   $('#addP').hidden = !!S.me && !canEdit();
   document.querySelectorAll('.addcard').forEach(b => b.hidden = dis || (!!S.me && !canEdit()));
+  renderMobilier();
 }
 function setSync(text, warn){ const el = $('#sync'); el.textContent = text; el.classList.toggle('warn', !!warn); }
 
 /* ---------- panel ---------- */
 const panel = $('#panel'), scrim = $('#scrim');
 function openItem(kind, id){ S.open = {kind, id}; S.confirmDel = false; S.driveErr = ''; S.newPerson = false; S.newClient = false; renderPanel(); const t = panel.querySelector('.ptitle'); if(t && !t.value) t.focus(); }
-function closePanel(){ S.open = null; panel.hidden = true; scrim.hidden = true; panel.innerHTML = ''; panel.classList.remove('wide'); S.userMsg = ''; S.uEdit = null; S.pwdMsg = ''; }
+function closePanel(){ S.mMsg = null; S.mConfirm = false; S.open = null; panel.hidden = true; scrim.hidden = true; panel.innerHTML = ''; panel.classList.remove('wide'); S.userMsg = ''; S.uEdit = null; S.pwdMsg = ''; }
 function openMyPassword(){ S.open = {kind:'me'}; S.pwdMsg = ''; renderPanel(); const f = $('#my-pwd1'); if(f) f.focus(); }
 function renderMyPassword(){
   panel.classList.remove('wide');
@@ -1041,6 +1162,7 @@ function renderPanel(){
   if(!S.open){ closePanel(); return; }
   if(S.open.kind === 's'){ renderSettings(); return; }
   if(S.open.kind === 'me'){ renderMyPassword(); return; }
+  if(S.open.kind === 'ma' || S.open.kind === 'mr'){ mRenderPanel(); return; }
   panel.classList.remove('wide');
   const {kind, id} = S.open; const map = kind === 'p' ? S.projects : S.tasks; const it = map.get(id);
   if(!it){ closePanel(); return; }
@@ -1114,7 +1236,7 @@ function renderPanel(){
     <div class="pbody ${ro ? 'ro' : ''}">${it.archivedAt ? `<p class="archnote">${kind==='p' ? 'Projet archivé' : 'Tâche archivée'} le ${esc(new Date(it.archivedAt).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}. ${kind==='p' ? 'Il' : 'Elle'} n’apparaît que dans la vue « Archives ».</p>` : ''}${lockNote}
       <input class="ptitle" id="f-name" data-field="name" value="${esc(it.name||'')}" placeholder="${kind==='p'?'Nom du projet':'Nom de la tâche'}" aria-label="Nom" autocomplete="off">
       <div class="props">${props}</div>
-      ${summary}${drive}${linked}
+      ${summary}${drive}${linked}${mSection(kind, it)}
       <div class="sect"><h3><label for="f-notes">Notes</label></h3><textarea id="f-notes" data-field="notes" placeholder="Contacts, références, détails pratiques…">${esc(it.notes||'')}</textarea></div>
       ${histSection(kind, it)}
       ${kind === 'p' && S.db && isBilling() ? `<div class="pacts">${it.archivedAt
@@ -1804,7 +1926,9 @@ panel.addEventListener('click', async e => {
   if(!S.open) return;
   if(S.open.kind === 's'){ settingsClick(e); return; }
   if(S.open.kind === 'me'){ if(e.target.closest('[data-act="close"]')) closePanel(); return; }
+  if(S.open.kind === 'ma' || S.open.kind === 'mr'){ mClick(e); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
+  if(e.target.closest('[data-mact="newres"]')){ openShop({project_id: kind === 'p' ? id : it.project, task_id: kind === 't' ? id : null, back:{kind, id}}); return; }
   const act = e.target.closest('[data-act]');
   if(act){
     const a = act.dataset.act;
@@ -1843,6 +1967,8 @@ panel.addEventListener('change', async e => {
   if(!S.open) return;
   if(S.open.kind === 's'){ settingsChange(e); return; }
   if(S.open.kind === 'me') return;
+  if(S.open.kind === 'ma'){ if(e.target.id === 'm-photo'){ const f = e.target.files && e.target.files[0]; e.target.value = ''; mUploadPhoto(f); } else mArtChange(e.target); return; }
+  if(S.open.kind === 'mr'){ mResChange(e.target); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   const el = e.target;
   if(el.id === 'f-billing' && kind === 'p' && isBilling()){
@@ -1908,7 +2034,7 @@ panel.addEventListener('keydown', e => {
     if(e.target.id === 's-new'){ const b = e.target.parentNode.querySelector('[data-sact]'); if(b) b.click(); } else e.target.blur();
     return;
   }
-  if(e.key === 'Enter' && (e.target.id === 'f-name' || e.target.id === 'f-code')){ e.preventDefault(); e.target.blur(); }
+  if(e.key === 'Enter' && (e.target.id === 'f-name' || e.target.id === 'f-code' || /^(m-(nom|ref|cat|dim|col|qte|hs|empl|prix)|r-(qte|prix))$/.test(e.target.id))){ e.preventDefault(); e.target.blur(); }
   if(e.key === 'Enter' && e.target.classList.contains('combo')){ e.preventDefault(); e.target.dispatchEvent(new Event('change', {bubbles:true})); }
   if(e.key === 'Enter' && e.target.id === 'f-newperson'){ e.preventDefault(); panel.querySelector('[data-act="addperson"]').click(); }
   if(e.key === 'Enter' && e.target.id === 'f-newclient'){ e.preventDefault(); commitClient(); }
@@ -1943,6 +2069,548 @@ document.addEventListener('drop', e => {
   if(kind === 't' && field === 'status' && (find(TSTAT, v)||{}).g === 'done' && !it.doneOn) data.doneOn = iso(today());
   patch(kind, id, data);
 });
+
+/* ---------- mobilier ---------- */
+// Stock du mobilier Clic Event (mobilier_articles) et réservations par projet / tâche (mobilier_reservations).
+// La base refuse une réservation qui dépasse le stock (trigger mobilier_controle_stock) : l'interface prévient avant.
+const MSTAT = [{n:'Option',c:'yellow'},{n:'Confirmé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:'green'}];
+const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning']];
+const MRESF = [['avenir','En cours et à venir'],['options','Options seulement'],['sortis','Sortis (à rentrer)'],['toutes','Toutes']];
+const MBUCKET = 'mobilier-photos';
+S.mArt = new Map(); S.mRes = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
+S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
+S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
+S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false;
+const canEditM = () => !!(S.db && S.sb && canEdit());
+const mByName = (a, b) => String(a.categorie||'').localeCompare(String(b.categorie||''), 'fr') || String(a.nom||'').localeCompare(String(b.nom||''), 'fr');
+const mArts = arch => [...S.mArt.values()].filter(a => arch ? !!a.archived_at : !a.archived_at).sort(mByName);
+const mUsable = a => Math.max(0, (a.quantite||0) - (a.hors_service||0));
+const mActive = r => r.statut !== 'Retourné';
+const mProj = id => { const p = S.projects.get(id); return p ? (p.name || 'Sans titre') : 'Projet inconnu'; };
+const mPer = r => r.debut === r.fin ? fd(r.debut) : fd(r.debut) + ' → ' + fd(r.fin);
+const mNext = (k, n) => { const d = parseD(k); return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
+const mPhoto = a => a && a.photo_path && S.sb ? S.sb.storage.from(MBUCKET).getPublicUrl(a.photo_path).data.publicUrl : '';
+// Prix : nombre de jours = sortie → retour inclus ; montant = quantité × prix/jour × jours
+const mJours = (d1, d2) => d1 && d2 && d2 >= d1 ? diffDays(parseD(d1), parseD(d2)) + 1 : 0;
+const mPrix = v => v == null || v === '' || isNaN(Number(v)) ? null : Number(v);
+const mAmt = r => (Number(r.quantite) || 0) * (mPrix(r.prix_jour) || 0) * mJours(r.debut, r.fin);
+const fmtNum = new Intl.NumberFormat('fr-FR', {maximumFractionDigits:2});
+const fmtDH = n => fmtNum.format(n) + ' DH';
+const plJ = n => n + ' jour' + (n > 1 ? 's' : '');
+const MCHAIR = '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>';
+function mUsed(aid, day, except){ let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.id !== except && mActive(r) && r.debut <= day && day <= r.fin) n += r.quantite; return n; }
+const mDispo = (a, day, except) => mUsable(a) - mUsed(a.id, day, except);
+function mDispoRange(a, d1, d2, except){
+  if(!a || !d1 || !d2 || d2 < d1) return null;
+  let min = Infinity, at = d1;
+  for(let k = d1; k <= d2; k = mNext(k, 1)){ const v = mDispo(a, k, except); if(v < min){ min = v; at = k; } }
+  return {min, at};
+}
+// Le pic de réservation tombe toujours sur le premier jour d'une réservation : on ne teste que ceux-là.
+function mPeak(a){
+  const t = iso(today()); let worst = null;
+  for(const r of S.mRes.values()){ if(r.article_id !== a.id || !mActive(r) || r.fin < t) continue;
+    const k = r.debut > t ? r.debut : t, v = mUsed(a.id, k);
+    if(v > mUsable(a) && (!worst || v > worst.v)) worst = {d:k, v}; }
+  return worst;
+}
+function dispoBadge(v, tot, suffix){ const c = v <= 0 ? 'none' : v <= tot / 4 ? 'low' : 'ok'; return `<span class="dispo ${c}">${Math.max(v, 0)} dispo${suffix || ''}</span>`; }
+const mCats = () => [...new Set([...S.mArt.values()].map(a => (a.categorie||'').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+function mFiltered(){
+  const q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
+  return mArts(S.mArch).filter(a => (!S.mCat || (a.categorie||'').trim() === S.mCat) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur, a.dimensions, a.emplacement].join(' ')).includes(x)));
+}
+function mErrText(e){
+  const m = (e && e.message) || '', k = m.indexOf('MOBILIER_STOCK:');
+  if(k >= 0) return 'Stock insuffisant : ' + m.slice(k + 15).trim() + '.';
+  if(!e || e.code === '42501') return 'Ton compte n’a pas le droit de faire cette modification.';
+  if(e.code === '23505') return 'Cette référence est déjà utilisée par un autre article.';
+  return 'La modification n’a pas pu être enregistrée. Vérifie ta connexion puis recommence.';
+}
+
+/* vues de l'onglet */
+function mBar(){
+  const cats = mCats(), v = S.mView;
+  return `<div class="sortbar"><input type="search" id="mQ" placeholder="${v === 'reservations' ? 'Rechercher un article ou un projet' : 'Rechercher (nom, réf., couleur…)'}" value="${esc(S.mQ)}" aria-label="Rechercher dans le mobilier" autocomplete="off">
+    <label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    ${v === 'catalogue' ? `<label for="mDay">Disponibilité le</label><input type="date" id="mDay" value="${esc(S.mDay)}">
+      <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>` : ''}
+    ${v === 'reservations' ? `<label for="mResF">Afficher</label><select id="mResF">${MRESF.map(([k, l]) => `<option value="${k}"${k === S.mResF ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>`;
+}
+function mList(){ return S.mView === 'reservations' ? mResList() : S.mView === 'planning' ? mPlanList() : mCatList(); }
+function viewMobilier(){
+  if(S.noDb) return emptyBox('Base non configurée', 'Le mobilier s’affichera quand la connexion à Supabase sera réglée.');
+  if(S.mErr) return emptyBox('Le mobilier ne peut pas être lu pour le moment.', 'Recharge la page plus tard.');
+  if(!S.mLoaded) return emptyBox('Chargement du mobilier…', 'Le stock s’affichera ici dans un instant.');
+  return mBar() + `<div id="mlist">${mList()}</div>`;
+}
+function mCatList(){
+  const as = mFiltered(), day = S.mDay || iso(today());
+  if(!as.length) return S.mArt.size && (S.mQ || S.mCat || S.mArch)
+    ? emptyBox(S.mArch ? 'Aucun article archivé.' : 'Aucun article ne correspond.', S.mArch ? 'Les articles archivés apparaissent ici.' : 'Change la recherche ou la catégorie.')
+    : emptyBox('Aucun mobilier pour l’instant.', canEditM() ? 'Ajoute le premier article avec « Nouvel article ».' : 'Le stock apparaîtra ici quand il sera saisi.');
+  return `<div class="mgrid">${as.map(a => { const ph = mPhoto(a);
+    return `<button type="button" class="mcard" data-mopen="a:${esc(a.id)}"><span class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>
+      <span class="mcb"><span class="t">${esc(a.nom)}</span><span class="meta">${[a.ref, a.categorie, a.dimensions, a.couleur].filter(Boolean).map(esc).join(' · ')}</span>
+      ${mPrix(a.prix_jour) != null ? `<span class="mprice">${esc(fmtDH(mPrix(a.prix_jour)))} <span class="muted">/ jour</span></span>` : '<span class="muted small">Prix non renseigné</span>'}
+      <span class="mstock"><span class="muted small">Stock ${a.quantite}${a.hors_service ? ` · ${a.hors_service} HS` : ''}</span>${dispoBadge(mDispo(a, day), mUsable(a))}</span></span></button>`; }).join('')}</div>`;
+}
+function mResList(){
+  const t = iso(today()), f = S.mResF, q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
+  const rs = [...S.mRes.values()].filter(r => { const a = S.mArt.get(r.article_id); if(!a) return false;
+    if(S.mCat && (a.categorie||'').trim() !== S.mCat) return false;
+    if(f === 'avenir' && (r.fin < t || r.statut === 'Retourné')) return false;
+    if(f === 'options' && r.statut !== 'Option') return false;
+    if(f === 'sortis' && r.statut !== 'Sorti') return false;
+    return w.every(x => norm([a.nom, a.ref, mProj(r.project_id)].join(' ')).includes(x));
+  }).sort((a, b) => a.debut.localeCompare(b.debut) || mProj(a.project_id).localeCompare(mProj(b.project_id), 'fr'));
+  if(!rs.length) return emptyBox('Aucune réservation.', 'Pour réserver, ouvre un projet (ou un article) et clique sur « Réserver du mobilier ».');
+  const groups = new Map(); rs.forEach(r => { if(!groups.has(r.project_id)) groups.set(r.project_id, []); groups.get(r.project_id).push(r); });
+  return [...groups].map(([pid, list]) => `<div class="group"><div class="ghead"><button type="button" class="link" data-open="p:${esc(pid)}">${esc(mProj(pid))}</button><span class="count">${plural(list.reduce((s, r) => s + r.quantite, 0), 'pièce')} · ${esc(fmtDH(list.reduce((s, r) => s + mAmt(r), 0)))}</span></div>
+    <div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Qté</th><th>Période</th><th>Jours</th><th>Prix / jour</th><th>Montant</th><th>État</th><th>Tâche</th></tr></thead><tbody>${list.map(r => { const a = S.mArt.get(r.article_id), tk = r.task_id && S.tasks.get(r.task_id);
+      return `<tr class="row" tabindex="0" data-mopen="r:${esc(r.id)}"><td><span class="title-cell">${esc(a.nom)}</span>${a.ref ? ` <span class="muted mono small">${esc(a.ref)}</span>` : ''}</td><td class="mono">${r.quantite}</td><td class="date">${esc(mPer(r))}</td><td class="mono">${mJours(r.debut, r.fin)}</td><td class="mono">${mPrix(r.prix_jour) != null ? esc(fmtDH(mPrix(r.prix_jour))) : '<span class="muted">—</span>'}</td><td class="mono"><strong>${esc(fmtDH(mAmt(r)))}</strong></td><td>${statusPill(MSTAT, r.statut)}</td><td>${tk ? esc(tk.name || 'Sans titre') : '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div></div>`).join('');
+}
+function mPlanList(){
+  const N = 28, start = S.mPlan0 || iso(today()), td = iso(today());
+  const days = Array.from({length:N}, (_, i) => mNext(start, i));
+  const as = mFiltered();
+  if(!as.length) return emptyBox('Aucun article à afficher.', 'Change la recherche ou la catégorie.');
+  const we = k => [0, 6].includes(parseD(k).getDay());
+  const head = days.map(k => { const d = parseD(k); return `<th class="${we(k) ? 'we' : ''}${k === td ? ' td' : ''}" title="${esc(fmtL.format(d))}">${esc(fmtWd.format(d).slice(0, 2))}<br>${d.getDate()}</th>`; }).join('');
+  const act = [...S.mRes.values()].filter(r => mActive(r) && r.fin >= days[0] && r.debut <= days[N - 1]);
+  const rows = as.map(a => { const u = mUsable(a), mine = act.filter(r => r.article_id === a.id);
+    return `<tr><td class="a"><button type="button" class="link" data-mopen="a:${esc(a.id)}">${esc(a.nom)}</button><div class="muted small">${u} utilisable${u > 1 ? 's' : ''}</div></td>${days.map(k => {
+      const rs = mine.filter(r => r.debut <= k && k <= r.fin), used = rs.reduce((s, r) => s + r.quantite, 0), v = u - used;
+      const cls = !used ? '' : v <= 0 ? 'none' : v <= u / 4 ? 'low' : 'used';
+      const tip = fmtL.format(parseD(k)) + ' : ' + Math.max(v, 0) + ' disponible(s)' + (rs.length ? '\n' + rs.map(r => `${mProj(r.project_id)} : ${r.quantite} (${r.statut})`).join('\n') : '');
+      return `<td class="c ${cls}${we(k) ? ' we' : ''}" title="${esc(tip)}">${v}</td>`; }).join('')}</tr>`; }).join('');
+  return `<div class="cal"><div class="cal-hd"><h3>${esc(fmtS.format(parseD(days[0])))} → ${esc(fmtL.format(parseD(days[N - 1])))}</h3><span class="muted">Chiffre = pièces disponibles ce jour-là. Survole une case pour voir les projets.</span>
+    <div class="cal-nav"><button class="btn" type="button" data-mplan="-7" aria-label="Semaine précédente">‹</button><button class="btn" type="button" data-mplan="0">Aujourd’hui</button><button class="btn" type="button" data-mplan="7" aria-label="Semaine suivante">›</button></div></div>
+    <div class="mscroll"><table class="mplan"><thead><tr><th class="a">Article</th>${head}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+function renderMobilier(){
+  const box = $('#mview'); if(!box) return;
+  const n = mArts(false).length; $('#nm').textContent = n || ''; $('#mcM').textContent = n || '';
+  $('#addM').hidden = !canEditM(); $('#shopM').hidden = !canEditM();
+  const ae = document.activeElement, fid = ae && box.contains(ae) ? ae.id : null;
+  let sel = null; try { if(fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(_){}
+  const sc = box.querySelector('.mscroll'), sx = sc ? sc.scrollLeft : 0;
+  box.innerHTML = viewMobilier();
+  const sc2 = box.querySelector('.mscroll'); if(sc2) sc2.scrollLeft = sx;
+  if(fid){ const el = document.getElementById(fid); if(el){ el.focus(); if(sel) try { el.setSelectionRange(sel[0], sel[1]); } catch(_){} } }
+}
+function onMData(){
+  renderMobilier();
+  if(S.shop) renderShop();
+  if(S.open && S.open.kind !== 's' && S.open.kind !== 'me'){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
+}
+function mSubscribe(){
+  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
+    map.clear(); snap.docs.forEach(d => map.set(d.id, {id:d.id, ...d.data()}));
+    S.mLd |= bit; S.mLoaded = S.mLd === 3; onMData();
+  }, err => { S.mErr = err; S.mLoaded = true; onMData(); }));
+}
+
+/* écritures */
+async function mSave(table, id, d){
+  const map = table === 'mobilier_articles' ? S.mArt : S.mRes, prev = map.get(id); if(!prev || !canEditM()) return false;
+  map.set(id, {...prev, ...d}); S.mMsg = null; renderMobilier();
+  const r = await S.sb.from(table).update(d).eq('id', id).select().maybeSingle();
+  if(r.error || !r.data){ map.set(id, prev); S.mMsg = {err:true, t:mErrText(r.error)}; renderMobilier(); if(S.open) renderPanel(); return false; }
+  map.set(id, r.data); renderMobilier();
+  if(S.open){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
+  return true;
+}
+async function mNewArticle(){
+  if(!canEditM()) return;
+  const r = await S.sb.from('mobilier_articles').insert({nom:'Nouvel article', quantite:1}).select().single();
+  if(r.error){ setSync(mErrText(r.error), true); return; }
+  S.mArt.set(r.data.id, r.data); S.mArch = false; renderMobilier();
+  mOpen('ma', r.data.id); const t = $('#m-nom'); if(t){ t.focus(); t.select(); }
+}
+function mOpen(kind, id){ S.mMsg = null; S.mConfirm = false; S.open = {kind, id}; S.confirmDel = false; renderPanel(); }
+function mNewRes(preset){
+  const p = preset.project_id && S.projects.get(preset.project_id), t0 = iso(today());
+  const deb = (p && p.start) || t0, fin = (p && (p.end || p.start)) || deb;
+  S.mMsg = null; S.mConfirm = false;
+  S.open = {kind:'mr', id:null, back:preset.back || null, draft:{article_id:preset.article_id || '', project_id:preset.project_id || '', task_id:preset.task_id || null, quantite:1, debut:deb, fin:fin < deb ? deb : fin, statut:'Option', notes:''}};
+  renderPanel(); const f = $(preset.article_id ? '#r-proj' : '#r-art'); if(f) f.focus();
+}
+async function mReserve(){
+  const d = S.open.draft;
+  if(!d.article_id || !d.project_id || !d.debut || !d.fin || !(d.quantite > 0)){ S.mMsg = {err:true, t:'Choisis l’article, le projet, la quantité et les dates.'}; renderPanel(); return; }
+  const r = await S.sb.from('mobilier_reservations').insert({article_id:d.article_id, project_id:d.project_id, task_id:d.task_id || null, quantite:d.quantite, debut:d.debut, fin:d.fin, statut:d.statut, notes:d.notes || null}).select().single();
+  if(r.error){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
+  S.mRes.set(r.data.id, r.data); renderMobilier(); setSync('Réservation enregistrée.');
+  const back = S.open.back;
+  if(back && (back.kind === 'ma' ? S.mArt.has(back.id) : mapOf(back.kind).has(back.id))){ if(back.kind === 'ma') mOpen('ma', back.id); else openItem(back.kind, back.id); }
+  else mOpen('mr', r.data.id);
+}
+async function mDelete(){
+  const o = S.open, isA = o.kind === 'ma', map = isA ? S.mArt : S.mRes, it = map.get(o.id); if(!it) return;
+  const r = await S.sb.from(isA ? 'mobilier_articles' : 'mobilier_reservations').delete().eq('id', o.id).select('id');
+  if(r.error || !r.data || !r.data.length){ S.mConfirm = false; S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
+  map.delete(o.id);
+  if(isA){ [...S.mRes.values()].filter(x => x.article_id === o.id).forEach(x => S.mRes.delete(x.id)); if(it.photo_path) S.sb.storage.from(MBUCKET).remove([it.photo_path]); }
+  closePanel(); renderMobilier(); setSync(isA ? 'Article supprimé.' : 'Réservation supprimée.');
+}
+function mShrink(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('image')); };
+    img.src = url;
+  });
+}
+async function mUploadPhoto(file){
+  const a = S.mArt.get(S.open.id); if(!a || !file || !canEditM()) return;
+  S.mMsg = {t:'Envoi de la photo…'}; renderPanel();
+  let blob = file, ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  try { blob = await mShrink(file); ext = 'jpg'; } catch(_){}
+  const path = `${a.id}/${crypto.randomUUID()}.${ext}`;
+  const up = await S.sb.storage.from(MBUCKET).upload(path, blob, {contentType: blob.type || 'image/jpeg', upsert:false});
+  if(up.error){ S.mMsg = {err:true, t:'La photo n’a pas pu être envoyée (JPEG, PNG ou WebP, 5 Mo au plus).'}; renderPanel(); return; }
+  const old = a.photo_path;
+  if(await mSave('mobilier_articles', a.id, {photo_path:path})){ if(old) S.sb.storage.from(MBUCKET).remove([old]); S.mMsg = null; }
+  else S.sb.storage.from(MBUCKET).remove([path]);
+  renderPanel();
+}
+async function mRemovePhoto(){
+  const a = S.mArt.get(S.open.id); if(!a || !a.photo_path) return;
+  const old = a.photo_path;
+  if(await mSave('mobilier_articles', a.id, {photo_path:null})) S.sb.storage.from(MBUCKET).remove([old]);
+  renderPanel();
+}
+
+/* fiches (panneau latéral) */
+const mHead = label => `<div class="ph"><span class="kind">${label}</span><button class="iconbtn" type="button" data-mact="close" aria-label="Fermer"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
+const mMsgBox = () => S.mMsg ? `<p class="mmsg${S.mMsg.err ? ' err' : ''}" role="${S.mMsg.err ? 'alert' : 'status'}">${esc(S.mMsg.t)}</p>` : '';
+function mResItem(r, show){
+  const a = S.mArt.get(r.article_id), lbl = show === 'p' ? mProj(r.project_id) : (a ? a.nom : 'Article supprimé');
+  return `<button type="button" class="item" data-mopen="r:${esc(r.id)}"><span><strong class="mono">${r.quantite} ×</strong> ${esc(lbl)} <span class="muted small">· ${esc(mPer(r))} · ${plJ(mJours(r.debut, r.fin))}</span></span><span class="mright"><span class="mono small">${esc(fmtDH(mAmt(r)))}</span>${statusPill(MSTAT, r.statut)}</span></button>`;
+}
+// Section « Mobilier réservé » des fiches projet et tâche (tâche : si elle a des réservations ou l'étiquette Mobilier)
+function mSection(kind, it){
+  if(!S.mLoaded || S.mErr) return '';
+  const rs = [...S.mRes.values()].filter(r => kind === 'p' ? r.project_id === it.id : r.task_id === it.id).sort((a, b) => a.debut.localeCompare(b.debut));
+  if(kind === 't' && !rs.length && !(it.tags||[]).includes('Mobilier')) return '';
+  const tot = rs.filter(mActive).reduce((s, r) => s + r.quantite, 0), mt = rs.reduce((s, r) => s + mAmt(r), 0);
+  const can = canEditM() && !it.archivedAt;
+  const btn = !can ? '' : kind === 't' && !it.project ? '<p class="muted small">Rattache la tâche à un projet pour réserver du mobilier.</p>'
+    : `<div><button class="btn mbtn" type="button" data-mact="newres">+ Réserver du mobilier</button></div>`;
+  return `<div class="sect"><h3>Mobilier réservé${tot ? ` <span class="mono">· ${plural(tot, 'pièce')}</span>` : ''}${rs.length ? ` <span class="mono">· ${esc(fmtDH(mt))}</span>` : ''}</h3><div class="linked">${rs.map(r => mResItem(r, 'a')).join('') || '<span class="muted">Aucun mobilier réservé.</span>'}</div>${btn}</div>`;
+}
+function mRenderPanel(){ panel.classList.remove('wide'); S.panelDirty = false; if(S.open.kind === 'ma') mRenderArticle(); else mRenderRes(); panel.hidden = false; scrim.hidden = false; }
+function mRenderArticle(){
+  const a = S.mArt.get(S.open.id); if(!a){ closePanel(); return; }
+  const ro = !canEditM(), ph = mPhoto(a), day = iso(today());
+  const rs = [...S.mRes.values()].filter(r => r.article_id === a.id);
+  const fut = rs.filter(r => r.fin >= day && mActive(r)).sort((x, y) => x.debut.localeCompare(y.debut));
+  const past = rs.filter(r => !(r.fin >= day && mActive(r))).sort((x, y) => y.debut.localeCompare(x.debut));
+  const pk = mPeak(a);
+  const txt = (id, f, ph2) => `<input type="text" id="${id}" data-mf="${f}" value="${esc(a[f] || '')}" placeholder="${esc(ph2)}" autocomplete="off">`;
+  panel.innerHTML = mHead('Article de mobilier') + `<div class="pbody ${ro ? 'ro' : ''}">
+    ${a.archived_at ? `<p class="archnote">Article archivé : il n’apparaît plus dans le catalogue ni dans le planning.</p>` : ''}
+    <input class="ptitle" id="m-nom" data-mf="nom" value="${esc(a.nom || '')}" placeholder="Nom de l’article" aria-label="Nom de l’article" autocomplete="off">
+    <div class="props">
+      <label for="m-ref">Référence</label><div>${txt('m-ref', 'ref', 'ex. CH-NAP-01')}</div>
+      <label for="m-cat">Catégorie</label><div class="inline"><input type="text" class="combo" id="m-cat" data-mf="categorie" list="dl-mcat" value="${esc(a.categorie || '')}" placeholder="ex. Chaises, Mange-debout, Salons…" autocomplete="off"><datalist id="dl-mcat">${mCats().map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
+      <label for="m-dim">Dimensions</label><div>${txt('m-dim', 'dimensions', 'ex. 45 × 50 × 80 cm')}</div>
+      <label for="m-col">Couleur / finition</label><div>${txt('m-col', 'couleur', 'ex. Blanc laqué')}</div>
+      <label for="m-prix">Prix location / jour</label><div class="inline"><input type="number" min="0" step="0.01" id="m-prix" data-mf="prix_jour" value="${mPrix(a.prix_jour) ?? ''}" placeholder="0"><span class="muted small">DH par pièce et par jour</span></div>
+      <label for="m-qte">Quantité en stock</label><div class="inline"><input type="number" min="0" step="1" id="m-qte" data-mf="quantite" value="${a.quantite}"></div>
+      <label for="m-hs">Hors service</label><div class="inline"><input type="number" min="0" max="${a.quantite}" step="1" id="m-hs" data-mf="hors_service" value="${a.hors_service || 0}"><span class="muted small">cassé, en réparation…</span></div>
+      <label for="m-empl">Emplacement</label><div>${txt('m-empl', 'emplacement', 'Dépôt, allée, étagère…')}</div>
+      <span class="lab">Aujourd’hui</span><div>${dispoBadge(mDispo(a, day), mUsable(a))} <span class="muted small">sur ${mUsable(a)} utilisable${mUsable(a) > 1 ? 's' : ''}</span></div>
+    </div>
+    ${pk ? `<p class="mmsg err" role="alert">Attention : ${pk.v} pièces sont réservées le ${esc(fd(pk.d))} pour ${mUsable(a)} utilisable${mUsable(a) > 1 ? 's' : ''}. Réduis une réservation ou corrige le stock.</p>` : ''}
+    ${mMsgBox()}
+    <div class="sect"><h3>Photo</h3><div class="mphoto">${ph ? `<img src="${esc(ph)}" alt="Photo : ${esc(a.nom)}">` : '<span class="muted">Aucune photo.</span>'}</div>
+      ${ro ? '' : `<div class="pacts"><label class="btn" for="m-photo">${ph ? 'Changer la photo' : 'Ajouter une photo'}</label><input type="file" id="m-photo" accept="image/*" hidden>${ph ? '<button class="btn" type="button" data-mact="rmphoto">Retirer la photo</button>' : ''}</div>`}</div>
+    <div class="sect"><h3>Réservations en cours et à venir</h3><div class="linked">${fut.map(r => mResItem(r, 'p')).join('') || '<span class="muted">Aucune.</span>'}</div>
+      ${past.length ? `<details class="mpast"><summary class="muted">Passées et retournées (${past.length})</summary><div class="linked">${past.map(r => mResItem(r, 'p')).join('')}</div></details>` : ''}
+      ${ro || a.archived_at ? '' : `<div><button class="btn mbtn" type="button" data-mact="newres">+ Réserver cet article</button></div>`}</div>
+    <div class="sect"><h3><label for="m-notes">Notes</label></h3><textarea id="m-notes" data-mf="notes" placeholder="Fournisseur d’origine, prix d’achat, entretien…">${esc(a.notes || '')}</textarea></div>
+    ${ro ? '' : S.mConfirm
+      ? `<div class="confirm"><span>Supprimer définitivement cet article${rs.length ? ` et ${rs.length > 1 ? 'ses ' + rs.length + ' réservations' : 'sa réservation'}` : ''} ? Cette action ne peut pas être annulée.${rs.length ? ' Pour le garder dans l’historique, archive-le plutôt.' : ''}</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
+      : `<div class="pacts"><button class="btn march" type="button" data-mact="${a.archived_at ? 'unarch' : 'arch'}">${a.archived_at ? 'Désarchiver l’article' : 'Archiver l’article'}</button><button class="btn danger" type="button" data-mact="del">Supprimer l’article</button></div>`}
+  </div>`;
+  if(ro) panel.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
+}
+function mRenderRes(){
+  const o = S.open, isNew = !o.id, r = isNew ? o.draft : S.mRes.get(o.id); if(!r){ closePanel(); return; }
+  const ro = !canEditM(), a = S.mArt.get(r.article_id);
+  const arts = [...S.mArt.values()].filter(x => !x.archived_at || x.id === r.article_id).sort(mByName);
+  const projs = allP().filter(p => !p.archivedAt || p.id === r.project_id).sort(byName);
+  const tks = allT().filter(t => r.project_id && t.project === r.project_id && (!t.archivedAt || t.id === r.task_id)).sort(byName);
+  const rg = a ? mDispoRange(a, r.debut, r.fin, o.id) : null, q = Number(r.quantite) || 0;
+  const dispo = !a ? '<span class="muted">Choisis un article.</span>' : !rg ? '<span class="muted">Choisis les dates.</span>'
+    : `<span class="dispo ${rg.min <= 0 || rg.min < q ? 'none' : rg.min - q <= mUsable(a) / 4 ? 'low' : 'ok'}">${Math.max(rg.min, 0)} dispo sur la période</span>${rg.min < q && mActive(r) ? ` <span class="small" style="color:var(--danger)">pas assez le ${esc(fd(rg.at))}</span>` : ''}`;
+  panel.innerHTML = mHead(isNew ? 'Nouvelle réservation de mobilier' : 'Réservation de mobilier') + `<div class="pbody ${ro ? 'ro' : ''}">
+    <h2 class="mrt">${a ? esc(a.nom) : 'Réserver du mobilier'}</h2>
+    <div class="props">
+      <label for="r-art">Article</label><div class="inline"><select id="r-art" data-rf="article_id">${opts(arts.map(x => ({v:x.id, l:x.nom + (x.ref ? ' (' + x.ref + ')' : '') + ' · ' + mUsable(x) + ' utilisable' + (mUsable(x) > 1 ? 's' : '')})), r.article_id || '', 'Choisir un article…')}</select>${a && !isNew ? `<button class="btn" type="button" data-mopen="a:${esc(a.id)}">Fiche</button>` : ''}</div>
+      <label for="r-proj">Projet</label><div class="inline"><select id="r-proj" data-rf="project_id">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), r.project_id || '', 'Choisir un projet…')}</select>${r.project_id && S.projects.has(r.project_id) && !isNew ? `<button class="btn" type="button" data-open="p:${esc(r.project_id)}">Ouvrir</button>` : ''}</div>
+      <label for="r-task">Tâche</label><div><select id="r-task" data-rf="task_id">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), r.task_id || '', '—')}</select></div>
+      <label for="r-qte">Quantité</label><div class="inline"><input type="number" min="1" step="1" id="r-qte" data-rf="quantite" value="${esc(r.quantite)}"></div>
+      <label for="r-deb">Période</label><div class="inline"><input type="date" id="r-deb" data-rf="debut" value="${esc(r.debut || '')}" aria-label="Premier jour"><span class="muted">→</span><input type="date" id="r-fin" data-rf="fin" value="${esc(r.fin || '')}" aria-label="Dernier jour"></div>
+      <span class="lab">Disponibilité</span><div>${dispo}</div>
+      <label for="r-prix">Prix / jour</label><div class="inline"><input type="number" min="0" step="0.01" id="r-prix" data-rf="prix_jour" value="${mPrix(r.prix_jour) ?? ''}" placeholder="${a && mPrix(a.prix_jour) != null ? esc(mPrix(a.prix_jour)) : '0'}"><span class="muted small">DH${a && mPrix(a.prix_jour) != null && mPrix(r.prix_jour) !== mPrix(a.prix_jour) ? ` · tarif article : ${esc(fmtDH(mPrix(a.prix_jour)))}` : ''}</span></div>
+      <span class="lab">Montant</span><div class="mcalc">${esc(r.quantite)} × ${esc(fmtDH(mPrix(r.prix_jour) || 0))} × ${plJ(mJours(r.debut, r.fin))} = <strong>${esc(fmtDH(mAmt(r)))}</strong></div>
+      <label for="r-stat">État</label><div><select id="r-stat" data-rf="statut">${opts(MSTAT.map(s => ({v:s.n, l:s.n})), r.statut)}</select></div>
+    </div>
+    <p class="muted small">La période compte du jour de sortie du dépôt au jour de retour. « Option », « Confirmé » et « Sorti » bloquent le stock ; « Retourné » le libère.</p>
+    ${mMsgBox()}
+    <div class="sect"><h3><label for="r-notes">Notes</label></h3><textarea id="r-notes" data-rf="notes" placeholder="Livraison, montage, contact sur place…">${esc(r.notes || '')}</textarea></div>
+    ${!isNew && r.created_by ? `<p class="muted small">Réservé par ${esc(personName(r.created_by))} le ${esc(new Date(r.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}.</p>` : ''}
+    ${ro ? '' : isNew
+      ? `<div class="pacts"><button class="btn primary" type="button" data-mact="resa">Réserver</button><button class="btn" type="button" data-mact="cancel">Annuler</button></div>`
+      : S.mConfirm
+        ? `<div class="confirm"><span>Supprimer cette réservation ? Le stock sera libéré.</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
+        : `<div class="pacts"><button class="btn danger" type="button" data-mact="del">Supprimer la réservation</button></div>`}
+  </div>`;
+  if(ro) panel.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
+}
+function mClick(e){
+  const b = e.target.closest('[data-mact]'); if(!b) return;
+  const a = b.dataset.mact, o = S.open;
+  if(a === 'close') closePanel();
+  else if(a === 'cancel'){ const back = o.back; if(back && back.kind === 'ma') mOpen('ma', back.id); else if(back && mapOf(back.kind).has(back.id)) openItem(back.kind, back.id); else closePanel(); }
+  else if(a === 'newres') openShop({article_id:o.id, back:{kind:'ma', id:o.id}});
+  else if(a === 'resa') mReserve();
+  else if(a === 'del'){ S.mConfirm = true; renderPanel(); }
+  else if(a === 'nodel'){ S.mConfirm = false; renderPanel(); }
+  else if(a === 'yesdel') mDelete();
+  else if(a === 'arch' || a === 'unarch') mSave('mobilier_articles', o.id, {archived_at: a === 'arch' ? new Date().toISOString() : null}).then(() => renderPanel());
+  else if(a === 'rmphoto') mRemovePhoto();
+}
+async function mArtChange(el){
+  const f = el.dataset.mf, a = S.open && S.mArt.get(S.open.id); if(!f || !a) return;
+  let v = el.value;
+  if(f === 'quantite' || f === 'hors_service') v = Math.max(0, parseInt(v, 10) || 0);
+  else if(f === 'prix_jour'){ v = v.trim() === '' ? null : Math.max(0, Math.round(Number(String(v).replace(',', '.')) * 100) / 100); if(v != null && isNaN(v)){ el.value = mPrix(a.prix_jour) ?? ''; return; } if(mPrix(a.prix_jour) === v) return; }
+  else { v = v.trim(); if(f !== 'nom') v = v || null; }
+  if(f === 'nom' && !v){ el.value = a.nom; return; }
+  if((a[f] ?? null) === v) return;
+  const d = {[f]: v};
+  if(f === 'quantite' && (a.hors_service || 0) > v) d.hors_service = v;
+  if(f === 'hors_service' && v > a.quantite) d.hors_service = a.quantite;
+  await mSave('mobilier_articles', a.id, d);
+  if(f === 'quantite' || f === 'hors_service') renderPanel();
+}
+async function mResChange(el){
+  const f = el.dataset.rf, o = S.open; if(!f) return;
+  const cur = o.id ? S.mRes.get(o.id) : o.draft; if(!cur) return;
+  let v = el.value;
+  if(f === 'quantite') v = Math.max(1, parseInt(v, 10) || 1);
+  else if(f === 'prix_jour'){ v = v.trim() === '' ? null : Math.max(0, Math.round(Number(String(v).replace(',', '.')) * 100) / 100); if(v != null && isNaN(v)){ renderPanel(); return; } if(mPrix(cur.prix_jour) === v) return; }
+  else if(f === 'notes') v = v.trim();
+  else v = v || null;
+  if((cur[f] ?? null) === v || (f === 'notes' && (cur.notes || '') === v)) return;
+  const d = {[f]: v};
+  if(f === 'project_id'){
+    if(cur.task_id && (S.tasks.get(cur.task_id) || {}).project !== v) d.task_id = null;
+    const p = v && S.projects.get(v); if(!o.id && p && p.start){ d.debut = p.start; d.fin = p.end && p.end >= p.start ? p.end : p.start; }
+  }
+  if(f === 'debut' && v && (!cur.fin || cur.fin < v)) d.fin = v;
+  if(f === 'fin' && v && cur.debut && v < cur.debut) d.debut = v;
+  if(!o.id){ Object.assign(o.draft, d); S.mMsg = null; renderPanel(); const n = document.getElementById(el.id); if(n && f !== 'notes') n.focus(); return; }
+  if(!v && ['article_id', 'project_id', 'debut', 'fin'].includes(f)){ renderPanel(); return; }
+  await mSave('mobilier_reservations', o.id, d);
+  if(f !== 'notes') renderPanel();
+}
+document.addEventListener('click', e => {
+  const mv = e.target.closest('[data-mv]');
+  if(mv){ S.mView = mv.dataset.mv; LS.set('pt.mv', S.mView); renderTabs(); renderMobilier(); return; }
+  const mp = e.target.closest('[data-mplan]');
+  if(mp){ const n = Number(mp.dataset.mplan); S.mPlan0 = n ? mNext(S.mPlan0 || iso(today()), n) : null; renderMobilier(); const b = document.querySelector(`[data-mplan="${mp.dataset.mplan}"]`); if(b) b.focus(); return; }
+  const mo = e.target.closest('[data-mopen]');
+  if(mo){ const [k, id] = [mo.dataset.mopen.slice(0, 1), mo.dataset.mopen.slice(2)]; mOpen(k === 'a' ? 'ma' : 'mr', id); }
+});
+document.addEventListener('change', e => {
+  const id = e.target.id;
+  if(id === 'mCat'){ S.mCat = e.target.value; LS.set('pt.mcat', S.mCat); renderMobilier(); }
+  else if(id === 'mDay'){ S.mDay = e.target.value || iso(today()); renderMobilier(); }
+  else if(id === 'mResF'){ S.mResF = e.target.value; LS.set('pt.mresf', S.mResF); renderMobilier(); }
+  else if(id === 'mArch'){ S.mArch = e.target.checked; renderMobilier(); }
+});
+document.addEventListener('input', e => {
+  if(e.target.id !== 'mQ') return;
+  S.mQ = e.target.value; const l = $('#mlist'); if(l) l.innerHTML = mList();
+});
+$('#addM').addEventListener('click', mNewArticle);
+
+/* ---------- réservation façon boutique (catalogue + panier) ---------- */
+// Écran plein : on choisit le projet et les dates, on ajoute les articles avec + / −, puis on valide le panier.
+// Toutes les lignes sont créées en une seule insertion : tout passe, ou rien (contrôle du stock par la base).
+S.shop = null;
+const MTRASH = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>';
+function openShop(preset){
+  preset = preset || {};
+  if(!canEditM()) return;
+  const p = preset.project_id && S.projects.get(preset.project_id), t0 = iso(today());
+  const deb = (p && p.start) || t0, fin = p && p.end && p.end >= deb ? p.end : deb;
+  if(S.open) closePanel();
+  S.shop = {project_id:preset.project_id || '', task_id:preset.task_id || '', debut:deb, fin, statut:'Option', notes:'', cat:'', q:'',
+    cart:new Map(preset.article_id ? [[preset.article_id, 1]] : []), view:'grid', back:preset.back || null, msg:null, busy:false};
+  $('#shop').hidden = false; document.body.style.overflow = 'hidden';
+  renderShop();
+  const f = $(S.shop.project_id ? '#s-q' : '#s-proj'); if(f) f.focus();
+}
+function closeShop(reopen){
+  const back = S.shop && S.shop.back;
+  S.shop = null; $('#shop').hidden = true; $('#shop').innerHTML = ''; document.body.style.overflow = '';
+  if(reopen && back){ if(back.kind === 'ma'){ if(S.mArt.has(back.id)) mOpen('ma', back.id); } else if(mapOf(back.kind).has(back.id)) openItem(back.kind, back.id); }
+}
+const shopLines = () => [...S.shop.cart].filter(([id, q]) => q > 0 && S.mArt.has(id));
+function shopMax(a){ const rg = mDispoRange(a, S.shop.debut, S.shop.fin); return rg ? Math.max(rg.min, 0) : mUsable(a); }
+function shopStep(id, q, max){
+  return `<span class="step"><button type="button" data-sstep="${esc(id)}|-1" aria-label="${q === 1 ? 'Retirer du panier' : 'Un de moins'}">${q === 1 ? MTRASH : '−'}</button><input type="number" id="sq-${esc(id)}" min="0" value="${q}" data-sqty="${esc(id)}" aria-label="Quantité" inputmode="numeric"><button type="button" data-sstep="${esc(id)}|1" aria-label="Un de plus"${q >= max ? ' disabled' : ''}>+</button></span>`;
+}
+function shopCard(a){
+  const sh = S.shop, max = shopMax(a), q = sh.cart.get(a.id) || 0, ph = mPhoto(a);
+  const act = q ? shopStep(a.id, q, max) : max > 0 ? `<button type="button" class="addb" data-sstep="${esc(a.id)}|1" aria-label="Ajouter ${esc(a.nom)}">+</button>` : '';
+  return `<div class="prod${q ? ' in' : ''}${!q && max <= 0 ? ' off' : ''}"><div class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}<div class="pact">${act}</div>${q > max ? '<span class="ptag">Pas assez</span>' : ''}</div>
+    <div class="pb"><span class="pn">${esc(a.nom)}</span><span class="pm">${[a.ref, a.dimensions, a.couleur].filter(Boolean).map(esc).join(' · ')}</span>
+    ${mPrix(a.prix_jour) != null ? `<span class="mprice">${esc(fmtDH(mPrix(a.prix_jour)))} <span class="muted">/ jour</span></span>` : ''}
+    <div class="pf">${max > 0 ? dispoBadge(max, mUsable(a)) : '<span class="dispo none">Indisponible</span>'}</div></div></div>`;
+}
+function shopGrid(){
+  const sh = S.shop, all = mArts(false);
+  if(!all.length) return emptyBox('Aucun mobilier dans le stock.', 'Ajoute d’abord des articles dans l’onglet Mobilier → Catalogue.');
+  const q = norm(sh.q.trim()), w = q ? q.split(/\s+/) : [];
+  const as = all.filter(a => (!sh.cat || (a.categorie || '').trim() === sh.cat) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur, a.dimensions].join(' ')).includes(x)));
+  if(!as.length) return emptyBox('Aucun article ne correspond.', 'Change la recherche ou la catégorie.');
+  const groups = new Map(); as.forEach(a => { const c = (a.categorie || '').trim() || 'Autres'; if(!groups.has(c)) groups.set(c, []); groups.get(c).push(a); });
+  return [...groups].map(([c, list]) => `<section class="shop-sec"><h3>${esc(c)} <span class="muted">${list.length}</span></h3><div class="pgrid">${list.map(shopCard).join('')}</div></section>`).join('');
+}
+function shopCart(){
+  const sh = S.shop, lines = shopLines();
+  if(!lines.length) return `<div class="recap">${emptyBox('Ta réservation est vide.', 'Ajoute du mobilier depuis le catalogue avec le bouton +.')}<div><button class="btn" type="button" data-shop="grid">← Retour au catalogue</button></div></div>`;
+  const j = mJours(sh.debut, sh.fin), tot = lines.reduce((s, [id, q]) => s + q * (mPrix(S.mArt.get(id).prix_jour) || 0) * j, 0);
+  const sansPrix = lines.filter(([id]) => mPrix(S.mArt.get(id).prix_jour) == null).length;
+  return `<div class="recap"><div><button class="btn" type="button" data-shop="grid">← Continuer à choisir</button></div>
+    <h3>Récapitulatif · ${plJ(j)}</h3>
+    ${lines.map(([id, q]) => { const a = S.mArt.get(id), max = shopMax(a), ph = mPhoto(a), pj = mPrix(a.prix_jour);
+      return `<div class="cline${q > max ? ' bad' : ''}"><span class="thumb">${ph ? `<img src="${esc(ph)}" alt="">` : MCHAIR}</span><div class="ci"><strong>${esc(a.nom)}</strong><div class="muted small">${[a.ref, a.dimensions, a.couleur].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="small ${q > max ? 'errt' : 'muted'}">${q > max ? `Seulement ${max} disponible${max > 1 ? 's' : ''} sur la période` : `${max} disponible${max > 1 ? 's' : ''} sur la période`}</div>
+        <div class="small mcalc">${pj != null ? `${q} × ${esc(fmtDH(pj))} × ${plJ(j)} = <strong>${esc(fmtDH(q * pj * j))}</strong>` : '<span class="muted">Prix non renseigné sur l’article</span>'}</div></div>${shopStep(id, q, max)}</div>`; }).join('')}
+    <div class="ctotal"><span>Total location · ${plJ(j)}</span><strong>${esc(fmtDH(tot))}</strong></div>
+    ${sansPrix ? `<p class="muted small">${sansPrix > 1 ? sansPrix + ' articles n’ont' : '1 article n’a'} pas de prix : ${sansPrix > 1 ? 'ils comptent' : 'il compte'} pour 0 DH. Renseigne le prix dans la fiche de l’article.</p>` : ''}
+    <div class="props cform">
+      <label for="s-stat">État</label><div><select id="s-stat">${opts([{v:'Option', l:'Option (à confirmer)'}, {v:'Confirmé', l:'Confirmé'}], sh.statut)}</select></div>
+    </div>
+    <div class="sect"><h3><label for="s-notes">Notes pour le dépôt</label></h3><textarea id="s-notes" rows="3" placeholder="Livraison, montage, contact sur place…">${esc(sh.notes)}</textarea></div>
+  </div>`;
+}
+function renderShop(){
+  const sh = S.shop, box = $('#shop'); if(!sh || !box) return;
+  const ae = document.activeElement, fid = ae && box.contains(ae) ? ae.id : null;
+  let sel = null; try { if(fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(_){}
+  const body0 = box.querySelector('.shop-body'), st = body0 ? body0.scrollTop : 0, chips0 = box.querySelector('.chips'), sl = chips0 ? chips0.scrollLeft : 0;
+  const projs = allP().filter(p => !p.archivedAt || p.id === sh.project_id).sort(byName);
+  const tks = allT().filter(t => sh.project_id && t.project === sh.project_id && !t.archivedAt).sort(byName);
+  const cats = mCats(), arts = mArts(false);
+  const lines = shopLines(), pcs = lines.reduce((s, [, q]) => s + q, 0);
+  const bad = lines.some(([id, q]) => q > shopMax(S.mArt.get(id)));
+  const tot = lines.reduce((s, [id, q]) => s + q * (mPrix(S.mArt.get(id).prix_jour) || 0), 0) * mJours(sh.debut, sh.fin);
+  const nbCat = c => arts.filter(a => (a.categorie || '').trim() === c).length;
+  const msg = sh.msg ? `<p class="mmsg${sh.msg.err ? ' err' : ''}" role="alert">${esc(sh.msg.t)}</p>` : '';
+  box.innerHTML = `<div class="shop-top"><div class="shop-in">
+      <div class="shop-h"><button class="iconbtn" type="button" data-shop="close" aria-label="Fermer"><svg width="18" height="18" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><h2>${sh.view === 'cart' ? 'Ma réservation' : 'Réserver du mobilier'}</h2></div>
+      <div class="shop-ctx">
+        <label class="fld">Projet<select id="s-proj">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), sh.project_id, 'Choisir le projet…')}</select></label>
+        ${tks.length ? `<label class="fld">Tâche (facultatif)<select id="s-task">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), sh.task_id, '—')}</select></label>` : ''}
+        <label class="fld">Sortie du dépôt<input type="date" id="s-deb" value="${esc(sh.debut)}"></label>
+        <label class="fld">Retour<input type="date" id="s-fin" value="${esc(sh.fin)}"></label>
+        <span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>
+      </div>
+      ${sh.view === 'grid' ? `<input type="search" id="s-q" class="shop-search" placeholder="Rechercher une chaise, une table, une couleur…" value="${esc(sh.q)}" autocomplete="off" aria-label="Rechercher dans le mobilier">
+      <div class="chips" role="group" aria-label="Catégories"><button type="button" class="chipc" data-scat="" aria-pressed="${!sh.cat}">Tout <span>${arts.length}</span></button>${cats.map(c => nbCat(c) ? `<button type="button" class="chipc" data-scat="${esc(c)}" aria-pressed="${sh.cat === c}">${esc(c)} <span>${nbCat(c)}</span></button>` : '').join('')}</div>` : '<div class="chips"></div>'}
+    </div></div>
+    <div class="shop-body"><div class="shop-in">${sh.view === 'cart' ? '' : msg}${sh.view === 'cart' ? shopCart() + `<div class="recap">${msg}</div>` : shopGrid()}</div></div>
+    ${sh.view === 'grid'
+      ? (lines.length ? `<button type="button" class="cartbar${bad ? ' err' : ''}" data-shop="cart"><span class="cnt">${lines.length}</span>Voir ma réservation<span class="go">${plural(pcs, 'pièce')} · ${esc(fmtDH(tot))} →</span></button>` : '')
+      : (lines.length ? `<button type="button" class="cartbar${bad ? ' err' : ''}" data-shop="valider"${sh.busy ? ' disabled' : ''}><span class="cnt">${pcs}</span>${sh.busy ? 'Enregistrement…' : 'Valider la réservation'}<span class="go">${esc(fmtDH(tot))}</span></button>` : '')}`;
+  const body = box.querySelector('.shop-body'); if(body) body.scrollTop = st;
+  const chips = box.querySelector('.chips'); if(chips) chips.scrollLeft = sl;
+  if(fid){ const el = document.getElementById(fid); if(el){ el.focus(); if(sel) try { el.setSelectionRange(sel[0], sel[1]); } catch(_){} } }
+}
+function shopSet(id, q){
+  const a = S.mArt.get(id); if(!a) return;
+  q = Math.max(0, Math.min(q, Math.max(shopMax(a), S.shop.cart.get(id) || 0)));
+  if(q) S.shop.cart.set(id, q); else S.shop.cart.delete(id);
+  S.shop.msg = null; renderShop();
+}
+async function shopValidate(){
+  const sh = S.shop; if(!sh || sh.busy) return;
+  const lines = shopLines();
+  const err = t => { sh.msg = {err:true, t}; renderShop(); };
+  if(!sh.project_id) return err('Choisis le projet en haut de l’écran.');
+  if(!sh.debut || !sh.fin || sh.fin < sh.debut) return err('Vérifie les dates de sortie et de retour.');
+  if(!lines.length) return err('Ta réservation est vide.');
+  if(lines.some(([id, q]) => q > shopMax(S.mArt.get(id)))) return err('Certaines quantités dépassent le stock disponible sur ces dates : baisse-les ou change les dates.');
+  sh.busy = true; sh.msg = null; renderShop();
+  const rows = lines.map(([id, q]) => ({article_id:id, project_id:sh.project_id, task_id:sh.task_id || null, quantite:q, prix_jour:mPrix(S.mArt.get(id).prix_jour), debut:sh.debut, fin:sh.fin, statut:sh.statut, notes:sh.notes.trim() || null}));
+  const r = await S.sb.from('mobilier_reservations').insert(rows).select();
+  if(!S.shop) return;
+  sh.busy = false;
+  if(r.error) return err(mErrText(r.error));
+  r.data.forEach(x => S.mRes.set(x.id, x)); renderMobilier();
+  const pid = sh.project_id, pcs = rows.reduce((s, x) => s + x.quantite, 0), back = sh.back;
+  closeShop(false);
+  setSync(`Réservation enregistrée : ${plural(pcs, 'pièce')} pour « ${mProj(pid)} » · ${fmtDH(r.data.reduce((s, x) => s + mAmt(x), 0))}.`);
+  if(back && back.kind === 't' && S.tasks.has(back.id)) openItem('t', back.id); else openItem('p', pid);
+}
+(function(){
+  const box = $('#shop');
+  box.addEventListener('click', e => {
+    const sh = S.shop; if(!sh) return;
+    const b = e.target.closest('[data-shop]');
+    if(b){ const a = b.dataset.shop;
+      if(a === 'close') closeShop(true);
+      else if(a === 'cart' || a === 'grid'){ sh.view = a; sh.msg = null; renderShop(); const bd = box.querySelector('.shop-body'); if(bd) bd.scrollTop = 0; }
+      else if(a === 'valider') shopValidate();
+      return; }
+    const c = e.target.closest('[data-scat]');
+    if(c){ sh.cat = c.dataset.scat; renderShop(); const bd = box.querySelector('.shop-body'); if(bd) bd.scrollTop = 0; return; }
+    const s = e.target.closest('[data-sstep]');
+    if(s){ const [id, d] = s.dataset.sstep.split('|'); shopSet(id, (sh.cart.get(id) || 0) + Number(d)); }
+  });
+  box.addEventListener('change', e => {
+    const sh = S.shop; if(!sh) return;
+    const el = e.target, v = el.value;
+    if(el.dataset.sqty){ shopSet(el.dataset.sqty, parseInt(v, 10) || 0); return; }
+    if(el.id === 's-proj'){ sh.project_id = v; if(sh.task_id && (S.tasks.get(sh.task_id) || {}).project !== v) sh.task_id = '';
+      const p = v && S.projects.get(v); if(p && p.start){ sh.debut = p.start; sh.fin = p.end && p.end >= p.start ? p.end : p.start; } }
+    else if(el.id === 's-task') sh.task_id = v;
+    else if(el.id === 's-deb'){ if(!v) return renderShop(); sh.debut = v; if(sh.fin < v) sh.fin = v; }
+    else if(el.id === 's-fin'){ if(!v) return renderShop(); sh.fin = v; if(v < sh.debut) sh.debut = v; }
+    else if(el.id === 's-stat') sh.statut = v;
+    else if(el.id === 's-notes'){ sh.notes = v; return; }
+    else return;
+    sh.msg = null; renderShop();
+  });
+  box.addEventListener('input', e => {
+    const sh = S.shop; if(!sh) return;
+    if(e.target.id === 's-q'){ sh.q = e.target.value; renderShop(); }
+    else if(e.target.id === 's-notes') sh.notes = e.target.value;
+  });
+  box.addEventListener('keydown', e => {
+    if(e.key === 'Enter' && e.target.dataset && e.target.dataset.sqty){ e.preventDefault(); e.target.blur(); }
+  });
+  document.addEventListener('keydown', e => {
+    if(e.key !== 'Escape' || !S.shop) return;
+    e.stopImmediatePropagation();
+    if(S.shop.view === 'cart'){ S.shop.view = 'grid'; renderShop(); } else closeShop(true);
+  }, true);
+})();
+$('#shopM').addEventListener('click', () => openShop({}));
 
 /* ---------- data ---------- */
 let loadTimer = null;
@@ -2057,9 +2725,9 @@ function loginForm(sb, msg){
 }
 function renderSection(){
   if(S.authShown) return;
-  const sec = S.sec === 't' ? 't' : 'p';
-  $('#secP').hidden = sec !== 'p'; $('#secT').hidden = sec !== 't';
-  $('#tabP').setAttribute('aria-selected', sec === 'p'); $('#tabT').setAttribute('aria-selected', sec === 't');
+  const sec = ['t','m'].includes(S.sec) ? S.sec : 'p';
+  $('#secP').hidden = sec !== 'p'; $('#secT').hidden = sec !== 't'; $('#secM').hidden = sec !== 'm';
+  $('#tabP').setAttribute('aria-selected', sec === 'p'); $('#tabT').setAttribute('aria-selected', sec === 't'); $('#tabM').setAttribute('aria-selected', sec === 'm');
 }
 $('#maintabs').addEventListener('click', e => {
   const b = e.target.closest('[data-sec]'); if(!b) return;
@@ -2154,7 +2822,8 @@ document.addEventListener('click', e => { if(!e.target.closest('.gsearch')) $('#
 $('#maintabs').addEventListener('keydown', e => {
   if(e.target.closest('.gsearch')) return;
   if(e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-  S.sec = S.sec === 't' ? 'p' : 't'; LS.set('pt.sec', S.sec); renderSection(); $(S.sec === 't' ? '#tabT' : '#tabP').focus();
+  const SECS = ['p','t','m'], i = Math.max(0, SECS.indexOf(S.sec));
+  S.sec = SECS[(i + (e.key === 'ArrowRight' ? 1 : SECS.length - 1)) % SECS.length]; LS.set('pt.sec', S.sec); renderSection(); $('#tab' + S.sec.toUpperCase()).focus();
 });
 S.sec = LS.get('pt.sec', 'p');
 renderSection();
@@ -2203,6 +2872,7 @@ renderTabs(); renderMain();
   subscribe('tasks', S.tasks, 't');
   subscribe('people', S.people, 'u');
   if(isAdmin()) subscribe('app_users', S.users, 'a');
+  mSubscribe();
   S.db.doc('meta/options').onSnapshot(d => {
     S.meta = d.exists ? {...(d.data()||{})} : {};
     S.clients = Array.isArray(S.meta.clients) ? S.meta.clients : [];
