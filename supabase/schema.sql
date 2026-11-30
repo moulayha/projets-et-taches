@@ -1,8 +1,10 @@
--- Projets et tâches + module Caisse : schéma Supabase (projet bskzcjhlnmkhafcfnrqo)
--- Régénéré depuis la base réelle le 27/11/2026 (catalogue Postgres) : tables, contraintes,
--- index, fonctions (schémas public et private), vues, déclencheurs, RLS et règles d'accès.
+-- Projets et tâches + modules Caisse et Mobilier : schéma Supabase (projet bskzcjhlnmkhafcfnrqo)
+-- Régénéré depuis la base réelle le 30/11/2026 (catalogue Postgres) : tables, contraintes,
+-- index, fonctions (schémas public et private), vues, déclencheurs, RLS, règles d'accès,
+-- temps réel et dossiers de fichiers (storage).
 -- Ne pas exécuter tel quel sur une base existante : c'est la référence de l'état réel.
--- Les évolutions du module Caisse sont détaillées dans caisse/sql/ (migrations numérotées).
+-- Les évolutions sont détaillées dans les migrations numérotées : supabase/migrations/mobilier/
+-- pour le module Mobilier (le module Caisse garde les siennes hors du dépôt).
 
 create schema if not exists private;
 
@@ -105,13 +107,63 @@ create table if not exists public.caisse_depenses (
   created_by text default private.my_person(),
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
+  mode text default 'especes'::text not null,
+  reference text default ''::text not null,
   constraint caisse_depenses_pkey PRIMARY KEY (id),
+  constraint caisse_depenses_mode_check CHECK ((mode = ANY (ARRAY['especes'::text, 'cheque'::text, 'virement'::text]))),
+  constraint caisse_depenses_mode_ouvrier_ck CHECK (((payeur = 'direct'::text) OR (mode = 'especes'::text))),
   constraint caisse_depenses_montant_check CHECK (((montant IS NULL) OR (montant > (0)::numeric))),
   constraint caisse_depenses_payeur_check CHECK ((payeur = ANY (ARRAY['ouvrier'::text, 'direct'::text]))),
   constraint caisse_depenses_payeur_ck CHECK (((payeur = 'direct'::text) OR (ouvrier_id IS NOT NULL))),
-  constraint caisse_depenses_source_check CHECK ((source = ANY (ARRAY['whatsapp_texte'::text, 'whatsapp_vocal'::text, 'whatsapp_photo'::text, 'saisie'::text, 'import'::text]))),
+  constraint caisse_depenses_source_check CHECK ((source = ANY (ARRAY['whatsapp_texte'::text, 'whatsapp_vocal'::text, 'whatsapp_photo'::text, 'app_texte'::text, 'app_vocal'::text, 'app_photo'::text, 'saisie'::text, 'import'::text]))),
   constraint caisse_depenses_statut_check CHECK ((statut = ANY (ARRAY['a_valider'::text, 'validee'::text, 'rejetee'::text]))),
   constraint caisse_depenses_validee_ck CHECK (((statut <> 'validee'::text) OR ((montant IS NOT NULL) AND (project_id IS NOT NULL) AND (categorie_id IS NOT NULL))))
+);
+
+create table if not exists public.caisse_factures (
+  id uuid default gen_random_uuid() not null,
+  fournisseur_id uuid,
+  fournisseur_nom text default ''::text not null,
+  numero text default ''::text not null,
+  date_facture date default ((now() AT TIME ZONE 'Africa/Casablanca'::text))::date not null,
+  echeance date,
+  montant numeric(12,2),
+  project_id text,
+  categorie_id uuid,
+  justificatif text,
+  note text default ''::text not null,
+  statut text default 'validee'::text not null,
+  source text default 'saisie'::text not null,
+  ouvrier_id uuid,
+  message_id uuid,
+  validee_par text,
+  validee_le timestamp with time zone,
+  created_by text default private.my_person(),
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  mode_demande text,
+  fournisseur_ice text default ''::text not null,
+  constraint caisse_factures_pkey PRIMARY KEY (id),
+  constraint caisse_factures_mode_demande_check CHECK ((mode_demande = ANY (ARRAY['especes'::text, 'cheque'::text, 'virement'::text]))),
+  constraint caisse_factures_montant_check CHECK (((montant IS NULL) OR (montant > (0)::numeric))),
+  constraint caisse_factures_source_check CHECK ((source = ANY (ARRAY['saisie'::text, 'app_photo'::text]))),
+  constraint caisse_factures_statut_check CHECK ((statut = ANY (ARRAY['a_valider'::text, 'validee'::text, 'rejetee'::text]))),
+  constraint caisse_factures_validee_ck CHECK (((statut <> 'validee'::text) OR ((montant IS NOT NULL) AND (fournisseur_id IS NOT NULL) AND (project_id IS NOT NULL) AND (categorie_id IS NOT NULL))))
+);
+
+create table if not exists public.caisse_fournisseurs (
+  id uuid default gen_random_uuid() not null,
+  nom text not null,
+  ice text default ''::text not null,
+  telephone text default ''::text not null,
+  rib text default ''::text not null,
+  note text default ''::text not null,
+  actif boolean default true not null,
+  created_by text default private.my_person(),
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint caisse_fournisseurs_pkey PRIMARY KEY (id),
+  constraint caisse_fournisseurs_nom_check CHECK ((length(TRIM(BOTH FROM nom)) > 0))
 );
 
 create table if not exists public.caisse_historique (
@@ -140,9 +192,11 @@ create table if not exists public.caisse_messages (
   wa_user_id text,
   profil_nom text,
   media_hash text,
+  canal text default 'whatsapp'::text not null,
   constraint caisse_messages_wa_message_id_key UNIQUE (wa_message_id),
   constraint caisse_messages_pkey PRIMARY KEY (id),
-  constraint caisse_messages_expediteur_ck CHECK (((telephone IS NOT NULL) OR (wa_user_id IS NOT NULL))),
+  constraint caisse_messages_canal_check CHECK ((canal = ANY (ARRAY['whatsapp'::text, 'app'::text]))),
+  constraint caisse_messages_expediteur_ck CHECK (((canal = 'app'::text) OR (telephone IS NOT NULL) OR (wa_user_id IS NOT NULL))),
   constraint caisse_messages_type_check CHECK ((type = ANY (ARRAY['texte'::text, 'vocal'::text, 'photo'::text, 'autre'::text])))
 );
 
@@ -154,10 +208,41 @@ create table if not exists public.caisse_ouvriers (
   note text default ''::text not null,
   created_at timestamp with time zone default now() not null,
   wa_user_id text,
+  app_token_hash text,
+  app_lien_cree timestamp with time zone,
+  peut_factures boolean default false not null,
   constraint caisse_ouvriers_telephone_key UNIQUE (telephone),
   constraint caisse_ouvriers_pkey PRIMARY KEY (id),
   constraint caisse_ouvriers_nom_check CHECK ((btrim(nom) <> ''::text)),
   constraint caisse_ouvriers_telephone_check CHECK ((telephone ~ '^\+[0-9]{8,15}$'::text))
+);
+
+create table if not exists public.caisse_paiements (
+  id uuid default gen_random_uuid() not null,
+  fournisseur_id uuid,
+  facture_id uuid,
+  date_op date default ((now() AT TIME ZONE 'Africa/Casablanca'::text))::date not null,
+  montant numeric(12,2) not null,
+  mode text default 'especes'::text not null,
+  payeur text default 'caisse'::text not null,
+  ouvrier_id uuid,
+  reference text default ''::text not null,
+  note text default ''::text not null,
+  statut text default 'validee'::text not null,
+  source text default 'saisie'::text not null,
+  validee_par text,
+  validee_le timestamp with time zone,
+  created_by text default private.my_person(),
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint caisse_paiements_pkey PRIMARY KEY (id),
+  constraint caisse_paiements_mode_check CHECK ((mode = ANY (ARRAY['especes'::text, 'cheque'::text, 'virement'::text]))),
+  constraint caisse_paiements_montant_check CHECK ((montant > (0)::numeric)),
+  constraint caisse_paiements_payeur_check CHECK ((payeur = ANY (ARRAY['caisse'::text, 'ouvrier'::text]))),
+  constraint caisse_paiements_payeur_ck CHECK ((((payeur = 'caisse'::text) AND (ouvrier_id IS NULL)) OR ((payeur = 'ouvrier'::text) AND (ouvrier_id IS NOT NULL) AND (mode = 'especes'::text)))),
+  constraint caisse_paiements_source_check CHECK ((source = ANY (ARRAY['saisie'::text, 'app_photo'::text]))),
+  constraint caisse_paiements_statut_check CHECK ((statut = ANY (ARRAY['a_valider'::text, 'validee'::text, 'rejetee'::text]))),
+  constraint caisse_paiements_validee_ck CHECK (((statut <> 'validee'::text) OR (fournisseur_id IS NOT NULL)))
 );
 
 create table if not exists public.caisse_projets_reglages (
@@ -177,6 +262,28 @@ create table if not exists public.caisse_reglages (
   constraint caisse_reglages_pkey PRIMARY KEY (id)
 );
 
+create table if not exists public.caisse_transferts (
+  id uuid default gen_random_uuid() not null,
+  date_op date default ((now() AT TIME ZONE 'Africa/Casablanca'::text))::date not null,
+  de_ouvrier_id uuid not null,
+  vers_ouvrier_id uuid not null,
+  montant numeric(12,2) not null,
+  note text default ''::text not null,
+  statut text default 'a_valider'::text not null,
+  source text default 'saisie'::text not null,
+  confirme_par_ouvrier uuid,
+  validee_par text,
+  validee_le timestamp with time zone,
+  created_by text default private.my_person(),
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint caisse_transferts_pkey PRIMARY KEY (id),
+  constraint caisse_transferts_deux_personnes CHECK ((de_ouvrier_id <> vers_ouvrier_id)),
+  constraint caisse_transferts_montant_check CHECK ((montant > (0)::numeric)),
+  constraint caisse_transferts_source_check CHECK ((source = ANY (ARRAY['app'::text, 'saisie'::text]))),
+  constraint caisse_transferts_statut_check CHECK ((statut = ANY (ARRAY['a_valider'::text, 'validee'::text, 'rejetee'::text])))
+);
+
 create table if not exists public.countdown_secret (
   id integer default 1 not null,
   pin_hash text not null,
@@ -194,6 +301,51 @@ create table if not exists public.countdown_state (
   constraint countdown_state_pkey PRIMARY KEY (id),
   constraint countdown_state_id_check CHECK ((id = 1)),
   constraint countdown_state_status_check CHECK ((status = ANY (ARRAY['idle'::text, 'running'::text, 'paused'::text])))
+);
+
+create table if not exists public.mobilier_articles (
+  id uuid default gen_random_uuid() not null,
+  ref text,
+  nom text not null,
+  categorie text,
+  dimensions text,
+  couleur text,
+  quantite integer default 1 not null,
+  hors_service integer default 0 not null,
+  emplacement text,
+  photo_path text,
+  notes text,
+  created_at timestamp with time zone default now() not null,
+  archived_at timestamp with time zone,
+  prix_jour numeric(10,2),
+  constraint mobilier_articles_pkey PRIMARY KEY (id),
+  constraint mobilier_articles_hors_service_check CHECK ((hors_service >= 0)),
+  constraint mobilier_articles_nom_check CHECK ((length(TRIM(BOTH FROM nom)) > 0)),
+  constraint mobilier_articles_prix_jour_check CHECK ((prix_jour >= (0)::numeric)),
+  constraint mobilier_articles_quantite_check CHECK ((quantite >= 0)),
+  constraint mobilier_hs_max CHECK ((hors_service <= quantite))
+);
+
+create table if not exists public.mobilier_reservations (
+  id uuid default gen_random_uuid() not null,
+  article_id uuid not null,
+  project_id text not null,
+  task_id text,
+  quantite integer not null,
+  debut date not null,
+  fin date not null,
+  statut text default 'Option'::text not null,
+  notes text,
+  created_by text default private.my_person(),
+  created_at timestamp with time zone default now() not null,
+  prix_jour numeric(10,2),
+  jours integer generated always as (((fin - debut) + 1)) stored,
+  montant numeric(12,2) generated always as ((((quantite)::numeric * COALESCE(prix_jour, (0)::numeric)) * (((fin - debut) + 1))::numeric)) stored,
+  constraint mobilier_reservations_pkey PRIMARY KEY (id),
+  constraint mobilier_periode CHECK ((fin >= debut)),
+  constraint mobilier_reservations_prix_jour_check CHECK ((prix_jour >= (0)::numeric)),
+  constraint mobilier_reservations_quantite_check CHECK ((quantite > 0)),
+  constraint mobilier_reservations_statut_check CHECK ((statut = ANY (ARRAY['Option'::text, 'Confirmé'::text, 'Sorti'::text, 'Retourné'::text])))
 );
 
 create table if not exists public.people (
@@ -262,8 +414,22 @@ alter table public.caisse_depenses add constraint caisse_depenses_categorie_id_f
 alter table public.caisse_depenses add constraint caisse_depenses_message_id_fkey FOREIGN KEY (message_id) REFERENCES caisse_messages(id) ON DELETE SET NULL;
 alter table public.caisse_depenses add constraint caisse_depenses_ouvrier_id_fkey FOREIGN KEY (ouvrier_id) REFERENCES caisse_ouvriers(id) ON DELETE RESTRICT;
 alter table public.caisse_depenses add constraint caisse_depenses_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE RESTRICT;
+alter table public.caisse_factures add constraint caisse_factures_categorie_id_fkey FOREIGN KEY (categorie_id) REFERENCES caisse_categories(id) ON DELETE RESTRICT;
+alter table public.caisse_factures add constraint caisse_factures_fournisseur_id_fkey FOREIGN KEY (fournisseur_id) REFERENCES caisse_fournisseurs(id) ON DELETE RESTRICT;
+alter table public.caisse_factures add constraint caisse_factures_message_id_fkey FOREIGN KEY (message_id) REFERENCES caisse_messages(id) ON DELETE SET NULL;
+alter table public.caisse_factures add constraint caisse_factures_ouvrier_id_fkey FOREIGN KEY (ouvrier_id) REFERENCES caisse_ouvriers(id) ON DELETE SET NULL;
+alter table public.caisse_factures add constraint caisse_factures_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE RESTRICT;
 alter table public.caisse_messages add constraint caisse_messages_ouvrier_id_fkey FOREIGN KEY (ouvrier_id) REFERENCES caisse_ouvriers(id) ON DELETE SET NULL;
+alter table public.caisse_paiements add constraint caisse_paiements_facture_id_fkey FOREIGN KEY (facture_id) REFERENCES caisse_factures(id) ON DELETE SET NULL;
+alter table public.caisse_paiements add constraint caisse_paiements_fournisseur_id_fkey FOREIGN KEY (fournisseur_id) REFERENCES caisse_fournisseurs(id) ON DELETE RESTRICT;
+alter table public.caisse_paiements add constraint caisse_paiements_ouvrier_id_fkey FOREIGN KEY (ouvrier_id) REFERENCES caisse_ouvriers(id) ON DELETE RESTRICT;
 alter table public.caisse_projets_reglages add constraint caisse_projets_reglages_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
+alter table public.caisse_transferts add constraint caisse_transferts_confirme_par_ouvrier_fkey FOREIGN KEY (confirme_par_ouvrier) REFERENCES caisse_ouvriers(id) ON DELETE SET NULL;
+alter table public.caisse_transferts add constraint caisse_transferts_de_ouvrier_id_fkey FOREIGN KEY (de_ouvrier_id) REFERENCES caisse_ouvriers(id) ON DELETE RESTRICT;
+alter table public.caisse_transferts add constraint caisse_transferts_vers_ouvrier_id_fkey FOREIGN KEY (vers_ouvrier_id) REFERENCES caisse_ouvriers(id) ON DELETE RESTRICT;
+alter table public.mobilier_reservations add constraint mobilier_reservations_article_id_fkey FOREIGN KEY (article_id) REFERENCES mobilier_articles(id) ON DELETE CASCADE;
+alter table public.mobilier_reservations add constraint mobilier_reservations_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
+alter table public.mobilier_reservations add constraint mobilier_reservations_task_id_fkey FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL;
 alter table public.tasks add constraint tasks_parent_fkey FOREIGN KEY (parent) REFERENCES tasks(id) ON DELETE SET NULL;
 alter table public.tasks add constraint tasks_project_fkey FOREIGN KEY (project) REFERENCES projects(id) ON DELETE SET NULL;
 
@@ -276,11 +442,24 @@ CREATE INDEX caisse_depenses_message_idx ON public.caisse_depenses USING btree (
 CREATE INDEX caisse_depenses_ouvrier_idx ON public.caisse_depenses USING btree (ouvrier_id);
 CREATE INDEX caisse_depenses_project_idx ON public.caisse_depenses USING btree (project_id);
 CREATE INDEX caisse_depenses_statut_idx ON public.caisse_depenses USING btree (statut);
+CREATE INDEX caisse_factures_fournisseur_idx ON public.caisse_factures USING btree (fournisseur_id);
+CREATE INDEX caisse_factures_projet_idx ON public.caisse_factures USING btree (project_id);
+CREATE UNIQUE INDEX caisse_fournisseurs_nom_uq ON public.caisse_fournisseurs USING btree (lower(TRIM(BOTH FROM nom)));
 CREATE INDEX caisse_historique_ligne_idx ON public.caisse_historique USING btree (table_nom, ligne_id);
 CREATE INDEX caisse_messages_inconnus_idx ON public.caisse_messages USING btree (recu_le DESC) WHERE (ouvrier_id IS NULL);
 CREATE INDEX caisse_messages_media_hash_idx ON public.caisse_messages USING btree (media_hash) WHERE (media_hash IS NOT NULL);
 CREATE INDEX caisse_messages_ouvrier_idx ON public.caisse_messages USING btree (ouvrier_id);
+CREATE UNIQUE INDEX caisse_ouvriers_app_token_hash_key ON public.caisse_ouvriers USING btree (app_token_hash) WHERE (app_token_hash IS NOT NULL);
 CREATE UNIQUE INDEX caisse_ouvriers_wa_user_id_key ON public.caisse_ouvriers USING btree (wa_user_id) WHERE (wa_user_id IS NOT NULL);
+CREATE INDEX caisse_paiements_facture_idx ON public.caisse_paiements USING btree (facture_id);
+CREATE INDEX caisse_paiements_fournisseur_idx ON public.caisse_paiements USING btree (fournisseur_id);
+CREATE INDEX caisse_paiements_ouvrier_idx ON public.caisse_paiements USING btree (ouvrier_id);
+CREATE INDEX caisse_transferts_de_idx ON public.caisse_transferts USING btree (de_ouvrier_id);
+CREATE INDEX caisse_transferts_vers_idx ON public.caisse_transferts USING btree (vers_ouvrier_id);
+CREATE UNIQUE INDEX mobilier_articles_ref_uniq ON public.mobilier_articles USING btree (lower(ref)) WHERE ((ref IS NOT NULL) AND (ref <> ''::text));
+CREATE INDEX mobilier_resa_article ON public.mobilier_reservations USING btree (article_id, debut, fin);
+CREATE INDEX mobilier_resa_project ON public.mobilier_reservations USING btree (project_id);
+CREATE INDEX mobilier_resa_task ON public.mobilier_reservations USING btree (task_id);
 CREATE INDEX tasks_parent_idx ON public.tasks USING btree (parent);
 CREATE INDEX tasks_project_idx ON public.tasks USING btree (project);
 
@@ -295,7 +474,6 @@ AS $function$
       or exists (select 1 from public.caisse_acces a where a.person_id = pid);
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.caisse_ecriture()
  RETURNS boolean
  LANGUAGE sql
@@ -305,7 +483,19 @@ AS $function$
   select coalesce(private.caisse_niveau() in ('super', 'gestionnaire'), false);
 $function$
 ;
-
+CREATE OR REPLACE FUNCTION private.caisse_facture_suit()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if new.fournisseur_id is distinct from old.fournisseur_id then
+    update public.caisse_paiements set fournisseur_id = new.fournisseur_id where facture_id = new.id;
+  end if;
+  return new;
+end $function$
+;
 CREATE OR REPLACE FUNCTION private.caisse_journal()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -328,7 +518,6 @@ begin
   end if;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.caisse_lecture()
  RETURNS boolean
  LANGUAGE sql
@@ -338,7 +527,6 @@ AS $function$
   select private.caisse_niveau() is not null;
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.caisse_maj()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -349,7 +537,6 @@ begin
   return new;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.caisse_niveau()
  RETURNS text
  LANGUAGE sql
@@ -367,14 +554,26 @@ AS $function$
   limit 1;
 $function$
 ;
-
+CREATE OR REPLACE FUNCTION private.caisse_paiement_fournisseur()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if new.facture_id is not null then
+    select f.fournisseur_id into new.fournisseur_id from public.caisse_factures f where f.id = new.facture_id;
+  end if;
+  return new;
+end $function$
+;
 CREATE OR REPLACE FUNCTION private.caisse_projet_actif(pid text)
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select exists (
+  select pid = 'interne-clic-event' or exists (
     select 1 from public.projects p
     where p.id = pid and p.archived_at is null
       and p.status = any (coalesce(
@@ -383,7 +582,6 @@ AS $function$
   );
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.caisse_validation()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -401,7 +599,6 @@ begin
   return new;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.caisse_verif_projet()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -417,7 +614,6 @@ begin
   return new;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.caisse_verrou_app_users()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -443,7 +639,6 @@ begin
   return case when tg_op = 'DELETE' then old else new end;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.caisse_verrou_people()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -458,7 +653,6 @@ begin
   return old;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.can_bill()
  RETURNS boolean
  LANGUAGE sql
@@ -468,7 +662,6 @@ AS $function$
   select exists (select 1 from public.app_users where email = lower(coalesce(auth.jwt() ->> 'email', '')) and role in ('superadmin','admin','billing'));
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.can_edit()
  RETURNS boolean
  LANGUAGE sql
@@ -478,7 +671,6 @@ AS $function$
   select exists (select 1 from public.app_users where email = lower(coalesce(auth.jwt() ->> 'email', '')) and role in ('superadmin','admin','member'));
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.digest_email(pid text, force boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -554,7 +746,6 @@ begin
   return jsonb_build_object('from', 'WEEKLY STATUS <weekly-status@ownload.net>', 'to', jsonb_build_array(em), 'subject', subj, 'html', body);
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.digest_tick()
  RETURNS void
  LANGUAGE plpgsql
@@ -577,7 +768,6 @@ begin
   on conflict (id) do update set data = excluded.data;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.h(t text)
  RETURNS text
  LANGUAGE sql
@@ -587,7 +777,6 @@ AS $function$
   select replace(replace(replace(replace(coalesce(t, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;')
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.is_admin()
  RETURNS boolean
  LANGUAGE sql
@@ -597,7 +786,6 @@ AS $function$
   select exists (select 1 from public.app_users where email = lower(coalesce(auth.jwt() ->> 'email', '')) and role in ('admin','superadmin'));
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.is_allowed()
  RETURNS boolean
  LANGUAGE sql
@@ -610,7 +798,6 @@ AS $function$
   );
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.is_member()
  RETURNS boolean
  LANGUAGE sql
@@ -620,7 +807,6 @@ AS $function$
   select exists (select 1 from public.app_users where email = lower(coalesce(auth.jwt() ->> 'email', '')));
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.is_super()
  RETURNS boolean
  LANGUAGE sql
@@ -630,7 +816,6 @@ AS $function$
   select exists (select 1 from public.app_users where email = lower(coalesce(auth.jwt() ->> 'email', '')) and role = 'superadmin');
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.log_activity()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -666,7 +851,46 @@ begin
   return new;
 end $function$
 ;
-
+CREATE OR REPLACE FUNCTION private.mobilier_controle_stock()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  a public.mobilier_articles;
+  pic integer;
+  jour date;
+begin
+  if new.statut = 'Retourné' then return new; end if;
+  select * into a from public.mobilier_articles where id = new.article_id for update;
+  select d::date, coalesce(sum(r.quantite), 0)
+    into jour, pic
+    from generate_series(new.debut, new.fin, interval '1 day') d
+    left join public.mobilier_reservations r
+      on r.article_id = new.article_id and r.id <> new.id and r.statut <> 'Retourné'
+     and d::date between r.debut and r.fin
+   group by d order by 2 desc, 1 limit 1;
+  if pic + new.quantite > a.quantite - a.hors_service then
+    raise exception 'MOBILIER_STOCK: % disponible(s) le % pour « % »', greatest(a.quantite - a.hors_service - pic, 0), to_char(jour, 'DD/MM/YYYY'), a.nom
+      using errcode = 'P0001';
+  end if;
+  return new;
+end $function$
+;
+CREATE OR REPLACE FUNCTION private.mobilier_prix_defaut()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if new.prix_jour is null then
+    select a.prix_jour into new.prix_jour from public.mobilier_articles a where a.id = new.article_id;
+  end if;
+  return new;
+end $function$
+;
 CREATE OR REPLACE FUNCTION private.my_person()
  RETURNS text
  LANGUAGE sql
@@ -676,7 +900,6 @@ AS $function$
   select id from public.app_users where email = lower(coalesce(auth.jwt() ->> 'email', '')) limit 1;
 $function$
 ;
-
 CREATE OR REPLACE FUNCTION private.send_digest(pids text[], kind text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -702,7 +925,6 @@ begin
   return jsonb_build_object('ok', true, 'sent', n, 'request_id', rid);
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION public.caisse_bot_projets()
  RETURNS TABLE(id text, code text, name text, client text, nom_court text, masque_whatsapp boolean)
  LANGUAGE sql
@@ -716,7 +938,53 @@ AS $function$
   order by coalesce(r.nom_court, p.name);
 $function$
 ;
-
+CREATE OR REPLACE FUNCTION public.caisse_couper_lien(p_ouvrier uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if not private.is_super() then
+    raise exception 'Réservé aux super admins' using errcode = '42501';
+  end if;
+  update public.caisse_ouvriers set app_token_hash = null, app_lien_cree = null where id = p_ouvrier;
+end $function$
+;
+CREATE OR REPLACE FUNCTION public.caisse_maj_reference(p_depense uuid, p_reference text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if not private.caisse_ecriture() then
+    raise exception 'Accès refusé' using errcode = '42501';
+  end if;
+  update public.caisse_depenses set reference = left(trim(coalesce(p_reference, '')), 60)
+   where id = p_depense and mode in ('cheque', 'virement');
+  if not found then
+    raise exception 'Paiement introuvable ou payé en espèces' using errcode = 'P0002';
+  end if;
+end $function$
+;
+CREATE OR REPLACE FUNCTION public.caisse_maj_reference_paiement(p_paiement uuid, p_reference text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if not private.caisse_ecriture() then
+    raise exception 'Accès refusé' using errcode = '42501';
+  end if;
+  update public.caisse_paiements set reference = left(trim(coalesce(p_reference, '')), 60)
+   where id = p_paiement and mode in ('cheque', 'virement');
+  if not found then
+    raise exception 'Paiement introuvable ou payé en espèces' using errcode = 'P0002';
+  end if;
+end $function$
+;
 CREATE OR REPLACE FUNCTION public.caisse_mon_acces()
  RETURNS text
  LANGUAGE sql
@@ -726,7 +994,27 @@ AS $function$
   select private.caisse_niveau();
 $function$
 ;
-
+CREATE OR REPLACE FUNCTION public.caisse_nouveau_lien(p_ouvrier uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare jeton text;
+begin
+  if not private.is_super() then
+    raise exception 'Réservé aux super admins' using errcode = '42501';
+  end if;
+  jeton := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  update public.caisse_ouvriers
+     set app_token_hash = encode(sha256(convert_to(jeton, 'UTF8')), 'hex'), app_lien_cree = now()
+   where id = p_ouvrier;
+  if not found then
+    raise exception 'Intervenant introuvable' using errcode = 'P0002';
+  end if;
+  return jeton;
+end $function$
+;
 CREATE OR REPLACE FUNCTION public.countdown_check_pin(p_pin text)
  RETURNS void
  LANGUAGE plpgsql
@@ -739,7 +1027,6 @@ begin
   end if;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION public.countdown_control(p_pin text, p_action text, p_duration_ms bigint DEFAULT NULL::bigint)
  RETURNS countdown_state
  LANGUAGE plpgsql
@@ -777,7 +1064,6 @@ begin
   return st;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION public.countdown_server_now()
  RETURNS timestamp with time zone
  LANGUAGE sql
@@ -785,7 +1071,6 @@ CREATE OR REPLACE FUNCTION public.countdown_server_now()
  SET search_path TO ''
 AS $function$ select now() $function$
 ;
-
 CREATE OR REPLACE FUNCTION public.digest_check(rid bigint)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -800,7 +1085,6 @@ begin
   return jsonb_build_object('pending', false, 'status', r.status_code, 'error', r.error_msg, 'content', r.content);
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION public.send_digest_test()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -813,7 +1097,6 @@ begin
   return private.send_digest(array[me], 'test');
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION public.set_billing(pid text, val text)
  RETURNS void
  LANGUAGE plpgsql
@@ -828,7 +1111,6 @@ begin
   update public.projects set billing = nullif(val, '') where id = pid;
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION public.set_client_info(cname text, rs text, ice text, addr text)
  RETURNS void
  LANGUAGE plpgsql
@@ -848,7 +1130,6 @@ begin
   where s.id = 'options';
 end $function$
 ;
-
 CREATE OR REPLACE FUNCTION public.set_project_archived(pid text, archive boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -910,15 +1191,23 @@ create or replace view public.caisse_projets_actifs with (security_invoker=true)
 create or replace view public.caisse_solde_principal with (security_invoker=true) as
  SELECT a.total AS alimentations,
     v.total AS avances,
-    d.total AS depenses_directes,
-    a.total - v.total - d.total AS solde
+    d.especes AS depenses_directes,
+    a.total - v.total - d.especes - pf.especes AS solde,
+    d.autres AS depenses_cheque_virement,
+    pf.especes AS paiements_fournisseurs,
+    pf.autres AS paiements_fournisseurs_cheque_virement
    FROM ( SELECT COALESCE(sum(caisse_alimentations.montant), 0::numeric) AS total
            FROM caisse_alimentations) a,
     ( SELECT COALESCE(sum(caisse_avances.montant), 0::numeric) AS total
            FROM caisse_avances) v,
-    ( SELECT COALESCE(sum(caisse_depenses.montant), 0::numeric) AS total
+    ( SELECT COALESCE(sum(caisse_depenses.montant) FILTER (WHERE caisse_depenses.mode = 'especes'::text), 0::numeric) AS especes,
+            COALESCE(sum(caisse_depenses.montant) FILTER (WHERE caisse_depenses.mode <> 'especes'::text), 0::numeric) AS autres
            FROM caisse_depenses
-          WHERE caisse_depenses.payeur = 'direct'::text AND caisse_depenses.statut = 'validee'::text) d
+          WHERE caisse_depenses.payeur = 'direct'::text AND caisse_depenses.statut = 'validee'::text) d,
+    ( SELECT COALESCE(sum(caisse_paiements.montant) FILTER (WHERE caisse_paiements.mode = 'especes'::text), 0::numeric) AS especes,
+            COALESCE(sum(caisse_paiements.montant) FILTER (WHERE caisse_paiements.mode <> 'especes'::text), 0::numeric) AS autres
+           FROM caisse_paiements
+          WHERE caisse_paiements.payeur = 'caisse'::text AND caisse_paiements.statut = 'validee'::text) pf
   WHERE private.caisse_lecture();
 
 create or replace view public.caisse_soldes_ouvriers with (security_invoker=true) as
@@ -927,8 +1216,11 @@ create or replace view public.caisse_soldes_ouvriers with (security_invoker=true
     o.actif,
     COALESCE(av.total, 0::numeric) AS avances,
     COALESCE(dp.total, 0::numeric) AS depenses,
-    COALESCE(av.total, 0::numeric) - COALESCE(dp.total, 0::numeric) AS solde,
-    COALESCE(dp.a_valider, 0::bigint) AS nb_a_valider
+    COALESCE(av.total, 0::numeric) - COALESCE(dp.total, 0::numeric) + COALESCE(tr.recus, 0::numeric) - COALESCE(tr.donnes, 0::numeric) - COALESCE(pf.total, 0::numeric) AS solde,
+    COALESCE(dp.a_valider, 0::bigint) AS nb_a_valider,
+    COALESCE(tr.recus, 0::numeric) AS transferts_recus,
+    COALESCE(tr.donnes, 0::numeric) AS transferts_donnes,
+    COALESCE(pf.total, 0::numeric) AS paiements_fournisseurs
    FROM caisse_ouvriers o
      LEFT JOIN ( SELECT caisse_avances.ouvrier_id,
             sum(caisse_avances.montant) AS total
@@ -939,7 +1231,27 @@ create or replace view public.caisse_soldes_ouvriers with (security_invoker=true
             count(*) FILTER (WHERE caisse_depenses.statut = 'a_valider'::text) AS a_valider
            FROM caisse_depenses
           WHERE caisse_depenses.payeur = 'ouvrier'::text
-          GROUP BY caisse_depenses.ouvrier_id) dp ON dp.ouvrier_id = o.id;
+          GROUP BY caisse_depenses.ouvrier_id) dp ON dp.ouvrier_id = o.id
+     LEFT JOIN ( SELECT x.ouvrier_id,
+            sum(x.recu) AS recus,
+            sum(x.donne) AS donnes
+           FROM ( SELECT caisse_transferts.vers_ouvrier_id AS ouvrier_id,
+                    caisse_transferts.montant AS recu,
+                    0::numeric AS donne
+                   FROM caisse_transferts
+                  WHERE caisse_transferts.statut = 'validee'::text
+                UNION ALL
+                 SELECT caisse_transferts.de_ouvrier_id,
+                    0,
+                    caisse_transferts.montant
+                   FROM caisse_transferts
+                  WHERE caisse_transferts.statut = 'validee'::text) x
+          GROUP BY x.ouvrier_id) tr ON tr.ouvrier_id = o.id
+     LEFT JOIN ( SELECT caisse_paiements.ouvrier_id,
+            sum(caisse_paiements.montant) AS total
+           FROM caisse_paiements
+          WHERE caisse_paiements.payeur = 'ouvrier'::text AND caisse_paiements.statut = 'validee'::text
+          GROUP BY caisse_paiements.ouvrier_id) pf ON pf.ouvrier_id = o.id;
 
 -- ---------------------------------------------------------------- Déclencheurs
 CREATE TRIGGER caisse_verrou BEFORE INSERT OR DELETE OR UPDATE ON public.app_users FOR EACH ROW EXECUTE FUNCTION private.caisse_verrou_app_users();
@@ -954,9 +1266,25 @@ CREATE TRIGGER caisse_depenses_maj BEFORE UPDATE ON public.caisse_depenses FOR E
 CREATE TRIGGER caisse_depenses_projet BEFORE INSERT OR UPDATE ON public.caisse_depenses FOR EACH ROW EXECUTE FUNCTION private.caisse_verif_projet();
 CREATE TRIGGER caisse_depenses_valid BEFORE INSERT OR UPDATE ON public.caisse_depenses FOR EACH ROW EXECUTE FUNCTION private.caisse_validation();
 CREATE TRIGGER caisse_journal AFTER INSERT OR DELETE OR UPDATE ON public.caisse_depenses FOR EACH ROW EXECUTE FUNCTION private.caisse_journal('id');
+CREATE TRIGGER caisse_factures_maj BEFORE UPDATE ON public.caisse_factures FOR EACH ROW EXECUTE FUNCTION private.caisse_maj();
+CREATE TRIGGER caisse_factures_projet BEFORE INSERT OR UPDATE ON public.caisse_factures FOR EACH ROW EXECUTE FUNCTION private.caisse_verif_projet();
+CREATE TRIGGER caisse_factures_suit AFTER UPDATE ON public.caisse_factures FOR EACH ROW EXECUTE FUNCTION private.caisse_facture_suit();
+CREATE TRIGGER caisse_factures_valid BEFORE INSERT OR UPDATE ON public.caisse_factures FOR EACH ROW EXECUTE FUNCTION private.caisse_validation();
+CREATE TRIGGER caisse_journal AFTER INSERT OR DELETE OR UPDATE ON public.caisse_factures FOR EACH ROW EXECUTE FUNCTION private.caisse_journal('id');
+CREATE TRIGGER caisse_fournisseurs_maj BEFORE UPDATE ON public.caisse_fournisseurs FOR EACH ROW EXECUTE FUNCTION private.caisse_maj();
+CREATE TRIGGER caisse_journal AFTER INSERT OR DELETE OR UPDATE ON public.caisse_fournisseurs FOR EACH ROW EXECUTE FUNCTION private.caisse_journal('id');
 CREATE TRIGGER caisse_journal AFTER INSERT OR DELETE OR UPDATE ON public.caisse_ouvriers FOR EACH ROW EXECUTE FUNCTION private.caisse_journal('id');
+CREATE TRIGGER caisse_journal AFTER INSERT OR DELETE OR UPDATE ON public.caisse_paiements FOR EACH ROW EXECUTE FUNCTION private.caisse_journal('id');
+CREATE TRIGGER caisse_paiements_fournisseur BEFORE INSERT OR UPDATE ON public.caisse_paiements FOR EACH ROW EXECUTE FUNCTION private.caisse_paiement_fournisseur();
+CREATE TRIGGER caisse_paiements_maj BEFORE UPDATE ON public.caisse_paiements FOR EACH ROW EXECUTE FUNCTION private.caisse_maj();
+CREATE TRIGGER caisse_paiements_valid BEFORE INSERT OR UPDATE ON public.caisse_paiements FOR EACH ROW EXECUTE FUNCTION private.caisse_validation();
 CREATE TRIGGER caisse_journal AFTER INSERT OR DELETE OR UPDATE ON public.caisse_projets_reglages FOR EACH ROW EXECUTE FUNCTION private.caisse_journal('project_id');
 CREATE TRIGGER caisse_journal AFTER INSERT OR DELETE OR UPDATE ON public.caisse_reglages FOR EACH ROW EXECUTE FUNCTION private.caisse_journal('id');
+CREATE TRIGGER caisse_journal AFTER INSERT OR DELETE OR UPDATE ON public.caisse_transferts FOR EACH ROW EXECUTE FUNCTION private.caisse_journal('id');
+CREATE TRIGGER caisse_transferts_maj BEFORE UPDATE ON public.caisse_transferts FOR EACH ROW EXECUTE FUNCTION private.caisse_maj();
+CREATE TRIGGER caisse_transferts_valid BEFORE INSERT OR UPDATE ON public.caisse_transferts FOR EACH ROW EXECUTE FUNCTION private.caisse_validation();
+CREATE TRIGGER mobilier_controle_stock BEFORE INSERT OR UPDATE OF article_id, quantite, debut, fin, statut ON public.mobilier_reservations FOR EACH ROW EXECUTE FUNCTION private.mobilier_controle_stock();
+CREATE TRIGGER mobilier_prix_defaut BEFORE INSERT ON public.mobilier_reservations FOR EACH ROW EXECUTE FUNCTION private.mobilier_prix_defaut();
 CREATE TRIGGER caisse_verrou BEFORE DELETE ON public.people FOR EACH ROW EXECUTE FUNCTION private.caisse_verrou_people();
 CREATE TRIGGER projects_activity AFTER INSERT OR DELETE OR UPDATE ON public.projects FOR EACH ROW EXECUTE FUNCTION private.log_activity();
 CREATE TRIGGER tasks_activity AFTER INSERT OR DELETE OR UPDATE ON public.tasks FOR EACH ROW EXECUTE FUNCTION private.log_activity();
@@ -970,18 +1298,36 @@ alter table public.caisse_avances enable row level security;
 alter table public.caisse_categories enable row level security;
 alter table public.caisse_conversations enable row level security;
 alter table public.caisse_depenses enable row level security;
+alter table public.caisse_factures enable row level security;
+alter table public.caisse_fournisseurs enable row level security;
 alter table public.caisse_historique enable row level security;
 alter table public.caisse_messages enable row level security;
 alter table public.caisse_ouvriers enable row level security;
+alter table public.caisse_paiements enable row level security;
 alter table public.caisse_projets_reglages enable row level security;
 alter table public.caisse_reglages enable row level security;
+alter table public.caisse_transferts enable row level security;
 alter table public.countdown_secret enable row level security;
 alter table public.countdown_state enable row level security;
+alter table public.mobilier_articles enable row level security;
+alter table public.mobilier_reservations enable row level security;
 alter table public.people enable row level security;
 alter table public.projects enable row level security;
 alter table public.settings enable row level security;
 alter table public.tasks enable row level security;
 
+create policy "caisse justificatifs: ajout" on storage.objects as permissive for insert to authenticated
+  with check (((bucket_id = 'caisse-justificatifs'::text) AND ( SELECT private.caisse_ecriture() AS caisse_ecriture)));
+create policy "caisse justificatifs: lecture" on storage.objects as permissive for select to authenticated
+  using (((bucket_id = 'caisse-justificatifs'::text) AND ( SELECT private.caisse_lecture() AS caisse_lecture)));
+create policy "caisse justificatifs: suppression" on storage.objects as permissive for delete to authenticated
+  using (((bucket_id = 'caisse-justificatifs'::text) AND ( SELECT private.caisse_ecriture() AS caisse_ecriture)));
+create policy "mobilier-photos: ajout" on storage.objects as permissive for insert to authenticated
+  with check (((bucket_id = 'mobilier-photos'::text) AND ( SELECT private.can_edit() AS can_edit)));
+create policy "mobilier-photos: modification" on storage.objects as permissive for update to authenticated
+  using (((bucket_id = 'mobilier-photos'::text) AND ( SELECT private.can_edit() AS can_edit)));
+create policy "mobilier-photos: suppression" on storage.objects as permissive for delete to authenticated
+  using (((bucket_id = 'mobilier-photos'::text) AND ( SELECT private.can_edit() AS can_edit)));
 create policy "activity: lecture membres" on public.activity as permissive for select to authenticated
   using (( SELECT private.is_member() AS is_member));
 create policy "app_users: admin modifie" on public.app_users as permissive for update to authenticated
@@ -1007,19 +1353,19 @@ create policy "caisse_alimentations: création" on public.caisse_alimentations a
 create policy "caisse_alimentations: lecture" on public.caisse_alimentations as permissive for select to authenticated
   using (( SELECT private.caisse_lecture() AS caisse_lecture));
 create policy "caisse_alimentations: modification" on public.caisse_alimentations as permissive for update to authenticated
-  using (( SELECT private.caisse_ecriture() AS caisse_ecriture))
-  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+  using (( SELECT private.is_super() AS is_super))
+  with check (( SELECT private.is_super() AS is_super));
 create policy "caisse_alimentations: suppression" on public.caisse_alimentations as permissive for delete to authenticated
-  using (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+  using (( SELECT private.is_super() AS is_super));
 create policy "caisse_avances: création" on public.caisse_avances as permissive for insert to authenticated
   with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
 create policy "caisse_avances: lecture" on public.caisse_avances as permissive for select to authenticated
   using (( SELECT private.caisse_lecture() AS caisse_lecture));
 create policy "caisse_avances: modification" on public.caisse_avances as permissive for update to authenticated
-  using (( SELECT private.caisse_ecriture() AS caisse_ecriture))
-  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+  using (( SELECT private.is_super() AS is_super))
+  with check (( SELECT private.is_super() AS is_super));
 create policy "caisse_avances: suppression" on public.caisse_avances as permissive for delete to authenticated
-  using (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+  using (( SELECT private.is_super() AS is_super));
 create policy "caisse_categories: lecture" on public.caisse_categories as permissive for select to authenticated
   using (( SELECT private.caisse_lecture() AS caisse_lecture));
 create policy "caisse_categories: super modifie" on public.caisse_categories as permissive for update to authenticated
@@ -1034,10 +1380,28 @@ create policy "caisse_depenses: création" on public.caisse_depenses as permissi
 create policy "caisse_depenses: lecture" on public.caisse_depenses as permissive for select to authenticated
   using (( SELECT private.caisse_lecture() AS caisse_lecture));
 create policy "caisse_depenses: modification" on public.caisse_depenses as permissive for update to authenticated
-  using (( SELECT private.caisse_ecriture() AS caisse_ecriture))
+  using ((( SELECT private.is_super() AS is_super) OR (( SELECT private.caisse_ecriture() AS caisse_ecriture) AND (statut = 'a_valider'::text))))
   with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
 create policy "caisse_depenses: suppression" on public.caisse_depenses as permissive for delete to authenticated
-  using (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+  using (( SELECT private.is_super() AS is_super));
+create policy "caisse_factures: création" on public.caisse_factures as permissive for insert to authenticated
+  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+create policy "caisse_factures: lecture" on public.caisse_factures as permissive for select to authenticated
+  using (( SELECT private.caisse_lecture() AS caisse_lecture));
+create policy "caisse_factures: modification" on public.caisse_factures as permissive for update to authenticated
+  using ((( SELECT private.is_super() AS is_super) OR (( SELECT private.caisse_ecriture() AS caisse_ecriture) AND (statut = 'a_valider'::text))))
+  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+create policy "caisse_factures: suppression" on public.caisse_factures as permissive for delete to authenticated
+  using (( SELECT private.is_super() AS is_super));
+create policy "caisse_fournisseurs: création" on public.caisse_fournisseurs as permissive for insert to authenticated
+  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+create policy "caisse_fournisseurs: lecture" on public.caisse_fournisseurs as permissive for select to authenticated
+  using (( SELECT private.caisse_lecture() AS caisse_lecture));
+create policy "caisse_fournisseurs: modification" on public.caisse_fournisseurs as permissive for update to authenticated
+  using (( SELECT private.caisse_ecriture() AS caisse_ecriture))
+  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+create policy "caisse_fournisseurs: suppression" on public.caisse_fournisseurs as permissive for delete to authenticated
+  using (( SELECT private.is_super() AS is_super));
 create policy "caisse_historique: lecture" on public.caisse_historique as permissive for select to authenticated
   using (( SELECT private.caisse_lecture() AS caisse_lecture));
 create policy "caisse_messages: lecture" on public.caisse_messages as permissive for select to authenticated
@@ -1054,6 +1418,15 @@ create policy "caisse_ouvriers: super supprime" on public.caisse_ouvriers as per
   using (( SELECT private.is_super() AS is_super));
 create policy "caisse_ouvriers: super écrit" on public.caisse_ouvriers as permissive for insert to authenticated
   with check (( SELECT private.is_super() AS is_super));
+create policy "caisse_paiements: création" on public.caisse_paiements as permissive for insert to authenticated
+  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+create policy "caisse_paiements: lecture" on public.caisse_paiements as permissive for select to authenticated
+  using (( SELECT private.caisse_lecture() AS caisse_lecture));
+create policy "caisse_paiements: modification" on public.caisse_paiements as permissive for update to authenticated
+  using ((( SELECT private.is_super() AS is_super) OR (( SELECT private.caisse_ecriture() AS caisse_ecriture) AND (statut = 'a_valider'::text))))
+  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+create policy "caisse_paiements: suppression" on public.caisse_paiements as permissive for delete to authenticated
+  using (( SELECT private.is_super() AS is_super));
 create policy "caisse_projets_reglages: lecture" on public.caisse_projets_reglages as permissive for select to authenticated
   using (( SELECT private.caisse_lecture() AS caisse_lecture));
 create policy "caisse_projets_reglages: super modifie" on public.caisse_projets_reglages as permissive for update to authenticated
@@ -1072,8 +1445,35 @@ create policy "caisse_reglages: super supprime" on public.caisse_reglages as per
   using (( SELECT private.is_super() AS is_super));
 create policy "caisse_reglages: super écrit" on public.caisse_reglages as permissive for insert to authenticated
   with check (( SELECT private.is_super() AS is_super));
+create policy "caisse_transferts: création" on public.caisse_transferts as permissive for insert to authenticated
+  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+create policy "caisse_transferts: lecture" on public.caisse_transferts as permissive for select to authenticated
+  using (( SELECT private.caisse_lecture() AS caisse_lecture));
+create policy "caisse_transferts: modification" on public.caisse_transferts as permissive for update to authenticated
+  using ((( SELECT private.is_super() AS is_super) OR (( SELECT private.caisse_ecriture() AS caisse_ecriture) AND (statut = 'a_valider'::text))))
+  with check (( SELECT private.caisse_ecriture() AS caisse_ecriture));
+create policy "caisse_transferts: suppression" on public.caisse_transferts as permissive for delete to authenticated
+  using (( SELECT private.is_super() AS is_super));
 create policy "countdown lecture publique" on public.countdown_state as permissive for select to anon, authenticated
   using (true);
+create policy "mobilier_articles: création" on public.mobilier_articles as permissive for insert to authenticated
+  with check (( SELECT private.can_edit() AS can_edit));
+create policy "mobilier_articles: lecture" on public.mobilier_articles as permissive for select to authenticated
+  using (( SELECT private.is_member() AS is_member));
+create policy "mobilier_articles: modification" on public.mobilier_articles as permissive for update to authenticated
+  using (( SELECT private.can_edit() AS can_edit))
+  with check (( SELECT private.can_edit() AS can_edit));
+create policy "mobilier_articles: suppression" on public.mobilier_articles as permissive for delete to authenticated
+  using (( SELECT private.can_edit() AS can_edit));
+create policy "mobilier_reservations: création" on public.mobilier_reservations as permissive for insert to authenticated
+  with check (( SELECT private.can_edit() AS can_edit));
+create policy "mobilier_reservations: lecture" on public.mobilier_reservations as permissive for select to authenticated
+  using (( SELECT private.is_member() AS is_member));
+create policy "mobilier_reservations: modification" on public.mobilier_reservations as permissive for update to authenticated
+  using (( SELECT private.can_edit() AS can_edit))
+  with check (( SELECT private.can_edit() AS can_edit));
+create policy "mobilier_reservations: suppression" on public.mobilier_reservations as permissive for delete to authenticated
+  using (( SELECT private.can_edit() AS can_edit));
 create policy "people: admin modifie" on public.people as permissive for update to authenticated
   using (( SELECT private.is_admin() AS is_admin))
   with check (( SELECT private.is_admin() AS is_admin));
@@ -1112,3 +1512,25 @@ create policy "tasks: modification" on public.tasks as permissive for update to 
   with check (( SELECT private.can_edit() AS can_edit));
 create policy "tasks: suppression" on public.tasks as permissive for delete to authenticated
   using (( SELECT private.can_edit() AS can_edit));
+
+-- ---------------------------------------------------------------- Temps réel
+alter publication supabase_realtime add table public.app_users;
+alter publication supabase_realtime add table public.caisse_alimentations;
+alter publication supabase_realtime add table public.caisse_avances;
+alter publication supabase_realtime add table public.caisse_depenses;
+alter publication supabase_realtime add table public.caisse_factures;
+alter publication supabase_realtime add table public.caisse_fournisseurs;
+alter publication supabase_realtime add table public.caisse_messages;
+alter publication supabase_realtime add table public.caisse_paiements;
+alter publication supabase_realtime add table public.caisse_transferts;
+alter publication supabase_realtime add table public.countdown_state;
+alter publication supabase_realtime add table public.mobilier_articles;
+alter publication supabase_realtime add table public.mobilier_reservations;
+alter publication supabase_realtime add table public.people;
+alter publication supabase_realtime add table public.projects;
+alter publication supabase_realtime add table public.settings;
+alter publication supabase_realtime add table public.tasks;
+
+-- ---------------------------------------------------------------- Dossiers de fichiers (storage)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('caisse-justificatifs', 'caisse-justificatifs', f, 10485760, '{application/pdf,audio/aac,audio/amr,audio/mp4,audio/mpeg,audio/ogg,audio/opus,audio/webm,image/heic,image/jpeg,image/png,image/webp}'::text[]) on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('mobilier-photos', 'mobilier-photos', t, 5242880, '{image/jpeg,image/png,image/webp}'::text[]) on conflict (id) do nothing;
