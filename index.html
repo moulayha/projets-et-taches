@@ -254,7 +254,7 @@ table.grid{border-collapse:collapse;width:100%;font-size:13.5px}
 .titlebar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px}
 .titlebar .btn{display:inline-flex;align-items:center;gap:6px;margin-bottom:4px}
 .tactions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.who{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.who{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
 .who strong{color:var(--fg);font-weight:600}
 #mineBtn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:color-mix(in srgb, var(--accent) 40%, var(--line))}
 .authcard{max-width:420px;margin:24px 0;padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px}
@@ -399,6 +399,14 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mph:has(img){background:#fff}
 .mph img{width:100%;height:100%;object-fit:contain;padding:8px;display:block}
 .mgrid,.pgrid{grid-auto-rows:1fr}
+/* catalogue : mêmes vignettes que l'écran de réservation, la carte entière ouvre la fiche */
+.prod.mprod{border:0;padding:0;margin:0;text-align:left;cursor:pointer;font:inherit;color:inherit;border-radius:14px}
+.prod.mprod:hover .mph{box-shadow:0 0 0 2px var(--accent)}
+.prod.mprod .pb{display:flex}
+.prod.mprod .pdispo .muted{font-size:11.5px}
+#mview .cgrid{padding-top:4px}
+#mview .cstrip{position:static;margin:0 0 4px;padding:4px 0 0;background:none}
+#mview .shead .btn{padding:4px 10px;font-size:13px}
 .mcb .t,.prod .pn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em;line-height:1.3}
 .mcb .meta,.prod .pm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.45em}
 .prod .mprice{min-height:1.45em}
@@ -440,35 +448,67 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .shop{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column}
 .shop[hidden]{display:none}
 .shop-in{max-width:1180px;margin:0 auto;width:100%}
-.shop-top{background:var(--surface);border-bottom:1px solid var(--line);padding:max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));box-shadow:0 2px 12px rgba(20,40,36,.06)}
-.shop-top .shop-in{display:flex;flex-direction:column;gap:10px}
-.shop-h{display:flex;align-items:center;gap:8px}
-.shop-h h2{flex:1;font-size:21px}
-.shop-ctx{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
-.shop-ctx .fld{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
-.shop-ctx select,.shop-ctx input{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px;text-transform:none;letter-spacing:0;font-weight:500;color:var(--fg);max-width:min(340px, 86vw)}
-.shop-search{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:11px 18px;font-size:15px}
-.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:12px;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chipc{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;white-space:nowrap;cursor:pointer;font-weight:600;font-size:13.5px;display:inline-flex;gap:6px;align-items:center}
-.chipc span{font-family:var(--mono);font-size:11.5px;font-weight:400;opacity:.7}
-.chipc:hover{background:var(--hover)}
-.chipc[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.shop-body{flex:1;overflow-y:auto;padding:8px max(16px, env(safe-area-inset-right, 0px)) 120px max(16px, env(safe-area-inset-left, 0px));-webkit-overflow-scrolling:touch}
-.shop-sec h3{font-family:var(--display);font-size:19px;margin:18px 0 10px;display:flex;gap:8px;align-items:baseline}
-.shop-sec h3 .muted{font-family:var(--mono);font-size:12px;font-weight:400}
-.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px}
-@media (max-width:420px){ .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} }
-.prod{background:var(--surface);border-radius:16px;border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;transition:border-color .15s, box-shadow .15s}
-.prod.in{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.prod.off .mph{filter:grayscale(1);opacity:.5}
-.prod .mph{aspect-ratio:1;position:relative}
-.pact{position:absolute;right:8px;bottom:8px}
-.ptag{position:absolute;left:8px;top:8px;background:var(--danger);color:#fff;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 8px}
-.prod .pb{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px;flex:1}
-.prod .pn{font-weight:600;line-height:1.3}
-.prod .pm{font-size:12px;color:var(--muted)}
-.prod .pf{margin-top:auto;padding-top:6px}
+/* en-tête coloré façon appli : retour, recherche, panier */
+.shop{background:var(--surface)}
+.shop-top{background:var(--accent);color:var(--accent-fg);padding:max(12px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 12px max(14px, env(safe-area-inset-left, 0px))}
+.shop-bar{display:flex;align-items:center;gap:12px}
+.sback{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:color-mix(in srgb, var(--accent-fg) 18%, transparent);color:inherit;display:grid;place-items:center;cursor:pointer}
+.sback:hover{background:color-mix(in srgb, var(--accent-fg) 28%, transparent)}
+.ssearch{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:#fff;color:#1C2321;border-radius:999px;padding:0 16px;height:46px}
+.ssearch svg{flex:none;color:var(--danger)}
+.ssearch input{flex:1;min-width:0;border:0;background:none;font-size:15.5px;color:#1C2321;outline:none}
+.ssearch input::placeholder{color:#8A9A96}
+.stitle{flex:1;font-family:var(--display);font-size:21px;font-weight:700;margin:0;color:inherit}
+.scart{flex:none;position:relative;width:46px;height:46px;border:0;background:none;color:inherit;cursor:pointer;display:grid;place-items:center}
+.scart .bdg{position:absolute;top:2px;right:0;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--danger);color:#fff;font:700 11.5px/20px var(--mono)}
+/* bandeau projet / dates */
+.shop-ctx{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px));border-bottom:1px solid var(--line);background:var(--surface);font-size:13px;color:var(--muted)}
+.shop-ctx select,.shop-ctx input{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:6px 8px;font-size:13.5px;font-weight:500;color:var(--fg);max-width:min(300px, 92vw)}
+.shop-ctx #s-proj{flex:1 1 220px}
+.shop-ctx .dates{display:inline-flex;align-items:center;gap:6px}
+.sdays{background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:4px 10px;font-weight:700;font-size:12.5px;white-space:nowrap}
+.shop-body{flex:1;overflow-y:auto;padding:6px max(14px, env(safe-area-inset-right, 0px)) 120px max(14px, env(safe-area-inset-left, 0px));-webkit-overflow-scrolling:touch}
+/* accueil : familles en vignettes */
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 16px;padding-top:16px}
+.ctile{border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:var(--fg)}
+.cimg{width:100%;max-width:190px;aspect-ratio:1;border-radius:20px;background:#EEF2FA;display:grid;place-items:center;overflow:hidden;color:var(--muted)}
+.cimg img{width:100%;height:100%;object-fit:contain;padding:10px;mix-blend-mode:multiply}
+.ctile:hover .cimg{box-shadow:0 0 0 2px var(--accent)}
+.ctile .cn{font-size:15.5px;line-height:1.3}
+.ctile .cc{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+/* liste : rangée de familles + grille */
+.cstrip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * max(14px, env(safe-area-inset-left, 0px)));padding:12px max(14px, env(safe-area-inset-left, 0px)) 0;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:-6px;z-index:3}
+.cstrip::-webkit-scrollbar{display:none}
+.cchip{flex:0 0 92px;border:0;background:none;padding:0 0 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--accent);position:relative}
+.cchip .cimg{width:76px;border-radius:18px;border:2px solid transparent}
+.cchip .cimg img{padding:6px}
+.cchip .cn{font-size:12.5px;line-height:1.25;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+.cchip[aria-pressed="true"] .cimg{border-color:var(--accent)}
+.cchip[aria-pressed="true"]::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px;background:var(--accent)}
+.shead{display:flex;align-items:center;justify-content:space-between;margin:18px 0 6px}
+.shead strong{font-size:17px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:26px 18px}
+@media (max-width:640px){ .pgrid,.cgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 10px} .ctile .cn{font-size:13.5px} }
+.prod{background:none;display:flex;flex-direction:column}
+.prod.off .mph{filter:grayscale(1);opacity:.45}
+.prod .mph,.prod .mph:has(img){aspect-ratio:1;position:relative;border-radius:14px;background:#fff}
+.prod .mph img{padding:4px}
+.pact{position:absolute;right:4px;bottom:4px}
+.prod.in .pact{left:4px;display:flex;justify-content:center}
+.ptag{position:absolute;left:4px;top:4px;background:var(--danger);color:#fff;font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px}
+.prod .pb{padding:10px 2px 0;display:flex;flex-direction:column;gap:4px;flex:1}
+.prod .pn{font-weight:500;font-size:15px;color:var(--p-blue-fg)}
+.prod .pm{display:none}
+.prod .pprice{font-weight:800;font-size:19px;color:var(--p-blue-fg);letter-spacing:-.01em}
+.prod .pprice small{font-size:12px;font-weight:500}
+.prod .pprice.none{font-size:13px;font-weight:500;color:var(--muted)}
+.prod .pdispo{font-size:12px;color:var(--p-green-fg)}
+.prod .pdispo.low{color:var(--p-orange-fg)}
+.prod .pdispo.none{color:var(--danger);font-weight:600}
+.prod .addb{width:42px;height:42px;border-radius:12px;background:#EEF4F2;color:var(--accent);box-shadow:none;font-size:28px;font-weight:400}
+.prod .step{height:38px;box-shadow:0 3px 10px rgba(20,40,36,.22)}
+.prod .step button{width:32px;height:38px}
+.prod .step input{width:32px}
 .addb{width:40px;height:40px;border-radius:50%;border:0;background:var(--surface);color:var(--accent);box-shadow:0 3px 12px rgba(20,40,36,.25);font-size:26px;line-height:1;cursor:pointer;display:grid;place-items:center;font-weight:500}
 .addb:hover{background:var(--accent);color:var(--accent-fg)}
 .step{display:inline-flex;align-items:center;background:var(--accent);color:var(--accent-fg);border-radius:999px;box-shadow:0 3px 12px rgba(20,40,36,.25);height:40px}
@@ -502,7 +542,6 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mcalc strong{color:var(--fg)}
 .ctotal{display:flex;align-items:baseline;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-weight:600}
 .ctotal strong{font-family:var(--display);font-size:22px}
-.sdays{align-self:center;margin-top:16px;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:5px 12px;font-weight:700;font-size:13px;white-space:nowrap}
 .mright{display:inline-flex;align-items:center;gap:8px;flex:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -2125,7 +2164,7 @@ function dispoBadge(v, tot, suffix){ const c = v <= 0 ? 'none' : v <= tot / 4 ? 
 const mCats = () => [...new Set([...S.mArt.values()].map(a => (a.categorie||'').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
 function mFiltered(){
   const q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
-  return mArts(S.mArch).filter(a => (!S.mCat || (a.categorie||'').trim() === S.mCat) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur, a.dimensions, a.emplacement].join(' ')).includes(x)));
+  return mArts(S.mArch).filter(a => (!S.mCat || S.mCat === '*' || (a.categorie||'').trim() === S.mCat) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur, a.dimensions, a.emplacement].join(' ')).includes(x)));
 }
 function mErrText(e){
   const m = (e && e.message) || '', k = m.indexOf('MOBILIER_STOCK:');
@@ -2139,7 +2178,7 @@ function mErrText(e){
 function mBar(){
   const cats = mCats(), v = S.mView;
   return `<div class="sortbar"><input type="search" id="mQ" placeholder="${v === 'reservations' ? 'Rechercher un article ou un projet' : 'Rechercher (nom, réf., couleur…)'}" value="${esc(S.mQ)}" aria-label="Rechercher dans le mobilier" autocomplete="off">
-    <label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    ${v === 'catalogue' ? '' : `<label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
     ${v === 'catalogue' ? `<label for="mDay">Disponibilité le</label><input type="date" id="mDay" value="${esc(S.mDay)}">
       <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>` : ''}
     ${v === 'reservations' ? `<label for="mResF">Afficher</label><select id="mResF">${MRESF.map(([k, l]) => `<option value="${k}"${k === S.mResF ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>`;
@@ -2156,16 +2195,24 @@ function mCatList(){
   if(!as.length) return S.mArt.size && (S.mQ || S.mCat || S.mArch)
     ? emptyBox(S.mArch ? 'Aucun article archivé.' : 'Aucun article ne correspond.', S.mArch ? 'Les articles archivés apparaissent ici.' : 'Change la recherche ou la catégorie.')
     : emptyBox('Aucun mobilier pour l’instant.', canEditM() ? 'Ajoute le premier article avec « Nouvel article ».' : 'Le stock apparaîtra ici quand il sera saisi.');
-  return `<div class="mgrid">${as.map(a => { const ph = mPhoto(a);
-    return `<button type="button" class="mcard" data-mopen="a:${esc(a.id)}"><span class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>
-      <span class="mcb"><span class="t">${esc(a.nom)}</span><span class="meta">${[a.ref, a.categorie, a.dimensions, a.couleur].filter(Boolean).map(esc).join(' · ')}</span>
-      ${mPrix(a.prix_jour) != null ? `<span class="mprice">${esc(fmtDH(mPrix(a.prix_jour)))} <span class="muted">/ jour</span></span>` : '<span class="muted small">Prix non renseigné</span>'}
-      <span class="mstock"><span class="muted small">Stock ${a.quantite}${a.hors_service ? ` · ${a.hors_service} HS` : ''}</span>${dispoBadge(mDispo(a, day), mUsable(a))}</span></span></button>`; }).join('')}</div>`;
+  // Accueil façon appli : les familles en vignettes (sauf recherche, famille choisie ou archives)
+  if(!S.mCat && !S.mQ.trim() && !S.mArch){
+    return `<div class="cgrid">${shopCatList().map(({c, n}) => `<button type="button" class="ctile" data-mcat="${esc(c)}"><span class="cimg">${shopCatImg(c)}</span><span class="cn">${esc(c)}</span><span class="cc">${plural(n, 'article')}</span></button>`).join('')}
+      <button type="button" class="ctile" data-mcat="*"><span class="cimg">${MGRIDI}</span><span class="cn">Tout le mobilier</span><span class="cc">${plural(mArts(false).length, 'article')}</span></button></div>`;
+  }
+  const cur = S.mCat === '*' ? '' : S.mCat;
+  const strip = S.mArch ? '' : `<div class="cstrip" role="group" aria-label="Familles"><button type="button" class="cchip" data-mcat="*" aria-pressed="${!cur}"><span class="cimg">${MGRIDI}</span><span class="cn">Tout</span></button>${shopCatList().map(({c}) => `<button type="button" class="cchip" data-mcat="${esc(c)}" aria-pressed="${cur === c}"><span class="cimg">${shopCatImg(c)}</span><span class="cn">${esc(c)}</span></button>`).join('')}</div>`;
+  return strip + `<div class="shead"><strong>${plural(as.length, 'article')}</strong><button type="button" class="btn" data-mcat="">← Familles</button></div>
+    <div class="pgrid">${as.map(a => { const ph = mPhoto(a), pj = mPrix(a.prix_jour), u = mUsable(a), v = mDispo(a, day);
+    return `<button type="button" class="prod mprod" data-mopen="a:${esc(a.id)}"><span class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>
+      <span class="pb"><span class="pn" title="${esc([a.nom, a.ref, a.dimensions, a.couleur].filter(Boolean).join(' · '))}">${esc(a.nom)}</span>
+      ${pj != null ? `<span class="pprice">${esc(fmtDH(pj))} <small>/ jour</small></span>` : '<span class="pprice none">Prix à définir</span>'}
+      <span class="pdispo${v <= 0 ? ' none' : v <= u / 4 ? ' low' : ''}">${v > 0 ? `${v} dispo` : 'Indisponible'} <span class="muted">· stock ${a.quantite}${a.hors_service ? `, ${a.hors_service} HS` : ''}</span></span></span></button>`; }).join('')}</div>`;
 }
 function mResList(){
   const t = iso(today()), f = S.mResF, q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
   const rs = [...S.mRes.values()].filter(r => { const a = S.mArt.get(r.article_id); if(!a) return false;
-    if(S.mCat && (a.categorie||'').trim() !== S.mCat) return false;
+    if(S.mCat && S.mCat !== '*' && (a.categorie||'').trim() !== S.mCat) return false;
     if(f === 'avenir' && (r.fin < t || r.statut === 'Retourné')) return false;
     if(f === 'options' && r.statut !== 'Option') return false;
     if(f === 'sortis' && r.statut !== 'Sorti') return false;
@@ -2434,6 +2481,9 @@ async function mResChange(el){
 document.addEventListener('click', e => {
   const mv = e.target.closest('[data-mv]');
   if(mv){ S.mView = mv.dataset.mv; LS.set('pt.mv', S.mView); renderTabs(); renderMobilier(); return; }
+  const mc = e.target.closest('#mview [data-mcat]');
+  if(mc){ S.mCat = mc.dataset.mcat; LS.set('pt.mcat', S.mCat); if(!S.mCat){ S.mQ = ''; }
+    renderMobilier(); const v = $('#mview'); if(v && v.getBoundingClientRect().top < 0) v.scrollIntoView(); return; }
   const mp = e.target.closest('[data-mplan]');
   if(mp){ const n = Number(mp.dataset.mplan); S.mPlan0 = n ? mNext(S.mPlan0 || iso(today()), n) : null; renderMobilier(); const b = document.querySelector(`[data-mplan="${mp.dataset.mplan}"]`); if(b) b.focus(); return; }
   const mo = e.target.closest('[data-mopen]');
@@ -2463,11 +2513,25 @@ function openShop(preset){
   const p = preset.project_id && S.projects.get(preset.project_id), t0 = iso(today());
   const deb = (p && p.start) || t0, fin = p && p.end && p.end >= deb ? p.end : deb;
   if(S.open) closePanel();
-  S.shop = {project_id:preset.project_id || '', task_id:preset.task_id || '', debut:deb, fin, statut:'Option', notes:'', cat:'', q:'',
-    cart:new Map(preset.article_id ? [[preset.article_id, 1]] : []), view:'grid', back:preset.back || null, msg:null, busy:false};
+  const pa = preset.article_id && S.mArt.get(preset.article_id);
+  S.shop = {project_id:preset.project_id || '', task_id:preset.task_id || '', debut:deb, fin, statut:'Option', notes:'', cat:pa ? (pa.categorie || '').trim() : '', q:'',
+    cart:new Map(pa ? [[pa.id, 1]] : []), view:pa ? 'grid' : 'home', back:preset.back || null, msg:null, busy:false};
   $('#shop').hidden = false; document.body.style.overflow = 'hidden';
   renderShop();
   const f = $(S.shop.project_id ? '#s-q' : '#s-proj'); if(f) f.focus();
+}
+// Image d'une famille : la photo de l'article le plus présent en stock
+function shopCatImg(c){
+  const as = mArts(false).filter(a => (a.categorie || '').trim() === c && a.photo_path).sort((x, y) => (y.quantite || 0) - (x.quantite || 0));
+  return as.length ? `<img src="${esc(mPhoto(as[0]))}" alt="" loading="lazy">` : MCHAIR;
+}
+const MGRIDI = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>';
+function shopCatList(){ const arts = mArts(false); return mCats().map(c => ({c, n:arts.filter(a => (a.categorie || '').trim() === c).length})).filter(x => x.n); }
+function shopHome(){
+  const all = mArts(false);
+  if(!all.length) return emptyBox('Aucun mobilier dans le stock.', 'Ajoute d’abord des articles dans l’onglet Mobilier → Catalogue.');
+  return `<div class="cgrid">${shopCatList().map(({c, n}) => `<button type="button" class="ctile" data-scat="${esc(c)}"><span class="cimg">${shopCatImg(c)}</span><span class="cn">${esc(c)}</span><span class="cc">${plural(n, 'article')}</span></button>`).join('')}
+    <button type="button" class="ctile" data-scat=""><span class="cimg">${MGRIDI}</span><span class="cn">Tout le mobilier</span><span class="cc">${plural(all.length, 'article')}</span></button></div>`;
 }
 function closeShop(reopen){
   const back = S.shop && S.shop.back;
@@ -2482,19 +2546,20 @@ function shopStep(id, q, max){
 function shopCard(a){
   const sh = S.shop, max = shopMax(a), q = sh.cart.get(a.id) || 0, ph = mPhoto(a);
   const act = q ? shopStep(a.id, q, max) : max > 0 ? `<button type="button" class="addb" data-sstep="${esc(a.id)}|1" aria-label="Ajouter ${esc(a.nom)}">+</button>` : '';
+  const pj = mPrix(a.prix_jour), u = mUsable(a);
   return `<div class="prod${q ? ' in' : ''}${!q && max <= 0 ? ' off' : ''}"><div class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}<div class="pact">${act}</div>${q > max ? '<span class="ptag">Pas assez</span>' : ''}</div>
-    <div class="pb"><span class="pn">${esc(a.nom)}</span><span class="pm">${[a.ref, a.dimensions, a.couleur].filter(Boolean).map(esc).join(' · ')}</span>
-    <span class="mprice">${mPrix(a.prix_jour) != null ? `${esc(fmtDH(mPrix(a.prix_jour)))} <span class="muted">/ jour</span>` : ''}</span>
-    <div class="pf">${max > 0 ? dispoBadge(max, mUsable(a)) : '<span class="dispo none">Indisponible</span>'}</div></div></div>`;
+    <div class="pb"><span class="pn" title="${esc([a.nom, a.ref, a.dimensions, a.couleur].filter(Boolean).join(' · '))}">${esc(a.nom)}</span>
+    ${pj != null ? `<span class="pprice">${esc(fmtDH(pj))} <small>/ jour</small></span>` : '<span class="pprice none">Prix à définir</span>'}
+    <span class="pdispo${max <= 0 ? ' none' : max <= u / 4 ? ' low' : ''}">${max > 0 ? `${max} disponible${max > 1 ? 's' : ''}` : 'Indisponible'}</span></div></div>`;
 }
 function shopGrid(){
   const sh = S.shop, all = mArts(false);
   if(!all.length) return emptyBox('Aucun mobilier dans le stock.', 'Ajoute d’abord des articles dans l’onglet Mobilier → Catalogue.');
   const q = norm(sh.q.trim()), w = q ? q.split(/\s+/) : [];
   const as = all.filter(a => (!sh.cat || (a.categorie || '').trim() === sh.cat) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur, a.dimensions].join(' ')).includes(x)));
-  if(!as.length) return emptyBox('Aucun article ne correspond.', 'Change la recherche ou la catégorie.');
-  const groups = new Map(); as.forEach(a => { const c = (a.categorie || '').trim() || 'Autres'; if(!groups.has(c)) groups.set(c, []); groups.get(c).push(a); });
-  return [...groups].map(([c, list]) => `<section class="shop-sec"><h3>${esc(c)} <span class="muted">${list.length}</span></h3><div class="pgrid">${list.map(shopCard).join('')}</div></section>`).join('');
+  const strip = `<div class="cstrip" role="group" aria-label="Familles"><button type="button" class="cchip" data-scat="" aria-pressed="${!sh.cat}"><span class="cimg">${MGRIDI}</span><span class="cn">Tout</span></button>${shopCatList().map(({c}) => `<button type="button" class="cchip" data-scat="${esc(c)}" aria-pressed="${sh.cat === c}"><span class="cimg">${shopCatImg(c)}</span><span class="cn">${esc(c)}</span></button>`).join('')}</div>`;
+  return strip + `<div class="shead"><strong>${plural(as.length, 'article')}</strong>${sh.q.trim() ? `<span class="muted small">pour « ${esc(sh.q.trim())} »</span>` : ''}</div>`
+    + (as.length ? `<div class="pgrid">${as.map(shopCard).join('')}</div>` : emptyBox('Aucun article ne correspond.', 'Change la recherche ou la famille.'));
 }
 function shopCart(){
   const sh = S.shop, lines = shopLines();
@@ -2519,33 +2584,32 @@ function renderShop(){
   const sh = S.shop, box = $('#shop'); if(!sh || !box) return;
   const ae = document.activeElement, fid = ae && box.contains(ae) ? ae.id : null;
   let sel = null; try { if(fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(_){}
-  const body0 = box.querySelector('.shop-body'), st = body0 ? body0.scrollTop : 0, chips0 = box.querySelector('.chips'), sl = chips0 ? chips0.scrollLeft : 0;
+  const body0 = box.querySelector('.shop-body'), st = body0 ? body0.scrollTop : 0, chips0 = box.querySelector('.cstrip'), sl = chips0 ? chips0.scrollLeft : 0;
   const projs = allP().filter(p => !p.archivedAt || p.id === sh.project_id).sort(byName);
   const tks = allT().filter(t => sh.project_id && t.project === sh.project_id && !t.archivedAt).sort(byName);
-  const cats = mCats(), arts = mArts(false);
   const lines = shopLines(), pcs = lines.reduce((s, [, q]) => s + q, 0);
   const bad = lines.some(([id, q]) => q > shopMax(S.mArt.get(id)));
   const tot = lines.reduce((s, [id, q]) => s + q * (mPrix(S.mArt.get(id).prix_jour) || 0), 0) * mJours(sh.debut, sh.fin);
-  const nbCat = c => arts.filter(a => (a.categorie || '').trim() === c).length;
   const msg = sh.msg ? `<p class="mmsg${sh.msg.err ? ' err' : ''}" role="alert">${esc(sh.msg.t)}</p>` : '';
-  box.innerHTML = `<div class="shop-top"><div class="shop-in">
-      <div class="shop-h"><button class="iconbtn" type="button" data-shop="close" aria-label="Fermer"><svg width="18" height="18" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><h2>${sh.view === 'cart' ? 'Ma réservation' : 'Réserver du mobilier'}</h2></div>
-      <div class="shop-ctx">
-        <label class="fld">Projet<select id="s-proj">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), sh.project_id, 'Choisir le projet…')}</select></label>
-        ${tks.length ? `<label class="fld">Tâche (facultatif)<select id="s-task">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), sh.task_id, '—')}</select></label>` : ''}
-        <label class="fld">Sortie du dépôt<input type="date" id="s-deb" value="${esc(sh.debut)}"></label>
-        <label class="fld">Retour<input type="date" id="s-fin" value="${esc(sh.fin)}"></label>
-        <span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>
-      </div>
-      ${sh.view === 'grid' ? `<input type="search" id="s-q" class="shop-search" placeholder="Rechercher une chaise, une table, une couleur…" value="${esc(sh.q)}" autocomplete="off" aria-label="Rechercher dans le mobilier">
-      <div class="chips" role="group" aria-label="Catégories"><button type="button" class="chipc" data-scat="" aria-pressed="${!sh.cat}">Tout <span>${arts.length}</span></button>${cats.map(c => nbCat(c) ? `<button type="button" class="chipc" data-scat="${esc(c)}" aria-pressed="${sh.cat === c}">${esc(c)} <span>${nbCat(c)}</span></button>` : '').join('')}</div>` : '<div class="chips"></div>'}
+  const ICART = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h2.2l2.4 11.2h11l2.2-8H6.2"/><circle cx="9" cy="19.2" r="1.4"/><circle cx="17" cy="19.2" r="1.4"/></svg>';
+  box.innerHTML = `<div class="shop-top"><div class="shop-in shop-bar">
+      <button class="sback" type="button" data-shop="back" aria-label="${sh.view === 'home' ? 'Fermer' : 'Retour'}"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+      ${sh.view === 'cart' ? '<h2 class="stitle">Ma réservation</h2>'
+        : `<label class="ssearch"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><input type="search" id="s-q" placeholder="Rechercher un article" value="${esc(sh.q)}" autocomplete="off" aria-label="Rechercher dans le mobilier"></label>`}
+      <button class="scart" type="button" data-shop="cart" aria-label="Voir ma réservation (${plural(pcs, 'pièce')})">${ICART}${pcs ? `<span class="bdg">${pcs}</span>` : ''}</button>
     </div></div>
-    <div class="shop-body"><div class="shop-in">${sh.view === 'cart' ? '' : msg}${sh.view === 'cart' ? shopCart() + `<div class="recap">${msg}</div>` : shopGrid()}</div></div>
-    ${sh.view === 'grid'
+    <div class="shop-ctx"><div class="shop-in" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
+      <select id="s-proj" aria-label="Projet">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), sh.project_id, 'Choisir le projet…')}</select>
+      ${tks.length ? `<select id="s-task" aria-label="Tâche (facultatif)">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), sh.task_id, 'Tâche (facultatif)')}</select>` : ''}
+      <span class="dates">Du <input type="date" id="s-deb" value="${esc(sh.debut)}" aria-label="Sortie du dépôt"> au <input type="date" id="s-fin" value="${esc(sh.fin)}" aria-label="Retour au dépôt"></span>
+      <span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>
+    </div></div>
+    <div class="shop-body"><div class="shop-in">${sh.view === 'cart' ? '' : msg}${sh.view === 'cart' ? shopCart() + `<div class="recap">${msg}</div>` : sh.view === 'home' ? shopHome() : shopGrid()}</div></div>
+    ${sh.view !== 'cart'
       ? (lines.length ? `<button type="button" class="cartbar${bad ? ' err' : ''}" data-shop="cart"><span class="cnt">${lines.length}</span>Voir ma réservation<span class="go">${plural(pcs, 'pièce')} · ${esc(fmtDH(tot))} →</span></button>` : '')
       : (lines.length ? `<button type="button" class="cartbar${bad ? ' err' : ''}" data-shop="valider"${sh.busy ? ' disabled' : ''}><span class="cnt">${pcs}</span>${sh.busy ? 'Enregistrement…' : 'Valider la réservation'}<span class="go">${esc(fmtDH(tot))}</span></button>` : '')}`;
   const body = box.querySelector('.shop-body'); if(body) body.scrollTop = st;
-  const chips = box.querySelector('.chips'); if(chips) chips.scrollLeft = sl;
+  const chips = box.querySelector('.cstrip'); if(chips){ chips.scrollLeft = sl; if(!sl){ const on = chips.querySelector('[aria-pressed="true"]'); if(on && on.offsetLeft > chips.clientWidth - 100) chips.scrollLeft = on.offsetLeft - 40; } }
   if(fid){ const el = document.getElementById(fid); if(el){ el.focus(); if(sel) try { el.setSelectionRange(sel[0], sel[1]); } catch(_){} } }
 }
 function shopSet(id, q){
@@ -2581,11 +2645,12 @@ async function shopValidate(){
     const b = e.target.closest('[data-shop]');
     if(b){ const a = b.dataset.shop;
       if(a === 'close') closeShop(true);
+      else if(a === 'back') shopBack();
       else if(a === 'cart' || a === 'grid'){ sh.view = a; sh.msg = null; renderShop(); const bd = box.querySelector('.shop-body'); if(bd) bd.scrollTop = 0; }
       else if(a === 'valider') shopValidate();
       return; }
     const c = e.target.closest('[data-scat]');
-    if(c){ sh.cat = c.dataset.scat; renderShop(); const bd = box.querySelector('.shop-body'); if(bd) bd.scrollTop = 0; return; }
+    if(c){ sh.cat = c.dataset.scat; sh.view = 'grid'; renderShop(); const bd = box.querySelector('.shop-body'); if(bd) bd.scrollTop = 0; return; }
     const s = e.target.closest('[data-sstep]');
     if(s){ const [id, d] = s.dataset.sstep.split('|'); shopSet(id, (sh.cart.get(id) || 0) + Number(d)); }
   });
@@ -2605,7 +2670,7 @@ async function shopValidate(){
   });
   box.addEventListener('input', e => {
     const sh = S.shop; if(!sh) return;
-    if(e.target.id === 's-q'){ sh.q = e.target.value; renderShop(); }
+    if(e.target.id === 's-q'){ sh.q = e.target.value; if(sh.view === 'home' && sh.q.trim()){ sh.view = 'grid'; sh.cat = ''; } renderShop(); }
     else if(e.target.id === 's-notes') sh.notes = e.target.value;
   });
   box.addEventListener('keydown', e => {
@@ -2614,9 +2679,17 @@ async function shopValidate(){
   document.addEventListener('keydown', e => {
     if(e.key !== 'Escape' || !S.shop) return;
     e.stopImmediatePropagation();
-    if(S.shop.view === 'cart'){ S.shop.view = 'grid'; renderShop(); } else closeShop(true);
+    shopBack();
   }, true);
 })();
+// Retour : panier → liste → accueil des familles → fermeture
+function shopBack(){
+  const sh = S.shop; if(!sh) return;
+  if(sh.view === 'cart') sh.view = shopLines().length || sh.cat || sh.q ? 'grid' : 'home';
+  else if(sh.view === 'grid'){ sh.view = 'home'; sh.cat = ''; sh.q = ''; }
+  else { closeShop(true); return; }
+  sh.msg = null; renderShop(); const bd = $('#shop .shop-body'); if(bd) bd.scrollTop = 0;
+}
 $('#shopM').addEventListener('click', () => openShop({}));
 
 /* ---------- data ---------- */
