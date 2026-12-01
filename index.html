@@ -605,7 +605,8 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mtar-bulk input{width:110px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:var(--surface)}
 .mtar-in{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .mtar-in input{width:96px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font-family:var(--mono);font-size:14px}
-.mtar-in input:focus{border-color:var(--accent);background:var(--surface)}
+.mtar-in input:focus,.mtar-ref:focus{border-color:var(--accent);background:var(--surface)}
+.mtar-ref{width:110px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font-family:var(--mono);font-size:13px}
 .mcrop{position:fixed;inset:0;z-index:80;background:rgba(10,16,15,.88);display:flex;align-items:center;justify-content:center;padding:14px}
 .mcrop-in{display:flex;flex-direction:column;gap:12px;max-width:100%;max-height:100%}
 .mcrop-t{margin:0;color:#fff;font-size:14px;text-align:center}
@@ -2381,9 +2382,10 @@ function mTarifList(){
   return `<div class="mtar-h"><div class="avance2"><div class="barre"><i style="width:${all.length ? Math.round(avec / all.length * 100) : 0}%"></i></div><span><strong>${avec}</strong>/${all.length} articles ont un prix</span></div>
       <label class="mchk"><input type="checkbox" id="mSansPrix"${S.mSansPrix ? ' checked' : ''}> Sans prix seulement</label></div>
     ${cur && sansFam ? `<div class="mtar-bulk"><span>Même prix pour les <strong>${sansFam}</strong> article${sansFam > 1 ? 's' : ''} sans prix de « ${esc(cur)} » :</span><input type="text" inputmode="decimal" autocomplete="off" id="mTarBulk" placeholder="DH / jour"><button class="btn primary" type="button" data-tbulk>Appliquer</button></div>` : ''}
-    <p class="muted small" style="margin:6px 0 8px">Tape le prix de location par jour (DH, par pièce) puis Entrée pour passer à l’article suivant. Chaque prix s’enregistre aussitôt et met à jour les commandes pas encore retournées.</p>
-    ${as.length ? `<div class="tscroll"><table class="grid mtar"><thead><tr><th>Article</th><th>Famille</th><th>Stock</th><th>Prix / jour</th></tr></thead><tbody>${as.map(a => `<tr>
-      <td><span class="minvl">${mThumb(a)}<span><span class="title-cell">${esc(a.nom)}</span>${a.ref ? `<br><span class="muted small mono">${esc(a.ref)}</span>` : ''}</span></span></td>
+    <p class="muted small" style="margin:6px 0 8px">Tape la référence ou le prix de location par jour (DH, par pièce) puis Entrée pour passer à l’article suivant. Chaque prix s’enregistre aussitôt et met à jour les commandes pas encore retournées.</p>
+    ${as.length ? `<div class="tscroll"><table class="grid mtar"><thead><tr><th>Article</th><th>Réf.</th><th>Famille</th><th>Stock</th><th>Prix / jour</th></tr></thead><tbody>${as.map(a => `<tr>
+      <td><span class="minvl">${mThumb(a)}<span><span class="title-cell">${esc(a.nom)}</span></span></span></td>
+      <td><input class="mtar-ref" type="text" autocomplete="off" id="tr-${esc(a.id)}" data-tref="${esc(a.id)}" value="${esc(a.ref || '')}" placeholder="—" aria-label="Référence de ${esc(a.nom)}"></td>
       <td class="muted small">${esc(a.categorie || '—')}</td><td class="mono">${a.quantite}</td>
       <td><span class="mtar-in"><input type="text" inputmode="decimal" autocomplete="off" id="tp-${esc(a.id)}" data-tprix="${esc(a.id)}" value="${mPrix(a.prix_jour) ?? ''}" placeholder="—" aria-label="Prix par jour de ${esc(a.nom)}"> DH</span></td></tr>`).join('')}</tbody></table></div>` : emptyBox('Aucun article.', S.mSansPrix ? 'Tous les articles de cette sélection ont un prix.' : 'Change la recherche ou la famille.')}`;
 }
@@ -2401,10 +2403,19 @@ async function mTarifChange(el){
   if(mPrix(a.prix_jour) === v) return;
   if(!(await mSave('mobilier_articles', id, {prix_jour:v}))) setSync('Le prix de ' + a.nom + ' n’a pas pu être enregistré.', true);
 }
+// Référence modifiée dans Tarifs (unique : refusée si déjà prise par un autre article)
+async function mRefChange(el){
+  const id = el.dataset.tref, a = S.mArt.get(id); if(!a) return;
+  const v = el.value.trim() || null;
+  if((a.ref || null) === v) return;
+  const autre = v && [...S.mArt.values()].find(x => x.id !== id && (x.ref || '').trim().toLowerCase() === v.toLowerCase());
+  if(autre){ el.value = a.ref || ''; setSync(`La référence ${v} est déjà utilisée par « ${autre.nom} ».`, true); return; }
+  if(!(await mSave('mobilier_articles', id, {ref:v}))){ el.value = a.ref || ''; setSync('La référence de ' + a.nom + ' n’a pas été changée.', true); }
+}
 document.addEventListener('keydown', e => {
-  if(e.key !== 'Enter' || !e.target.dataset || !e.target.dataset.tprix) return;
+  if(e.key !== 'Enter' || !e.target.dataset || !(e.target.dataset.tprix || e.target.dataset.tref)) return;
   e.preventDefault();
-  const ins = [...document.querySelectorAll('[data-tprix]')], i = ins.indexOf(e.target);
+  const ins = [...document.querySelectorAll(e.target.dataset.tprix ? '[data-tprix]' : '[data-tref]')], i = ins.indexOf(e.target);
   if(ins[i + 1]){ ins[i + 1].focus(); ins[i + 1].select(); } else e.target.blur();
 });
 document.addEventListener('click', async e => {
@@ -3007,6 +3018,7 @@ document.addEventListener('change', e => {
   else if(id === 'mSansPhoto'){ S.mSansPhoto = e.target.checked; renderMobilier(); }
   else if(id === 'mSansPrix'){ S.mSansPrix = e.target.checked; renderMobilier(); }
   else if(e.target.dataset && e.target.dataset.tprix) mTarifChange(e.target);
+  else if(e.target.dataset && e.target.dataset.tref) mRefChange(e.target);
 });
 document.addEventListener('input', e => {
   if(e.target.id !== 'mQ') return;
