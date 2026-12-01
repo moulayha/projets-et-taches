@@ -155,6 +155,17 @@ body.inv .onglets{display:none}
 .btns .ok{background:var(--ok);color:#fff}
 .btns .non{background:var(--bg);border:1px solid var(--line)}
 .effacer{display:block;margin:12px auto 0;color:var(--bad);text-decoration:underline;font-size:14px}
+/* nouvel article */
+.fab{position:fixed;right:16px;bottom:max(18px, env(safe-area-inset-bottom));z-index:15;display:inline-flex;align-items:center;gap:8px;padding:15px 20px;border-radius:999px;background:var(--accent);color:#fff;font-weight:800;font-size:16px;box-shadow:0 8px 22px rgba(15,107,102,.4)}
+.photozone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;aspect-ratio:4/3;border:3px dashed var(--accent);border-radius:20px;background:var(--surface);color:var(--accent);cursor:pointer;text-align:center;overflow:hidden}
+.photozone .ico{font-size:52px;line-height:1}
+.photozone b{font-size:19px}
+.photozone.pleine{border-style:solid;background:#fff}
+.photozone img{width:100%;height:100%;object-fit:contain}
+.nnote{width:100%;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font:inherit;font-size:15px;background:var(--surface);resize:vertical}
+.att{margin:26px 2px 8px;font-size:16px}
+.attl{display:flex;flex-direction:column;gap:8px}
+.attp{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px}
 #sansLien{max-width:480px;margin:60px auto;padding:24px;text-align:center}
 </style>
 <script src="config.js"></script>
@@ -175,6 +186,8 @@ body.inv .onglets{display:none}
 <main id="liste"><p class="vide">Chargement…</p></main>
 <main id="detail" class="detail" hidden></main>
 <main id="inv" hidden></main>
+<main id="nouv" hidden></main>
+<button class="fab" id="fab" type="button" hidden>＋ Article</button>
 <div class="voile" id="voile" hidden></div>
 <div class="bas" id="bas" hidden></div>
 <div id="toast" hidden role="status"><span id="toastT"></span><button type="button" id="toastB" hidden>Annuler</button></div>
@@ -209,7 +222,8 @@ const manquants = c => c.lignes.reduce((s, l) => s + (l.manquant || 0), 0);
 
 async function api(action, corps){
   const opts = {method:'POST', headers:{'x-depot-jeton':JETON || ''}};
-  if(corps){ opts.body = JSON.stringify(corps); opts.headers['Content-Type'] = 'application/json'; }
+  if(corps instanceof FormData) opts.body = corps;
+  else if(corps){ opts.body = JSON.stringify(corps); opts.headers['Content-Type'] = 'application/json'; }
   let r;
   try { r = await fetch(API + '?action=' + action, opts); } catch(e){ throw new Error('reseau'); }
   const d = await r.json().catch(() => ({}));
@@ -273,7 +287,8 @@ function carte(c){
     </button>${bas}</article>`;
 }
 function afficher(){
-  if(S.mode === 'inv') return;
+  majFab();
+  if(S.mode) return;
   if(!S.moi) return;
   ['Réservé', 'Sorti', 'Retourné'].forEach(o => { const n = parOnglet(o).length; $('#n-' + o).textContent = n || ''; });
   document.querySelectorAll('[data-onglet]').forEach(b => b.setAttribute('aria-selected', b.dataset.onglet === S.onglet));
@@ -389,7 +404,7 @@ document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.dat
 S.inv = null; S.invFam = null; S.invQ = ''; S.invFiltre = 'tous'; S.invArt = null;
 const GRILLEI = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>';
 const sansAccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-function ouvrirInv(){ S.mode = 'inv'; document.body.classList.add('inv'); $('#liste').hidden = true; $('#detail').hidden = true; $('#bas').hidden = true; $('#inv').hidden = false; $('#inv').innerHTML = '<p class="vide">Chargement…</p>'; scrollTo(0, 0); chargerInv(); }
+function ouvrirInv(){ $('#nouv').hidden = true; S.ouverte = null; S.mode = 'inv'; document.body.classList.add('inv'); $('#liste').hidden = true; $('#detail').hidden = true; $('#bas').hidden = true; $('#inv').hidden = false; $('#inv').innerHTML = '<p class="vide">Chargement…</p>'; scrollTo(0, 0); majFab(); chargerInv(); }
 function fermerInv(){ S.mode = null; S.invArt = null; document.body.classList.remove('inv'); $('#inv').hidden = true; $('#voile').hidden = true; afficher(); }
 async function chargerInv(){
   try { S.inv = await api('inventaire'); } catch(e){ erreur(e); if(!S.inv) $('#inv').innerHTML = '<p class="vide"><b>Impossible de charger</b>Vérifie le réseau puis touche ↻.</p>'; return; }
@@ -483,7 +498,80 @@ document.addEventListener('keydown', e => {
   if(e.key === 'Enter' && e.target.id === 'invqte'){ e.preventDefault(); $('[data-invok]').click(); }
   if(e.key === 'Escape' && !$('#voile').hidden){ $('#voile').hidden = true; S.invArt = null; }
 });
-$("#maj").addEventListener("click", () => S.mode === "inv" ? chargerInv() : charger());
+// ---------- nouvel article : photo + quantité, le bureau complète et valide
+S.nouv = {blob:null, apercu:null, qte:1, note:'', envoi:false}; S.props = null;
+function ouvrirNouv(){
+  S.retourMode = S.mode; S.mode = 'nouv'; document.body.classList.add('inv');
+  ['#liste', '#detail', '#inv', '#bas'].forEach(s => $(s).hidden = true); $('#nouv').hidden = false; $('#fab').hidden = true;
+  scrollTo(0, 0); afficherNouv(); chargerProps();
+}
+function fermerNouv(){
+  S.mode = S.retourMode === 'inv' ? 'inv' : null; $('#nouv').hidden = true;
+  if(S.mode === 'inv'){ $('#inv').hidden = false; afficherInv(); } else { document.body.classList.remove('inv'); afficher(); }
+  majFab();
+}
+async function chargerProps(){ try { S.props = (await api('propositions')).propositions; } catch(e){ if(e.message !== 'lien') S.props = S.props || []; } if(S.mode === 'nouv') afficherNouv(); }
+function afficherNouv(){
+  const n = S.nouv, attente = S.props || [];
+  $('#nouv').innerHTML = `<button class="retour" type="button" data-nouvfermer>‹ Retour</button>
+    <div class="invtete"><h2>Nouvel article</h2><p class="sous">Prends une photo et indique la quantité. Le bureau complétera la fiche (nom, catégorie, prix) et l’ajoutera au catalogue.</p></div>
+    <label class="photozone${n.apercu ? ' pleine' : ''}" for="nouvPhoto">${n.apercu ? `<img src="${esc(n.apercu)}" alt="Photo de l’article">` : '<span class="ico">📷</span><b>Prendre une photo</b><span class="sous">ou choisir dans la galerie</span>'}</label>
+    <input type="file" id="nouvPhoto" accept="image/*" hidden>
+    ${n.apercu ? '<button class="lien" type="button" data-nouvrefaire style="display:block;margin:6px auto 0">Changer la photo</button>' : ''}
+    <div class="sous" style="text-align:center;font-weight:700;margin-top:16px">Quantité</div>
+    <div class="saisie"><button type="button" data-nouvpas="-1" aria-label="Un de moins">−</button><input type="number" inputmode="numeric" id="nouvQte" value="${n.qte}" min="1" aria-label="Quantité"><button type="button" data-nouvpas="1" aria-label="Un de plus">+</button></div>
+    <textarea id="nouvNote" class="nnote" rows="2" maxlength="300" placeholder="Note pour le bureau (facultatif) : ex. chaise bistrot rouge, 2 abîmées">${esc(n.note)}</textarea>
+    <button class="agir sortir" style="border-radius:16px;margin-top:12px" type="button" data-nouvenvoyer${!n.blob || n.envoi ? ' disabled' : ''}>${n.envoi ? 'Envoi…' : 'Envoyer au bureau'}</button>
+    ${attente.length ? `<h3 class="att">En attente de validation au bureau (${attente.length})</h3><div class="attl">${attente.map(p => `<div class="attp"><span class="vg">${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : CHAISE}<b>${p.quantite}</b></span><span class="sous">${p.note ? esc(p.note) + '<br>' : ''}${esc(p.propose_par || '')} · ${esc(new Date(p.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'short'}))}</span></div>`).join('')}</div>` : ''}`;
+}
+function reduire(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error('photo')), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('photo')); };
+    img.src = url;
+  });
+}
+async function envoyerNouv(){
+  const n = S.nouv; if(!n.blob || n.envoi) return;
+  n.qte = Math.max(1, parseInt($('#nouvQte').value, 10) || 1); n.note = $('#nouvNote').value;
+  n.envoi = true; afficherNouv();
+  const fd = new FormData(); fd.append('photo', n.blob, 'article.jpg'); fd.append('quantite', String(n.qte)); fd.append('note', n.note.trim());
+  try {
+    const r = await api('article_nouveau', fd);
+    if(r.erreur){ throw new Error(r.erreur === 'photo' ? 'La photo n’a pas été acceptée : reprends-la.' : 'Vérifie la quantité.'); }
+    if(n.apercu) URL.revokeObjectURL(n.apercu);
+    S.nouv = {blob:null, apercu:null, qte:1, note:'', envoi:false};
+    toast('Article envoyé au bureau pour validation.');
+    await chargerProps();
+  } catch(e){ n.envoi = false; afficherNouv(); erreur(e); }
+}
+function majFab(){ $('#fab').hidden = !(S.moi || S.inv) || S.mode === 'nouv' || !!S.ouverte; }
+document.addEventListener('click', e => {
+  if(e.target.closest('#fab')){ ouvrirNouv(); return; }
+  if(S.mode !== 'nouv') return;
+  if(e.target.closest('[data-nouvfermer]')){ fermerNouv(); return; }
+  if(e.target.closest('[data-nouvrefaire]')){ $('#nouvPhoto').click(); return; }
+  const p = e.target.closest('[data-nouvpas]'); if(p){ const i = $('#nouvQte'); i.value = Math.max(1, (parseInt(i.value, 10) || 1) + Number(p.dataset.nouvpas)); S.nouv.qte = Number(i.value); return; }
+  if(e.target.closest('[data-nouvenvoyer]')){ envoyerNouv(); }
+});
+document.addEventListener('change', async e => {
+  if(e.target.id === 'nouvPhoto'){
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
+    S.nouv.qte = Math.max(1, parseInt(($('#nouvQte') || {}).value, 10) || S.nouv.qte); S.nouv.note = ($('#nouvNote') || {}).value || S.nouv.note;
+    try { const b = await reduire(f); if(S.nouv.apercu) URL.revokeObjectURL(S.nouv.apercu); S.nouv.blob = b; S.nouv.apercu = URL.createObjectURL(b); }
+    catch(_){ toast('Cette photo ne peut pas être lue : reprends-la avec l’appareil photo.'); }
+    afficherNouv();
+  }
+  if(e.target.id === 'nouvQte') S.nouv.qte = Math.max(1, parseInt(e.target.value, 10) || 1);
+});
+document.addEventListener('input', e => { if(e.target.id === 'nouvNote') S.nouv.note = e.target.value; });
+$("#maj").addEventListener("click", () => S.mode === "inv" ? chargerInv() : S.mode === "nouv" ? chargerProps() : charger());
 document.addEventListener('visibilitychange', () => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); });
 setInterval(() => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); }, 60000);
 window.addEventListener('popstate', () => { if(S.ouverte){ S.ouverte = null; afficher(); } });

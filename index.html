@@ -583,6 +583,10 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .minv h4,#mview h4{margin:6px 0 0;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .minvl{display:flex;align-items:center;gap:10px;min-width:220px}
 .mplus{color:var(--p-blue-fg);font-weight:600}
+.mpropb{width:100%;display:flex;align-items:center;gap:14px;text-align:left;border:1px solid color-mix(in srgb, var(--s-orange) 55%, var(--line));background:var(--p-orange-bg);color:var(--p-orange-fg);border-radius:12px;padding:10px 14px;margin:0 0 14px;cursor:pointer;font:inherit}
+.mpropb .mthumbs{margin:0;flex:none}
+.mpropb > span:nth-child(2){flex:1}
+.mprop{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -1249,7 +1253,7 @@ function renderPanel(){
   if(!S.open){ closePanel(); return; }
   if(S.open.kind === 's'){ renderSettings(); return; }
   if(S.open.kind === 'me'){ renderMyPassword(); return; }
-  if(['ma','mc','md'].includes(S.open.kind)){ mRenderPanel(); return; }
+  if(['ma','mc','md','mp'].includes(S.open.kind)){ mRenderPanel(); return; }
   panel.classList.remove('wide');
   const {kind, id} = S.open; const map = kind === 'p' ? S.projects : S.tasks; const it = map.get(id);
   if(!it){ closePanel(); return; }
@@ -2013,7 +2017,7 @@ panel.addEventListener('click', async e => {
   if(!S.open) return;
   if(S.open.kind === 's'){ settingsClick(e); return; }
   if(S.open.kind === 'me'){ if(e.target.closest('[data-act="close"]')) closePanel(); return; }
-  if(['ma','mc','md'].includes(S.open.kind)){ mClick(e); return; }
+  if(['ma','mc','md','mp'].includes(S.open.kind)){ mClick(e); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   if(e.target.closest('[data-mact="newres"]')){ openShop({project_id: kind === 'p' ? id : it.project, task_id: kind === 't' ? id : null, back:{kind, id}}); return; }
   const act = e.target.closest('[data-act]');
@@ -2165,7 +2169,7 @@ const MSTAT = [{n:'Réservé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:
 const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning'],['inventaire','Inventaire']];
 const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées'],['toutes','Toutes']];
 const MBUCKET = 'mobilier-photos';
-S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
+S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mProp = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
 S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
 S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false;
@@ -2239,7 +2243,7 @@ function viewMobilier(){
   if(S.noDb) return emptyBox('Base non configurée', 'Le mobilier s’affichera quand la connexion à Supabase sera réglée.');
   if(S.mErr) return emptyBox('Le mobilier ne peut pas être lu pour le moment.', 'Recharge la page plus tard.');
   if(!S.mLoaded) return emptyBox('Chargement du mobilier…', 'Le stock s’affichera ici dans un instant.');
-  return mBar() + `<div id="mlist">${mList()}</div>`;
+  return mBar() + (S.mView === 'catalogue' ? mPropBanner() : '') + `<div id="mlist">${mList()}</div>`;
 }
 function mCatList(){
   const as = mFiltered(), day = S.mDay || iso(today());
@@ -2354,9 +2358,9 @@ function onMData(){
   if(S.open && S.open.kind !== 's' && S.open.kind !== 'me'){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
 }
 function mSubscribe(){
-  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2], ['mobilier_commandes', S.mCmd, 4], ['mobilier_inventaires', S.mInv, 8], ['mobilier_inventaire_lignes', S.mInvL, 16]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
+  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2], ['mobilier_commandes', S.mCmd, 4], ['mobilier_inventaires', S.mInv, 8], ['mobilier_inventaire_lignes', S.mInvL, 16], ['mobilier_propositions', S.mProp, 32]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
     map.clear(); snap.docs.forEach(d => map.set(d.id, {id:d.id, ...d.data()}));
-    S.mLd |= bit; S.mLoaded = S.mLd === 31; onMData();
+    S.mLd |= bit; S.mLoaded = S.mLd === 63; onMData();
   }, err => { S.mErr = err; S.mLoaded = true; onMData(); }));
 }
 
@@ -2467,7 +2471,7 @@ function mSection(kind, it){
 function mRenderPanel(){
   panel.classList.remove('wide'); S.panelDirty = false;
   const k = S.open.kind;
-  if(k === 'ma') mRenderArticle(); else if(k === 'mc') mRenderCmd(); else if(k === 'md') mRenderDepot(); else { closePanel(); return; }
+  if(k === 'ma') mRenderArticle(); else if(k === 'mc') mRenderCmd(); else if(k === 'md') mRenderDepot(); else if(k === 'mp') mRenderProps(); else { closePanel(); return; }
   if(!S.open) return;
   panel.hidden = false; scrim.hidden = false;
 }
@@ -2549,6 +2553,53 @@ function mRenderCmd(){
   if(ro) panel.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
 }
 // Responsables dépôt (super admin) : liens personnels vers depot.html
+// Articles proposés par le dépôt (photo + quantité) : le bureau complète la fiche, un admin valide
+const mPropsAttente = () => [...S.mProp.values()].filter(p => p.statut === 'À valider').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+const mPropPhoto = p => p.photo_path && S.sb ? S.sb.storage.from(MBUCKET).getPublicUrl(p.photo_path).data.publicUrl : '';
+function mPropBanner(){
+  const ps = mPropsAttente(); if(!ps.length) return '';
+  return `<button type="button" class="mpropb" data-mprops><span class="mthumbs">${ps.slice(0, 4).map(p => { const ph = mPropPhoto(p); return `<span class="mth">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}<b>${p.quantite}</b></span>`; }).join('')}</span>
+    <span><strong>${plural(ps.length, 'nouvel article')} proposé${ps.length > 1 ? 's' : ''} par le dépôt</strong><br><span class="muted small">À compléter (nom, catégorie, prix) et à valider pour entrer au catalogue</span></span><span class="mono">›</span></button>`;
+}
+function mRenderProps(){
+  const ps = mPropsAttente(), adm = canAdminM();
+  if(!ps.length && !S.mMsg){ closePanel(); return; }
+  const cats = mCats();
+  panel.innerHTML = mHead('Articles proposés par le dépôt') + `<div class="pbody">
+    <h2 class="mrt">À valider · ${ps.length}</h2>
+    ${adm ? '' : '<p class="muted lock">Seuls les administrateurs et super admins valident les nouveaux articles.</p>'}
+    ${mMsgBox()}
+    <datalist id="dl-pcat">${cats.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+    ${ps.map(p => { const ph = mPropPhoto(p), f = (k, l, ph2, t) => `<label for="p-${k}-${esc(p.id)}">${l}</label><div><input type="${t || 'text'}" id="p-${k}-${esc(p.id)}" data-pf="${k}"${t === 'number' ? ' min="0" step="' + (k === 'prix' ? '0.01' : '1') + '"' : ''}${k === 'cat' ? ' list="dl-pcat" class="combo"' : ''} value="${k === 'qte' ? p.quantite : ''}" placeholder="${esc(ph2)}" autocomplete="off"${adm ? '' : ' disabled'}></div>`;
+      return `<div class="mprop" data-prop="${esc(p.id)}"><div class="mphoto">${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="Voir la photo en grand"><img src="${esc(ph)}" alt="Photo envoyée par le dépôt"></a>` : ''}</div>
+        <p class="muted small" style="margin:0">Envoyé par ${esc(p.propose_par || 'le dépôt')} le ${esc(new Date(p.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'}))}</p>
+        ${p.note ? `<p class="mmsg" style="margin:0">« ${esc(p.note)} »</p>` : ''}
+        <div class="props">${f('nom', 'Nom *', 'ex. Chaise bistrot rouge')}${f('ref', 'Référence', 'ex. 42023')}${f('cat', 'Catégorie', 'ex. Chaise')}${f('dim', 'Dimensions', 'ex. 45 × 50 × 80 cm')}${f('col', 'Couleur / finition', 'ex. Rouge')}${f('prix', 'Prix location / jour', 'DH', 'number')}${f('empl', 'Emplacement', 'Dépôt, allée…')}${f('qte', 'Quantité', '', 'number')}</div>
+        ${adm ? `<div class="pacts"><button class="btn primary" type="button" data-mact="pval" data-pid="${esc(p.id)}">Valider et ajouter au catalogue</button><button class="btn danger" type="button" data-mact="pref" data-pid="${esc(p.id)}">Refuser</button></div>` : ''}</div>`; }).join('')}
+  </div>`;
+}
+async function mPropValider(pid){
+  const box = panel.querySelector(`[data-prop="${pid}"]`); if(!box || !canAdminM()) return;
+  const v = k => (box.querySelector(`[data-pf="${k}"]`) || {}).value || '';
+  if(!v('nom').trim()){ S.mMsg = {err:true, t:'Indique au moins le nom de l’article.'}; renderPanel(); const i = panel.querySelector(`[data-prop="${pid}"] [data-pf="nom"]`); if(i) i.focus(); return; }
+  const prix = v('prix').trim() === '' ? null : Math.max(0, Math.round(Number(v('prix').replace(',', '.')) * 100) / 100);
+  const r = await S.sb.rpc('mobilier_proposition_valider', {p_id:pid, p_nom:v('nom'), p_ref:v('ref'), p_categorie:v('cat'), p_dimensions:v('dim'), p_couleur:v('col'),
+    p_prix:isNaN(prix) ? null : prix, p_emplacement:v('empl'), p_quantite:Math.max(0, parseInt(v('qte'), 10) || 0)});
+  if(r.error){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
+  const [a, p] = await Promise.all([S.sb.from('mobilier_articles').select().eq('id', r.data).single(), S.sb.from('mobilier_propositions').select().eq('id', pid).single()]);
+  if(!a.error) S.mArt.set(a.data.id, a.data); if(!p.error) S.mProp.set(pid, p.data);
+  S.mMsg = {t:`« ${v('nom').trim()} » ajouté au catalogue.`}; setSync(S.mMsg.t); renderMobilier();
+  if(mPropsAttente().length) renderPanel(); else mOpen('ma', r.data);
+}
+async function mPropRefuser(pid){
+  const p = S.mProp.get(pid); if(!p || !canAdminM()) return;
+  if(!confirm('Refuser cet article proposé par le dépôt ? La photo sera supprimée.')) return;
+  const r = await S.sb.rpc('mobilier_proposition_refuser', {p_id:pid});
+  if(r.error){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
+  if(p.photo_path) S.sb.storage.from(MBUCKET).remove([p.photo_path]);
+  S.mProp.set(pid, {...p, statut:'Refusé'}); S.mMsg = {t:'Article refusé.'}; renderMobilier(); renderPanel();
+}
+document.addEventListener('click', e => { if(e.target.closest('[data-mprops]')){ S.mMsg = null; S.mConfirm = false; S.open = {kind:'mp'}; renderPanel(); } });
 async function mOpenDepot(){ S.open = {kind:'md'}; S.mMsg = null; S.mDepot = null; S.mDepotLink = null; renderPanel(); await mLoadDepot(); }
 async function mLoadDepot(){
   const r = await S.sb.from('mobilier_depot').select('id,nom,actif,app_lien_cree,created_at').order('created_at');
@@ -2591,6 +2642,8 @@ function mClick(e){
   else if(a === 'arch' || a === 'unarch') mSave('mobilier_articles', o.id, {archived_at: a === 'arch' ? new Date().toISOString() : null}).then(() => renderPanel());
   else if(a === 'rmphoto') mRemovePhoto();
   else if(/^d(add|link|cut|del|copy)$/.test(a)) mDepotAct(a, b.dataset.did);
+  else if(a === 'pval') mPropValider(b.dataset.pid);
+  else if(a === 'pref') mPropRefuser(b.dataset.pid);
 }
 async function mArtChange(el){
   const f = el.dataset.mf, a = S.open && S.mArt.get(S.open.id); if(!f || !a) return;

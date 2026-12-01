@@ -17,6 +17,8 @@
 //   inv_demarrer      → ouvre un inventaire (un seul « En cours » à la fois)
 //   inv_compter       → { article, qte } : quantité comptée (qte null = effacer le comptage)
 //   inv_terminer      → l'inventaire passe « Terminé » : un admin l'applique ensuite au stock, au bureau
+//   article_nouveau   → (multipart) photo + quantite (+ note) : proposition d'article « À valider » par le bureau
+//   propositions      → les propositions encore à valider
 //
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
 // Déployer avec verify_jwt = false : l'authentification se fait par le jeton du lien.
@@ -50,6 +52,8 @@ Deno.serve(async (req) => {
   const action = new URL(req.url).searchParams.get("action");
   try {
     if (action === "moi") return json(await moi(dep));
+    if (action === "article_nouveau") return json(await articleNouveau(dep, await req.formData()));
+    if (action === "propositions") return json(await propositions());
     const body = await req.json().catch(() => ({}));
     if (action === "pointer") return json(await pointer(dep, body));
     if (action === "inventaire") return json(await inventaire());
@@ -229,4 +233,31 @@ async function invTerminer() {
   const { error } = await sb.from("mobilier_inventaires").update({ statut: "Terminé", termine_le: new Date().toISOString() }).eq("id", inv.id);
   if (error) err(error.message);
   return { ok: true };
+}
+
+// ---------------------------------------------------------------- nouvel article proposé par le dépôt
+
+const PHOTO_MAX = 10 * 1024 * 1024;
+
+async function articleNouveau(dep: Depot, f: FormData) {
+  const photoF = f.get("photo");
+  const q = Math.floor(Number(f.get("quantite")));
+  const note = String(f.get("note") ?? "").trim().slice(0, 300) || null;
+  if (!(photoF instanceof File) || !photoF.size) return { erreur: "photo" };
+  if (!/^image\/(jpeg|png|webp)$/.test(photoF.type) || photoF.size > PHOTO_MAX) return { erreur: "photo" };
+  if (!(q >= 1) || q > 100000) return { erreur: "quantite" };
+  const ext = photoF.type === "image/png" ? "png" : photoF.type === "image/webp" ? "webp" : "jpg";
+  const path = `propositions/${crypto.randomUUID()}.${ext}`;
+  const up = await sb.storage.from("mobilier-photos").upload(path, photoF, { contentType: photoF.type, upsert: false });
+  if (up.error) err(up.error.message);
+  const { error } = await sb.from("mobilier_propositions").insert({ photo_path: path, quantite: q, note, propose_par: dep.nom });
+  if (error) { await sb.storage.from("mobilier-photos").remove([path]); err(error.message); }
+  return { ok: true };
+}
+
+async function propositions() {
+  const { data, error } = await sb.from("mobilier_propositions").select("id, photo_path, quantite, note, propose_par, created_at")
+    .eq("statut", "À valider").order("created_at", { ascending: false });
+  if (error) err(error.message);
+  return { propositions: (data ?? []).map((p) => ({ id: p.id, photo: photo(p.photo_path), quantite: p.quantite, note: p.note, propose_par: p.propose_par, created_at: p.created_at })) };
 }
