@@ -19,12 +19,18 @@
 //   inv_terminer      → l'inventaire passe « Terminé » : un admin l'applique ensuite au stock, au bureau
 //   article_nouveau   → (multipart) photo + quantite (+ note) : proposition d'article « À valider » par le bureau
 //   propositions      → les propositions encore à valider
+//   push_cle          → clé publique VAPID (pour abonner le téléphone aux notifications)
+//   push_abonner      → { sub } : abonnement Web Push du téléphone ; envoie une notification d'essai
+//   push_desabonner   → { endpoint }
+//   push_nouvelle     → appelée par la base (déclencheur + pg_net, en-tête x-push-secret) à chaque
+//                       nouvelle commande : notifie tous les téléphones abonnés
 //
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
 // Déployer avec verify_jwt = false : l'authentification se fait par le jeton du lien.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
 
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 const URL_BASE = env("SUPABASE_URL");
@@ -46,20 +52,29 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
 
+  const action = new URL(req.url).searchParams.get("action");
+  // appel de la base (nouvelle commande) : authentifié par le secret partagé, pas par un lien
+  if (action === "push_nouvelle") {
+    try { return await pushNouvelle(req); }
+    catch (e) { console.error("push_nouvelle", String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
+  }
+
   const dep = await responsable(req.headers.get("x-depot-jeton"));
   if (!dep) return json({ erreur: "lien" }, 401);
 
-  const action = new URL(req.url).searchParams.get("action");
   try {
     if (action === "moi") return json(await moi(dep));
     if (action === "article_nouveau") return json(await articleNouveau(dep, await req.formData()));
     if (action === "propositions") return json(await propositions());
+    if (action === "push_cle") return json({ cle: (await vapid()).vapid_public });
     const body = await req.json().catch(() => ({}));
     if (action === "pointer") return json(await pointer(dep, body));
     if (action === "inventaire") return json(await inventaire());
     if (action === "inv_demarrer") return json(await invDemarrer(dep));
     if (action === "inv_compter") return json(await invCompter(dep, body));
     if (action === "inv_terminer") return json(await invTerminer());
+    if (action === "push_abonner") return json(await pushAbonner(dep, body));
+    if (action === "push_desabonner") return json(await pushDesabonner(body));
     return json({ erreur: "action" }, 400);
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
@@ -260,4 +275,80 @@ async function propositions() {
     .eq("statut", "À valider").order("created_at", { ascending: false });
   if (error) err(error.message);
   return { propositions: (data ?? []).map((p) => ({ id: p.id, photo: photo(p.photo_path), quantite: p.quantite, note: p.note, propose_par: p.propose_par, created_at: p.created_at })) };
+}
+
+// ---------------------------------------------------------------- notifications (Web Push)
+
+type Cfg = { vapid_public: string; vapid_private: string; secret: string };
+let CFG: Cfg | null = null;
+async function vapid(): Promise<Cfg> {
+  if (CFG) return CFG;
+  const { data, error } = await sb.from("mobilier_push_config").select("vapid_public, vapid_private, secret").eq("id", 1).single();
+  if (error || !data) err(error?.message ?? "config");
+  let cfg = data as Cfg;
+  if (!cfg.vapid_public || !cfg.vapid_private) {
+    // première utilisation : création des clés (une seule fois ; la clé privée ne sort jamais du serveur)
+    const k = webpush.generateVAPIDKeys();
+    await sb.from("mobilier_push_config").update({ vapid_public: k.publicKey, vapid_private: k.privateKey }).eq("id", 1).is("vapid_public", null);
+    const { data: d2 } = await sb.from("mobilier_push_config").select("vapid_public, vapid_private, secret").eq("id", 1).single();
+    cfg = d2 as Cfg;
+  }
+  CFG = cfg;
+  return cfg;
+}
+
+type Abonnement = { id: string; endpoint: string; p256dh: string; auth: string };
+async function envoyer(subs: Abonnement[], message: Record<string, unknown>) {
+  const v = await vapid();
+  webpush.setVapidDetails("https://status.clicevent.ma", v.vapid_public, v.vapid_private);
+  const payload = JSON.stringify(message);
+  let ok = 0;
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 24 * 3600, urgency: "high" });
+      ok++;
+    } catch (e) {
+      const st = (e as { statusCode?: number }).statusCode;
+      if (st === 404 || st === 410) await sb.from("mobilier_depot_push").delete().eq("id", s.id);   // abonnement expiré
+      else console.error("push", st, String((e as { body?: string }).body ?? e));
+    }
+  }
+  return ok;
+}
+
+async function pushAbonner(dep: Depot, b: { sub?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } } }) {
+  const s = b.sub;
+  if (!s?.endpoint || !/^https:\/\//.test(s.endpoint) || !s.keys?.p256dh || !s.keys?.auth) return { erreur: "parametres" };
+  const { data, error } = await sb.from("mobilier_depot_push").upsert(
+    { depot_id: dep.id, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth }, { onConflict: "endpoint" }).select("id, endpoint, p256dh, auth").single();
+  if (error) err(error.message);
+  const n = await envoyer([data as Abonnement], { titre: "Notifications activées", texte: "Tu seras prévenu à chaque nouvelle commande de mobilier.", url: "depot.html", tag: "essai" });
+  return { ok: true, essai: n === 1 };
+}
+
+async function pushDesabonner(b: { endpoint?: string }) {
+  if (b.endpoint) await sb.from("mobilier_depot_push").delete().eq("endpoint", b.endpoint);
+  return { ok: true };
+}
+
+const jourFr = (s: string) => new Date(s + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+async function pushNouvelle(req: Request) {
+  const v = await vapid();
+  if (req.headers.get("x-push-secret") !== v.secret) return json({ erreur: "secret" }, 401);
+  const { commande } = await req.json().catch(() => ({}));
+  const { data: c } = await sb.from("mobilier_commandes").select("id, numero, debut, fin, project_id").eq("id", commande).maybeSingle();
+  if (!c) return json({ ok: false });
+  const [{ data: p }, { data: ls }, { data: subs }] = await Promise.all([
+    sb.from("projects").select("name, code").eq("id", c.project_id).maybeSingle(),
+    sb.from("mobilier_reservations").select("quantite").eq("commande_id", c.id),
+    sb.from("mobilier_depot_push").select("id, endpoint, p256dh, auth"),
+  ]);
+  const pcs = (ls ?? []).reduce((s, l) => s + l.quantite, 0);
+  const n = await envoyer((subs ?? []) as Abonnement[], {
+    titre: `Nouvelle commande C-${String(c.numero).padStart(4, "0")}`,
+    texte: `${p?.name ?? "Projet"} · sortie ${jourFr(c.debut)}${pcs ? ` · ${pcs} pièce${pcs > 1 ? "s" : ""}` : ""}`,
+    url: "depot.html", tag: c.id,
+  });
+  return json({ ok: true, envoyes: n });
 }

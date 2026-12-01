@@ -1,6 +1,6 @@
 // Service de l'application dépôt (depot.html) : la rend installable et l'ouvre même avec un réseau faible.
 // Il ne s'occupe que des fichiers de l'application ; les appels au serveur passent sans lui.
-const CACHE = 'depot-app-v4';
+const CACHE = 'depot-app-v6';
 const FICHIERS = ['depot.html', 'depot.webmanifest', 'depot-icone.svg', 'config.js'];
 
 self.addEventListener('install', (e) => {
@@ -24,4 +24,24 @@ self.addEventListener('fetch', (e) => {
       .then((r) => { const copie = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copie)); return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
+});
+
+// Notification « nouvelle commande » envoyée par le serveur (Web Push), même application fermée.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { texte: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.titre || 'Dépôt Clic Event', {
+    body: d.texte || 'Nouvelle commande de mobilier', icon: 'depot-icone.svg', badge: 'depot-icone.svg',
+    tag: d.tag || 'commande', renotify: true, vibrate: [200, 100, 200], data: { url: d.url || 'depot.html' },
+  }));
+});
+// Toucher la notification : ouvre (ou ramène au premier plan) l'application dépôt.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || 'depot.html', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs.find((x) => x.url.includes('depot.html'));
+    if (c) { c.focus(); return c.navigate ? c.navigate(url).catch(() => {}) : null; }
+    return self.clients.openWindow(url);
+  }));
 });

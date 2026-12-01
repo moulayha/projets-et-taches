@@ -407,6 +407,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 #mview .cgrid{padding-top:4px}
 #mview .cstrip{position:static;margin:0 0 4px;padding:4px 0 0;background:none}
 #mview .shead .btn{padding:4px 10px;font-size:13px}
+@media (min-width:641px){ #mview .pgrid{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:22px 14px} }
 .mcb .t,.prod .pn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em;line-height:1.3}
 .mcb .meta,.prod .pm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.45em}
 .prod .mprice{min-height:1.45em}
@@ -2247,7 +2248,7 @@ function dispoBadge(v, tot, suffix){ const c = v <= 0 ? 'none' : v <= tot / 4 ? 
 const mCats = () => [...new Set([...S.mArt.values()].map(a => (a.categorie||'').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
 function mFiltered(){
   const q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
-  return mArts(S.mArch).filter(a => (!S.mCat || S.mCat === '*' || (a.categorie||'').trim() === S.mCat) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur, a.dimensions, a.emplacement].join(' ')).includes(x)));
+  return mArts(S.mArch).filter(a => (S.mView !== 'catalogue' || !S.mSansPhoto || !a.photo_path) && (!S.mCat || S.mCat === '*' || (a.categorie||'').trim() === S.mCat) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur, a.dimensions, a.emplacement].join(' ')).includes(x)));
 }
 function mErrText(e){
   const m = (e && e.message) || '', k = m.indexOf('MOBILIER_STOCK:');
@@ -2263,7 +2264,8 @@ function mBar(){
   return `<div class="sortbar"><input type="search" id="mQ" placeholder="${v === 'reservations' ? 'Rechercher un article ou un projet' : 'Rechercher (nom, réf., couleur…)'}" value="${esc(S.mQ)}" aria-label="Rechercher dans le mobilier" autocomplete="off">
     ${v !== 'planning' && v !== 'tarifs' ? '' : `<label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
     ${v === 'catalogue' ? `<label for="mDay">Disponibilité le</label><input type="date" id="mDay" value="${esc(S.mDay)}">
-      <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>` : ''}
+      <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>
+      <label class="mchk"><input type="checkbox" id="mSansPhoto"${S.mSansPhoto ? ' checked' : ''}> Sans photo (${mArts(false).filter(a => !a.photo_path).length})</label>` : ''}
     ${v === 'reservations' ? `<label for="mResF">Afficher</label><select id="mResF">${MRESF.map(([k, l]) => `<option value="${k}"${k === S.mResF ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>`;
 }
 function mList(){ return S.mView === 'reservations' ? mResList() : S.mView === 'planning' ? mPlanList() : S.mView === 'inventaire' ? mInvList() : S.mView === 'alertes' ? mAlertList() : S.mView === 'tarifs' && canAdminM() ? mTarifList() : mCatList(); }
@@ -2275,11 +2277,11 @@ function viewMobilier(){
 }
 function mCatList(){
   const as = mFiltered(), day = S.mDay || iso(today());
-  if(!as.length && (!S.mArt.size || S.mArch || !(S.mQ || S.mCat))) return S.mArt.size && S.mArch
+  if(!as.length && (!S.mArt.size || S.mArch || !(S.mQ || S.mCat || S.mSansPhoto))) return S.mArt.size && S.mArch
     ? emptyBox('Aucun article archivé.', 'Les articles archivés apparaissent ici.')
     : emptyBox('Aucun mobilier pour l’instant.', canEditM() ? 'Ajoute le premier article avec « Nouvel article ».' : 'Le stock apparaîtra ici quand il sera saisi.');
   // Accueil façon appli : les familles en vignettes (sauf recherche, famille choisie ou archives)
-  if(!S.mCat && !S.mQ.trim() && !S.mArch){
+  if(!S.mCat && !S.mQ.trim() && !S.mArch && !S.mSansPhoto){
     return `<div class="cgrid">${shopCatList().map(({c, n}) => `<button type="button" class="ctile" data-mcat="${esc(c)}"><span class="cimg">${shopCatImg(c)}</span><span class="cn">${esc(c)}</span><span class="cc">${plural(n, 'article')}</span></button>`).join('')}
       <button type="button" class="ctile" data-mcat="*"><span class="cimg">${MGRIDI}</span><span class="cn">Tout le mobilier</span><span class="cc">${plural(mArts(false).length, 'article')}</span></button></div>`;
   }
@@ -2743,12 +2745,12 @@ function mRenderCmd(){
           <div class="mlf"><label>Commandé<input type="number" min="${r.qte_sortie ?? 1}" step="1" data-lq="${esc(r.id)}" value="${r.quantite}"${r.sortie_ok_le ? ' disabled title="Déjà pointé par le dépôt"' : ''}></label><span>Sorti <b class="mono">${r.sortie_ok_le ? r.qte_sortie : '—'}</b></span><span>Rentré <b class="mono">${r.retour_ok_le ? r.qte_retour : '—'}</b></span><span>${mPrix(r.prix_jour) != null ? esc(fmtDH(mPrix(r.prix_jour))) + ' / jour' : 'Prix à définir'}</span></div>
           ${r.sortie_ok_le && r.qte_sortie < r.quantite ? `<div class="small" style="color:var(--p-orange-fg)">${r.quantite - r.qte_sortie} de moins sorti${r.quantite - r.qte_sortie > 1 ? 's' : ''} que commandé : le montant compte ${r.qte_sortie}</div>` : ''}
           ${r.manquant ? `<div class="small errt">${r.manquant} manquant${r.manquant > 1 ? 's' : ''} au retour</div>` : ''}</div>
-        <div class="mlr"><strong class="mono">${esc(fmtDH(mAmt(r)))}</strong>${ro ? '' : `<button type="button" class="iconbtn" data-mact="rmline" data-lid="${esc(r.id)}" aria-label="Retirer ${esc(a.nom || 'cet article')}" title="Retirer de la commande">×</button>`}</div></div>`; }).join('')}</div>
+        <div class="mlr"><strong class="mono">${esc(fmtDH(mAmt(r)))}</strong>${ro || (!isAdmin() && c.statut !== 'Réservé') ? '' : `<button type="button" class="iconbtn" data-mact="rmline" data-lid="${esc(r.id)}" aria-label="Retirer ${esc(a.nom || 'cet article')}" title="Retirer de la commande">×</button>`}</div></div>`; }).join('')}</div>
       <div class="ctotal"><span>Total · ${plJ(j)}</span><strong>${esc(fmtDH(mCmdAmt(c.id)))}</strong></div>
       ${ro || c.statut === 'Retourné' ? '' : `<div><button class="btn mbtn" type="button" data-mact="addart">+ Ajouter des articles</button></div>`}</div>
     <div class="sect"><h3><label for="c-notes">Notes pour le dépôt</label></h3><textarea id="c-notes" data-cf="notes" placeholder="Livraison, montage, contact sur place…">${esc(c.notes || '')}</textarea></div>
     ${c.created_by ? `<p class="muted small">Réservé par ${esc(mWho(c.created_by))} le ${esc(new Date(c.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}.</p>` : ''}
-    ${ro ? '' : S.mConfirm
+    ${ro || !isAdmin() ? (ro ? '' : '<p class="muted small">Seul un administrateur peut supprimer une commande.</p>') : S.mConfirm
       ? `<div class="confirm"><span>Supprimer définitivement la commande ${esc(mNum(c))} et ses ${plural(ls.length, 'ligne')} ? Le stock sera libéré.</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
       : `<div class="pacts"><button class="btn danger" type="button" data-mact="del">Supprimer la commande</button></div>`}
   </div>`;
@@ -2903,6 +2905,7 @@ document.addEventListener('change', e => {
   else if(id === 'mDay'){ S.mDay = e.target.value || iso(today()); renderMobilier(); }
   else if(id === 'mResF'){ S.mResF = e.target.value; LS.set('pt.mresf', S.mResF); renderMobilier(); }
   else if(id === 'mArch'){ S.mArch = e.target.checked; renderMobilier(); }
+  else if(id === 'mSansPhoto'){ S.mSansPhoto = e.target.checked; renderMobilier(); }
   else if(id === 'mSansPrix'){ S.mSansPrix = e.target.checked; renderMobilier(); }
   else if(e.target.dataset && e.target.dataset.tprix) mTarifChange(e.target);
 });

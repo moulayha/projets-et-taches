@@ -166,6 +166,12 @@ body.inv .onglets{display:none}
 .att{margin:26px 2px 8px;font-size:16px}
 .attl{display:flex;flex-direction:column;gap:8px}
 .attp{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px}
+.notif{display:flex;align-items:center;gap:12px;background:var(--accent-soft);color:var(--accent);border-radius:16px;padding:12px 14px;margin-bottom:12px;font-weight:700;font-size:15px}
+.notif span{flex:1}
+.notif button{flex:none;background:var(--accent);color:#fff;border-radius:12px;padding:10px 16px;font-weight:800}
+.notif.bloq{background:var(--warn-bg);color:var(--warn);font-weight:600}
+.reseau{position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:14;background:var(--blue);color:#fff;border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.reseau.off{background:#7A4E1A}
 #sansLien{max-width:480px;margin:60px auto;padding:24px;text-align:center}
 </style>
 <script src="config.js"></script>
@@ -190,6 +196,7 @@ body.inv .onglets{display:none}
 <button class="fab" id="fab" type="button" hidden>＋ Article</button>
 <div class="voile" id="voile" hidden></div>
 <div class="bas" id="bas" hidden></div>
+<div id="reseau" class="reseau" hidden role="status"></div>
 <div id="toast" hidden role="status"><span id="toastT"></span><button type="button" id="toastB" hidden>Annuler</button></div>
 <div id="sansLien" hidden>
   <h2>Lien non valable</h2>
@@ -242,9 +249,66 @@ function erreur(e){
   toast(e.message === 'reseau' ? 'Pas de réseau : réessaie dans un instant.' : e.message === 'serveur' ? 'Un problème est survenu : réessaie.' : e.message);
 }
 
+// ---------- hors réseau : les pointages et comptages sont gardés sur le téléphone et partent dès que le réseau revient
+const lireJSON = (k, d) => { try { return JSON.parse(LS.get(k) || '') ?? d; } catch(_){ return d; } };
+S.file = lireJSON('depot_file', []); S.horsLigne = false; S.vidage = false;
+function enFile(action, body, cle){
+  S.file = S.file.filter(x => x.cle !== cle); S.file.push({action, body, cle, t:Date.now()});
+  LS.set('depot_file', JSON.stringify(S.file)); majReseau();
+}
+function majReseau(){
+  const b = $('#reseau'); if(!b) return;
+  const n = S.file.length;
+  b.hidden = !S.horsLigne && !n;
+  b.className = 'reseau' + (S.horsLigne ? ' off' : '');
+  b.textContent = S.horsLigne ? `Hors réseau${n ? ` · ${n} pointage${n > 1 ? 's' : ''} en attente, envoi dès que le réseau revient` : ' · affichage de la dernière liste reçue'}` : `Envoi de ${n} pointage${n > 1 ? 's' : ''}…`;
+}
+async function viderFile(){
+  if(S.vidage || !S.file.length) return;
+  S.vidage = true; majReseau();
+  try {
+    while(S.file.length){
+      const it = S.file[0];
+      try {
+        const r = await api(it.action, it.body);
+        if(r && r.erreur) toast(r.erreur === 'inventaire' ? 'Un comptage n’a pas été pris : l’inventaire a été fermé.' : 'Un pointage n’a pas été accepté : vérifie la commande.');
+        S.horsLigne = false;
+      } catch(e){
+        if(e.message === 'reseau'){ S.horsLigne = true; break; }
+        if(e.message === 'lien') break;
+        toast(e.message === 'serveur' ? 'Un pointage n’a pas pu être enregistré.' : e.message);
+      }
+      S.file.shift(); LS.set('depot_file', JSON.stringify(S.file));
+    }
+  } finally { S.vidage = false; majReseau(); }
+}
+// Remet par-dessus la dernière liste les pointages pas encore envoyés
+function appliquerFile(){
+  for(const it of S.file){
+    if(it.action === 'pointer' && S.moi){
+      const b = it.body, c = S.moi.commandes.find(x => x.lignes.some(l => l.id === b.ligne)); if(!c) continue;
+      const l = c.lignes.find(x => x.id === b.ligne);
+      if(b.etape === 'sortie'){ l.sortie_ok = b.ok; l.qte_sortie = b.ok ? b.qte : null; if(!b.ok){ l.retour_ok = false; l.qte_retour = null; } }
+      else { l.retour_ok = b.ok; l.qte_retour = b.ok ? b.qte : null; }
+    }
+    if(it.action === 'inv_compter' && S.inv){ const a = S.inv.articles.find(x => x.id === it.body.article); if(a) a.compte = it.body.qte; }
+  }
+}
+window.addEventListener('online', () => { S.horsLigne = false; viderFile().then(() => S.mode === 'inv' ? chargerInv() : S.mode ? null : charger()); });
+window.addEventListener('offline', () => { S.horsLigne = true; majReseau(); });
+setInterval(() => { if(S.file.length) viderFile(); }, 20000);
+
 async function charger(){
   if(!JETON){ sansLien(); return; }
-  try { S.moi = await api('moi'); } catch(e){ erreur(e); if(!S.moi) $('#liste').innerHTML = '<p class="vide"><b>Impossible de charger</b>Vérifie le réseau puis touche ↻.</p>'; return; }
+  await viderFile();
+  try { S.moi = await api('moi'); S.horsLigne = false; LS.set('depot_moi', JSON.stringify(S.moi)); }
+  catch(e){
+    if(e.message === 'lien') return;
+    if(e.message === 'reseau'){ S.horsLigne = true; if(!S.moi) S.moi = lireJSON('depot_moi', null); }
+    else erreur(e);
+    if(!S.moi){ $('#liste').innerHTML = '<p class="vide"><b>Impossible de charger</b>Vérifie le réseau puis touche ↻.</p>'; majReseau(); return; }
+  }
+  appliquerFile(); majReseau(); signalerNouvelles();
   $('#qui').textContent = S.moi.nom;
   afficher();
 }
@@ -295,8 +359,8 @@ function afficher(){
   if(S.ouverte){ const c = S.moi.commandes.find(x => x.id === S.ouverte); if(c){ detail(c); return; } S.ouverte = null; }
   $('#detail').hidden = true; $('#bas').hidden = true; $('#liste').hidden = false;
   const cs = parOnglet(S.onglet);
-  $('#liste').innerHTML = cs.length ? cs.map(carte).join('')
-    : `<p class="vide"><b>${S.onglet === 'Réservé' ? 'Rien à sortir' : S.onglet === 'Sorti' ? 'Rien à rentrer' : 'Aucun retour récent'}</b>${S.onglet === 'Retourné' ? 'Les commandes rentrées depuis 14 jours apparaissent ici.' : 'Les nouvelles commandes arriveront ici.'}</p>`;
+  $('#liste').innerHTML = carteNotif() + (cs.length ? cs.map(carte).join('')
+    : `<p class="vide"><b>${S.onglet === 'Réservé' ? 'Rien à sortir' : S.onglet === 'Sorti' ? 'Rien à rentrer' : 'Aucun retour récent'}</b>${S.onglet === 'Retourné' ? 'Les commandes rentrées depuis 14 jours apparaissent ici.' : 'Les nouvelles commandes arriveront ici.'}</p>`);
 }
 
 // ---------- détail : pointage ligne par ligne
@@ -359,6 +423,8 @@ async function pointer(id, et, ok, qte){
   else { l.retour_ok = ok; l.qte_retour = ok ? qte : null; }
   S.saisie.delete(cle(id, et));
   detail(c);
+  // hors réseau (ou des pointages déjà en attente) : on garde le pointage, il partira avec les autres
+  if(S.horsLigne || S.file.length){ enFile('pointer', {ligne:id, etape:et, ok, qte}, 'p|' + id + '|' + et); if(S.horsLigne) toast('Hors réseau : pointage gardé, il partira dès que le réseau revient.'); else viderFile(); return; }
   S.envoi++;
   try {
     const r = await api('pointer', {ligne:id, etape:et, ok, qte});
@@ -366,7 +432,10 @@ async function pointer(id, et, ok, qte){
       if(r.statut === 'Sorti') toast(`${numero(c)} : tout est sorti`);
       if(r.statut === 'Retourné') toast(`${numero(c)} : tout est rentré`);
     }
-  } catch(e){ erreur(e); }
+  } catch(e){
+    if(e.message === 'reseau'){ S.horsLigne = true; enFile('pointer', {ligne:id, etape:et, ok, qte}, 'p|' + id + '|' + et); toast('Hors réseau : pointage gardé, il partira dès que le réseau revient.'); S.envoi--; return; }
+    erreur(e);
+  }
   S.envoi--;
   if(!S.envoi) await charger();
 }
@@ -407,7 +476,14 @@ const sansAccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
 function ouvrirInv(){ $('#nouv').hidden = true; S.ouverte = null; S.mode = 'inv'; document.body.classList.add('inv'); $('#liste').hidden = true; $('#detail').hidden = true; $('#bas').hidden = true; $('#inv').hidden = false; $('#inv').innerHTML = '<p class="vide">Chargement…</p>'; scrollTo(0, 0); majFab(); chargerInv(); }
 function fermerInv(){ S.mode = null; S.invArt = null; document.body.classList.remove('inv'); $('#inv').hidden = true; $('#voile').hidden = true; afficher(); }
 async function chargerInv(){
-  try { S.inv = await api('inventaire'); } catch(e){ erreur(e); if(!S.inv) $('#inv').innerHTML = '<p class="vide"><b>Impossible de charger</b>Vérifie le réseau puis touche ↻.</p>'; return; }
+  await viderFile();
+  try { S.inv = await api('inventaire'); S.horsLigne = false; LS.set('depot_inv', JSON.stringify(S.inv)); }
+  catch(e){
+    if(e.message === 'lien') return;
+    if(e.message === 'reseau'){ S.horsLigne = true; if(!S.inv) S.inv = lireJSON('depot_inv', null); } else erreur(e);
+    if(!S.inv){ $('#inv').innerHTML = '<p class="vide"><b>Impossible de charger</b>Vérifie le réseau puis touche ↻.</p>'; majReseau(); return; }
+  }
+  appliquerFile(); majReseau();
   afficherInv();
 }
 const famille = a => (a.categorie || '').trim() || 'Autres';
@@ -468,11 +544,15 @@ async function compter(id, qte){
   const a = S.inv.articles.find(x => x.id === id); if(!a) return;
   const avant = a.compte; a.compte = qte;
   $('#voile').hidden = true; S.invArt = null; afficherInv();
+  if(S.horsLigne || S.file.length){ enFile('inv_compter', {article:id, qte}, 'i|' + id); if(S.horsLigne) toast('Hors réseau : comptage gardé, il partira dès que le réseau revient.'); else viderFile(); return; }
   try {
     const r = await api('inv_compter', {article:id, qte});
     if(r.erreur === 'inventaire'){ toast('L’inventaire a été fermé entre-temps.'); return chargerInv(); }
     toast(qte == null ? 'Comptage effacé' : `${a.nom} : ${qte} compté${qte > 1 ? 's' : ''}${qte !== a.theorique ? ` (écart ${qte - a.theorique > 0 ? '+' : ''}${qte - a.theorique})` : ''}`);
-  } catch(e){ a.compte = avant; afficherInv(); erreur(e); }
+  } catch(e){
+    if(e.message === 'reseau'){ S.horsLigne = true; enFile('inv_compter', {article:id, qte}, 'i|' + id); toast('Hors réseau : comptage gardé, il partira dès que le réseau revient.'); return; }
+    a.compte = avant; afficherInv(); erreur(e);
+  }
 }
 document.addEventListener('click', async e => {
   if(e.target.closest('#invBtn')){ ouvrirInv(); return; }
@@ -571,6 +651,39 @@ document.addEventListener('change', async e => {
   if(e.target.id === 'nouvQte') S.nouv.qte = Math.max(1, parseInt(e.target.value, 10) || 1);
 });
 document.addEventListener('input', e => { if(e.target.id === 'nouvNote') S.nouv.note = e.target.value; });
+// ---------- notifications « nouvelle commande »
+const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function carteNotif(){
+  if(!pushPossible() || (Notification.permission === 'granted' && LS.get('depot_push') === '1')) return '';
+  if(Notification.permission === 'denied') return '<div class="notif bloq">🔕 Notifications bloquées sur ce téléphone : autorise-les dans les réglages du navigateur pour être prévenu des nouvelles commandes.</div>';
+  return `<div class="notif"><span>🔔 Être prévenu à chaque nouvelle commande, même application fermée</span><button type="button" id="pushBtn"${S.pushEnCours ? ' disabled' : ''}>${S.pushEnCours ? 'Activation…' : 'Activer'}</button></div>`;
+}
+function cleOctets(b64){ const p = '='.repeat((4 - b64.length % 4) % 4), s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); }
+async function activerPush(){
+  if(S.pushEnCours) return; S.pushEnCours = true; afficher();
+  try {
+    const perm = await Notification.requestPermission();
+    if(perm !== 'granted'){ toast('Notifications refusées : tu peux les autoriser plus tard dans les réglages.'); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const {cle} = await api('push_cle');
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:cleOctets(cle)});
+    const r = await api('push_abonner', {sub:sub.toJSON()});
+    if(r.erreur) throw new Error('serveur');
+    LS.set('depot_push', '1');
+    toast(r.essai ? 'Notifications activées : une notification d’essai vient d’arriver.' : 'Notifications activées.');
+  } catch(e){ if(e.message !== 'lien') toast(e.message === 'reseau' ? 'Pas de réseau : réessaie dans un instant.' : 'L’activation des notifications a échoué : réessaie.'); }
+  finally { S.pushEnCours = false; afficher(); }
+}
+document.addEventListener('click', e => { if(e.target.closest('#pushBtn')) activerPush(); });
+// Application ouverte : une nouvelle commande arrivée depuis le dernier chargement fait vibrer et s'affiche
+function signalerNouvelles(){
+  if(!S.moi) return;
+  const ids = S.moi.commandes.filter(c => c.statut === 'Réservé').map(c => c.id);
+  if(S.vues){ const neuves = S.moi.commandes.filter(c => c.statut === 'Réservé' && !S.vues.has(c.id));
+    if(neuves.length){ toast(neuves.length > 1 ? `${neuves.length} nouvelles commandes à sortir` : `Nouvelle commande ${numero(neuves[0])} · ${(neuves[0].projet || {}).nom || ''}`); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch(_){} } }
+  S.vues = new Set([...(S.vues || []), ...ids]);
+}
 $("#maj").addEventListener("click", () => S.mode === "inv" ? chargerInv() : S.mode === "nouv" ? chargerProps() : charger());
 document.addEventListener('visibilitychange', () => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); });
 setInterval(() => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); }, 60000);
