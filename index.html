@@ -607,6 +607,18 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mtar-in input{width:96px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font-family:var(--mono);font-size:14px}
 .mtar-in input:focus,.mtar-ref:focus{border-color:var(--accent);background:var(--surface)}
 .mtar-ref{width:110px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font-family:var(--mono);font-size:13px}
+.mfam-row{display:flex;align-items:center;gap:10px;padding:4px 0}
+.mfam-pic{flex:0 0 34px;height:34px;border-radius:9px;background:#EEF2FA;display:grid;place-items:center;color:var(--accent)}
+.mfam-pic svg{width:22px;height:22px}
+.mfam-row input{flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font:inherit}
+.mfam-row input:focus,.mfam-tools input:focus{border-color:var(--accent);background:var(--surface)}
+.mfam-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.mfam-tools select,.mfam-tools input{flex:1 1 160px;min-width:0;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font:inherit}
+.mfam-list{max-height:46vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px;padding:4px}
+.mfam-art{display:flex;align-items:center;gap:10px;padding:5px 6px;border-radius:8px;cursor:pointer}
+.mfam-art:hover{background:var(--accent-soft)}
+.mfam-art input{flex:0 0 auto;width:18px;height:18px}
+.mfam-go{position:sticky;bottom:0;background:var(--surface);padding:8px 0}
 .mcrop{position:fixed;inset:0;z-index:80;background:rgba(10,16,15,.88);display:flex;align-items:center;justify-content:center;padding:14px}
 .mcrop-in{display:flex;flex-direction:column;gap:12px;max-width:100%;max-height:100%}
 .mcrop-t{margin:0;color:#fff;font-size:14px;text-align:center}
@@ -668,6 +680,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
       <h2 id="hm">Mobilier <span class="n" id="nm"></span></h2>
       <div class="tabs" id="mtabs" role="tablist" aria-label="Vues du mobilier"></div>
       <button class="btn" id="addM" type="button" hidden>Nouvel article</button>
+      <button class="btn" id="famM" type="button" hidden>Familles</button>
       <button class="btn" id="depotM" type="button" hidden title="Liens de l’application dépôt (super admin)">Dépôt</button>
       <button class="btn primary" id="shopM" type="button" hidden>Réserver du mobilier</button>
     </div>
@@ -1285,7 +1298,7 @@ function renderPanel(){
   if(!S.open){ closePanel(); return; }
   if(S.open.kind === 's'){ renderSettings(); return; }
   if(S.open.kind === 'me'){ renderMyPassword(); return; }
-  if(['ma','mc','md','mp','mn'].includes(S.open.kind)){ mRenderPanel(); return; }
+  if(['ma','mc','md','mp','mn','mf'].includes(S.open.kind)){ mRenderPanel(); return; }
   panel.classList.remove('wide');
   const {kind, id} = S.open; const map = kind === 'p' ? S.projects : S.tasks; const it = map.get(id);
   if(!it){ closePanel(); return; }
@@ -2049,7 +2062,7 @@ panel.addEventListener('click', async e => {
   if(!S.open) return;
   if(S.open.kind === 's'){ settingsClick(e); return; }
   if(S.open.kind === 'me'){ if(e.target.closest('[data-act="close"]')) closePanel(); return; }
-  if(['ma','mc','md','mp','mn'].includes(S.open.kind)){ mClick(e); return; }
+  if(['ma','mc','md','mp','mn','mf'].includes(S.open.kind)){ mClick(e); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   if(e.target.closest('[data-mact="newres"]')){ openShop({project_id: kind === 'p' ? id : it.project, task_id: kind === 't' ? id : null, back:{kind, id}}); return; }
   const act = e.target.closest('[data-act]');
@@ -2093,6 +2106,7 @@ panel.addEventListener('change', async e => {
   if(S.open.kind === 'ma'){ if(e.target.id === 'm-photo'){ const f = e.target.files && e.target.files[0]; e.target.value = ''; mUploadPhoto(f); } else mArtChange(e.target); return; }
   if(S.open.kind === 'mc'){ mCmdChange(e.target); return; }
   if(S.open.kind === 'md' || S.open.kind === 'mn') return;
+  if(S.open.kind === 'mf'){ mFamChange(e.target); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   const el = e.target;
   if(el.id === 'f-billing' && kind === 'p' && isBilling()){
@@ -2265,7 +2279,7 @@ function mErrText(e){
 function mBar(){
   const cats = mCats(), v = S.mView;
   return `<div class="sortbar"><input type="search" id="mQ" placeholder="${v === 'reservations' ? 'Rechercher un article ou un projet' : 'Rechercher (nom, réf., couleur…)'}" value="${esc(S.mQ)}" aria-label="Rechercher dans le mobilier" autocomplete="off">
-    ${v !== 'planning' && v !== 'tarifs' ? '' : `<label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
+    ${v !== 'planning' && v !== 'tarifs' ? '' : `<label for="mCat">Famille</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
     ${v === 'catalogue' ? `<label for="mDay">Disponibilité le</label><input type="date" id="mDay" value="${esc(S.mDay)}">
       <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>
       <label class="mchk"><input type="checkbox" id="mSansPhoto"${S.mSansPhoto ? ' checked' : ''}> Sans photo (${mArts(false).filter(a => !a.photo_path).length})</label>` : ''}
@@ -2493,7 +2507,7 @@ function mPlanList(){
 function renderMobilier(){
   const box = $('#mview'); if(!box) return;
   const n = mArts(false).length; $('#nm').textContent = n || ''; $('#mcM').textContent = n || '';
-  $('#addM').hidden = !canAdminM(); $('#shopM').hidden = !canEditM(); $('#depotM').hidden = !(S.sb && isSuper());
+  $('#addM').hidden = !canAdminM(); $("#famM").hidden = !canAdminM(); $('#shopM').hidden = !canEditM(); $('#depotM').hidden = !(S.sb && isSuper());
   renderTabs();
   const ae = document.activeElement, fid = ae && box.contains(ae) ? ae.id : null;
   let sel = null; try { if(fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(_){}
@@ -2688,7 +2702,7 @@ function mSection(kind, it){
 function mRenderPanel(){
   panel.classList.remove('wide'); S.panelDirty = false;
   const k = S.open.kind;
-  if(k === 'ma') mRenderArticle(); else if(k === 'mc') mRenderCmd(); else if(k === 'md') mRenderDepot(); else if(k === 'mp') mRenderProps(); else if(k === 'mn') mRenderNotifs(); else { closePanel(); return; }
+  if(k === 'ma') mRenderArticle(); else if(k === 'mc') mRenderCmd(); else if(k === 'md') mRenderDepot(); else if(k === 'mp') mRenderProps(); else if(k === 'mn') mRenderNotifs(); else if(k === 'mf') mRenderFam(); else { closePanel(); return; }
   if(!S.open) return;
   panel.hidden = false; scrim.hidden = false;
 }
@@ -2706,7 +2720,7 @@ function mRenderArticle(){
     <input class="ptitle" id="m-nom" data-mf="nom" value="${esc(a.nom || '')}" placeholder="Nom de l’article" aria-label="Nom de l’article" autocomplete="off">
     <div class="props">
       <label for="m-ref">Référence</label><div>${txt('m-ref', 'ref', 'ex. CH-NAP-01')}</div>
-      <label for="m-cat">Catégorie</label><div class="inline"><input type="text" class="combo" id="m-cat" data-mf="categorie" list="dl-mcat" value="${esc(a.categorie || '')}" placeholder="ex. Chaises, Mange-debout, Salons…" autocomplete="off"><datalist id="dl-mcat">${mCats().map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
+      <label for="m-cat">Famille</label><div class="inline"><input type="text" class="combo" id="m-cat" data-mf="categorie" list="dl-mcat" value="${esc(a.categorie || '')}" placeholder="ex. Chaises, Mange-debout, Salons…" autocomplete="off"><datalist id="dl-mcat">${mCats().map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
       <label for="m-dim">Dimensions</label><div>${txt('m-dim', 'dimensions', 'ex. 45 × 50 × 80 cm')}</div>
       <label for="m-col">Couleur / finition</label><div>${txt('m-col', 'couleur', 'ex. Blanc laqué')}</div>
       <label for="m-prix">Prix location / jour</label><div class="inline"><input type="text" inputmode="decimal" autocomplete="off" id="m-prix" data-mf="prix_jour" value="${mPrix(a.prix_jour) ?? ''}" placeholder="0"><span class="muted small">DH par pièce et par jour</span></div>
@@ -2846,6 +2860,74 @@ async function mDepotAct(a, did){
   else if(a === 'dcopy'){ const i = $('#d-link'); if(i){ i.select(); try { await navigator.clipboard.writeText(i.value); S.mMsg = {t:'Lien copié : envoie-le au responsable (WhatsApp, SMS).'}; } catch(_){ document.execCommand('copy'); } } renderPanel(); return; }
   await mLoadDepot();
 }
+/* Familles (admins) : renommer ou fusionner une famille, et changer la famille d'articles cochés
+   (une famille = le champ « categorie » des articles ; nouvelle famille = déplacer des articles vers un nouveau nom) */
+function mOpenFam(){ S.open = {kind:'mf'}; S.mMsg = null; S.mFam = {src:S.mCat && S.mCat !== '*' ? S.mCat : '', q:'', sel:new Set()}; renderPanel(); }
+const famDe = a => (a.categorie || '').trim();
+function mFamArts(){
+  const F = S.mFam, q = norm(F.q.trim()), w = q ? q.split(/\s+/) : [];
+  return mArts(false).filter(a => (!F.src || (F.src === '-' ? !famDe(a) : famDe(a) === F.src)) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur].join(' ')).includes(x)))
+    .sort((x, y) => String(x.nom).localeCompare(String(y.nom), 'fr'));
+}
+function mFamListe(){
+  const as = mFamArts();
+  return as.length ? as.map(a => `<label class="mfam-art"><input type="checkbox" data-fsel="${esc(a.id)}"${S.mFam.sel.has(a.id) ? ' checked' : ''}>${mThumb(a)}<span><span class="title-cell">${esc(a.nom)}</span><br><span class="muted small">${[a.ref, famDe(a) || 'Sans famille'].filter(Boolean).map(esc).join(' · ')}</span></span></label>`).join('')
+    : '<span class="muted">Aucun article.</span>';
+}
+function mFamBtn(){ const n = S.mFam.sel.size; return n ? `Déplacer ${plural(n, 'article')}` : 'Coche des articles'; }
+function mRenderFam(){
+  const F = S.mFam, cats = mCats(), all = [...S.mArt.values()], sans = mArts(false).filter(a => !famDe(a)).length;
+  panel.innerHTML = mHead('Familles') + `<div class="pbody">
+    ${mMsgBox()}
+    <h2 class="mrt">Les familles</h2>
+    <p class="muted small" style="margin:0">Change un nom puis Entrée pour renommer la famille sur tous ses articles. Donne le nom d’une autre famille pour les fusionner.</p>
+    <div class="linked">${cats.map(c => { const n = all.filter(a => famDe(a) === c).length; return `<div class="mfam-row"><span class="mfam-pic">${famPicto(c)}</span><input type="text" data-fren="${esc(c)}" value="${esc(c)}" autocomplete="off" aria-label="Nom de la famille ${esc(c)}"><span class="muted small mono">${n}</span></div>`; }).join('')}
+      ${sans ? `<div class="muted small">${plural(sans, 'article')} sans famille.</div>` : ''}</div>
+    <h2 class="mrt">Changer la famille d’articles</h2>
+    <p class="muted small" style="margin:0">Coche les articles, choisis la famille (ou tape un nouveau nom pour créer une famille), puis « Déplacer ».</p>
+    <div class="mfam-tools"><select id="fam-src" aria-label="Montrer les articles de"><option value="">Toutes les familles</option>${sans ? `<option value="-"${F.src === '-' ? ' selected' : ''}>Sans famille</option>` : ''}${cats.map(c => `<option${c === F.src ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <input type="search" id="fam-q" placeholder="Rechercher" value="${esc(F.q)}" autocomplete="off" aria-label="Rechercher un article"></div>
+    <div class="mfam-tools"><button class="btn" type="button" data-mact="fall">Tout cocher</button><button class="btn" type="button" data-mact="fnone">Tout décocher</button></div>
+    <div class="mfam-list" id="fam-list">${mFamListe()}</div>
+    <div class="mfam-tools mfam-go"><input type="text" id="fam-cible" list="dl-fcible" placeholder="Famille de destination" autocomplete="off" aria-label="Famille de destination"><datalist id="dl-fcible">${cats.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+      <button class="btn primary" type="button" data-mact="fmove" id="fam-go">${mFamBtn()}</button></div>
+  </div>`;
+}
+// Met la famille v sur les articles ids (une seule requête), puis rafraîchit
+async function mFamSet(ids, v, msg){
+  if(!canAdminM() || !ids.length) return false;
+  const r = await S.sb.from('mobilier_articles').update({categorie:v}).in('id', ids).select();
+  if(r.error){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return false; }
+  r.data.forEach(x => S.mArt.set(x.id, x));
+  S.mMsg = r.data.length < ids.length ? {err:true, t:`${r.data.length} article(s) sur ${ids.length} modifiés : recharge la page.`} : {t:msg};
+  renderMobilier(); renderPanel(); return true;
+}
+async function mFamChange(el){
+  if(el.id === 'fam-src'){ S.mFam.src = el.value; S.mFam.sel.clear(); renderPanel(); return; }
+  if(el.dataset.fsel){ el.checked ? S.mFam.sel.add(el.dataset.fsel) : S.mFam.sel.delete(el.dataset.fsel); const b = $('#fam-go'); if(b) b.textContent = mFamBtn(); return; }
+  const old = el.dataset.fren; if(old == null) return;
+  const v = el.value.trim().replace(/\s+/g, ' ');
+  if(!v || v === old){ el.value = old; return; }
+  const dest = mCats().find(c => c !== old && c.toLowerCase() === v.toLowerCase()) || v;
+  const ids = [...S.mArt.values()].filter(a => famDe(a) === old).map(a => a.id);
+  const fusion = dest !== v || mCats().includes(v);
+  if(await mFamSet(ids, dest, fusion ? `« ${old} » fusionnée dans « ${dest} » (${plural(ids.length, 'article')}).` : `« ${old} » renommée en « ${dest} ».`)){
+    if(S.mCat === old){ S.mCat = dest; renderMobilier(); }
+    if(S.mFam.src === old){ S.mFam.src = dest; renderPanel(); }
+  }
+}
+async function mFamAct(a){
+  const F = S.mFam;
+  if(a === 'fall'){ mFamArts().forEach(x => F.sel.add(x.id)); renderPanel(); return; }
+  if(a === 'fnone'){ F.sel.clear(); renderPanel(); return; }
+  const v = (($('#fam-cible') || {}).value || '').trim().replace(/\s+/g, ' ');
+  if(!F.sel.size){ S.mMsg = {err:true, t:'Coche d’abord les articles à déplacer.'}; renderPanel(); return; }
+  if(!v){ S.mMsg = {err:true, t:'Indique la famille de destination.'}; renderPanel(); $('#fam-cible')?.focus(); return; }
+  const dest = mCats().find(c => c.toLowerCase() === v.toLowerCase()) || v, ids = [...F.sel];
+  if(await mFamSet(ids, dest, `${plural(ids.length, 'article')} déplacé${ids.length > 1 ? 's' : ''} dans « ${dest} ».`)){ F.sel.clear(); renderPanel(); }
+}
+document.addEventListener('input', e => { if(e.target.id === 'fam-q' && S.mFam){ S.mFam.q = e.target.value; const l = $('#fam-list'); if(l) l.innerHTML = mFamListe(); } });
+document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.dataset && e.target.dataset.fren != null){ e.preventDefault(); e.target.blur(); } });
 /* Alertes du mobilier (cloche 🔔) : le dépôt a sorti moins de pièces que commandé sur un de mes projets.
    Chacun ne voit que les siennes ; une notification peut aussi arriver sur ses appareils (Web Push). */
 const mNotifs = () => [...S.mNotif.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -2959,6 +3041,7 @@ function mClick(e){
   else if(/^n(open|read|clear|pon|poff)$/.test(a)) mNotifAct(a, b.dataset.nid);
   else if(a === 'pval') mPropValider(b.dataset.pid);
   else if(a === 'pref') mPropRefuser(b.dataset.pid);
+  else if(/^f(move|all|none)$/.test(a)) mFamAct(a);
 }
 async function mArtChange(el){
   const f = el.dataset.mf, a = S.open && S.mArt.get(S.open.id); if(!f || !a) return;
@@ -3025,6 +3108,7 @@ document.addEventListener('input', e => {
   S.mQ = e.target.value; const l = $('#mlist'); if(l) l.innerHTML = mList();
 });
 $('#addM').addEventListener('click', mNewArticle);
+$("#famM").addEventListener("click", mOpenFam);
 $('#depotM').addEventListener('click', mOpenDepot);
 
 /* ---------- réservation façon boutique (catalogue + panier) ---------- */
