@@ -12,6 +12,7 @@ L'application tient dans une seule page statique (`index.html`). Les données so
 | `caisse.html` | Module Caisse (avances, dépenses des ouvriers, coût par projet), visible seulement par les super admins, la facturation et les personnes ajoutées dans ses Réglages |
 | `app.html` | Application des intervenants (installable sur le téléphone) : déclarer une dépense par vocal, photo du ticket ou texte, voir son solde. Ouverte avec un lien personnel créé dans Caisse → Intervenants → « 📱 Lien » ; serveur : fonction `caisse-app` |
 | Onglet **Mobilier** (`index.html`) | Stock du mobilier Clic Event (photos, quantités, hors service) et réservations par projet / tâche, façon boutique (catalogue, + / −, panier). La base refuse toute réservation qui dépasse le stock (SQL : `supabase/migrations/mobilier/`) |
+| `depot.html` | Application du responsable dépôt (installable sur le téléphone) : commandes de mobilier à sortir et à rentrer, quantités sorties et rentrées, sans les prix. Ouverte avec un lien personnel créé dans Mobilier → « Dépôt » (super admin) ; serveur : fonction `mobilier-depot` |
 | `config.js` | Adresse et clé publique du projet Supabase |
 | `supabase/schema.sql` | Référence complète de la base (tables, fonctions, sécurité RLS, temps réel, dossiers de fichiers), Caisse et Mobilier compris, régénérée depuis la base réelle |
 | `supabase/migrations/mobilier/` | Scripts numérotés du module Mobilier, dans l'ordre où ils ont été appliqués |

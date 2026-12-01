@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F6B66">
+<meta name="robots" content="noindex">
+<title>Dépôt · Clic Event</title>
+<link rel="manifest" href="depot.webmanifest">
+<link rel="icon" href="depot-icone.svg" type="image/svg+xml">
+<style>
+/* Application du responsable dépôt : les commandes de mobilier à sortir et à rentrer.
+   Un geste par commande (« Sorti », « Rentré »), quantités corrigeables, jamais de prix. */
+:root{
+  --bg:#F6F8F7; --surface:#FFFFFF; --fg:#1C2321; --muted:#65706C; --line:#E0E5E3;
+  --accent:#0F6B66; --accent-soft:#DDEEEC; --ok:#22663A; --ok-bg:#DDF0E2;
+  --bad:#B3362A; --bad-bg:#FBE0DC; --warn:#954610; --warn-bg:#FBE5D2; --blue:#1D5889; --blue-bg:#DCEAF8;
+  --purple:#5B3888; --purple-bg:#ECE2F6;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+[hidden]{display:none!important}
+.mono{font-variant-numeric:tabular-nums}
+
+header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;padding:max(12px, env(safe-area-inset-top)) 16px 0}
+.hrow{display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto}
+.hrow h1{flex:1;margin:0;font-size:21px;line-height:1.2}
+.hrow h1 small{display:block;font-size:13.5px;font-weight:500;opacity:.85}
+.rond{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;flex:none}
+.onglets{display:flex;gap:4px;max-width:760px;margin:10px auto 0;overflow-x:auto;scrollbar-width:none}
+.onglets button{flex:1;color:rgba(255,255,255,.8);padding:10px 8px 12px;font-weight:700;font-size:15.5px;white-space:nowrap;border-bottom:3px solid transparent}
+.onglets button[aria-selected="true"]{color:#fff;border-bottom-color:#fff}
+.onglets .n{display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:999px;background:rgba(255,255,255,.22);font-size:13px}
+
+main{max-width:760px;margin:0 auto;padding:14px 14px 110px}
+.vide{text-align:center;color:var(--muted);padding:48px 16px}
+.vide b{display:block;color:var(--fg);font-size:19px;margin-bottom:4px}
+
+.cmd{background:var(--surface);border:1px solid var(--line);border-radius:18px;margin-bottom:12px;overflow:hidden}
+.cmd .haut{display:block;width:100%;text-align:left;padding:14px 14px 10px}
+.ligne1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.num{font-weight:800;font-size:15px;color:var(--muted)}
+.date{margin-left:auto;font-weight:700;font-size:14px;padding:3px 10px;border-radius:999px;background:var(--blue-bg);color:var(--blue)}
+.date.auj{background:var(--warn-bg);color:var(--warn)}
+.date.retard{background:var(--bad-bg);color:var(--bad)}
+.projet{font-size:19px;font-weight:800;margin:4px 0 0;line-height:1.25}
+.sous{color:var(--muted);font-size:14.5px}
+.vignettes{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.vg{position:relative;width:58px;height:58px;border-radius:12px;background:#fff;border:1px solid var(--line);overflow:hidden;flex:none;display:grid;place-items:center;color:var(--muted)}
+.vg img{width:100%;height:100%;object-fit:contain}
+.vg b{position:absolute;right:2px;bottom:2px;background:rgba(28,35,33,.85);color:#fff;font-size:12px;line-height:1;padding:3px 5px;border-radius:6px}
+.vg.plus{font-weight:800;background:var(--bg)}
+.pieces{margin-top:8px;font-weight:700}
+.pieces .manq{color:var(--bad)}
+.note{margin-top:6px;font-size:14.5px;background:var(--bg);border-radius:10px;padding:6px 10px}
+.agir{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px;font-size:18px;font-weight:800;color:#fff}
+.agir.sortir{background:var(--ok)}
+.agir.rentrer{background:var(--blue)}
+.agir[disabled]{opacity:.6}
+.fait{padding:12px 14px;font-size:14.5px;color:var(--muted);border-top:1px solid var(--line)}
+.fait.manq{color:var(--bad);font-weight:700}
+
+/* détail d'une commande */
+.detail .tete{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.etat{display:inline-block;font-weight:800;font-size:14px;padding:3px 12px;border-radius:999px}
+.etat.Réservé{background:var(--blue-bg);color:var(--blue)}
+.etat.Sorti{background:var(--purple-bg);color:var(--purple)}
+.etat.Retourné{background:var(--ok-bg);color:var(--ok)}
+.art{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px;margin-bottom:8px}
+.art.ecart{border-color:var(--bad)}
+.art .ph{width:76px;height:76px;border-radius:12px;background:#fff;border:1px solid var(--line);overflow:hidden;flex:none;display:grid;place-items:center;color:var(--muted)}
+.art .ph img{width:100%;height:100%;object-fit:contain}
+.art .info{flex:1;min-width:0}
+.art .nom{font-weight:700;line-height:1.25}
+.art .ref{font-size:13.5px;color:var(--muted)}
+.compteurs{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px}
+.cpt{display:flex;flex-direction:column;gap:3px}
+.cpt span{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.pas{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
+.pas button{width:40px;height:40px;font-size:22px;font-weight:700;color:var(--accent)}
+.pas button[disabled]{opacity:.3}
+.pas input{width:46px;border:0;background:none;text-align:center;font-weight:800;font-size:18px;padding:0;-moz-appearance:textfield}
+.pas input::-webkit-outer-spin-button,.pas input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.pas.fixe{padding:8px 16px;font-weight:800}
+.ecartt{font-size:13.5px;color:var(--bad);font-weight:700;margin-top:4px}
+.bas{position:fixed;left:0;right:0;bottom:0;padding:12px 14px max(12px, env(safe-area-inset-bottom));background:linear-gradient(transparent, var(--bg) 30%)}
+.bas .agir{max-width:760px;margin:0 auto;border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.retour{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--accent);margin-bottom:10px;padding:6px 0}
+
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px, env(safe-area-inset-bottom));z-index:20;background:#1C2321;color:#fff;border-radius:14px;padding:12px 14px 12px 18px;display:flex;align-items:center;gap:14px;max-width:calc(100% - 28px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+#toast button{color:#7FE0D6;font-weight:800;padding:6px 8px}
+#sansLien{max-width:480px;margin:60px auto;padding:24px;text-align:center}
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+<header id="tete">
+  <div class="hrow">
+    <h1>Dépôt Clic Event<small id="qui">…</small></h1>
+    <button class="rond" type="button" id="maj" aria-label="Actualiser"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+  </div>
+  <nav class="onglets" role="tablist" aria-label="Commandes">
+    <button type="button" role="tab" data-onglet="Réservé">À sortir<span class="n" id="n-Réservé"></span></button>
+    <button type="button" role="tab" data-onglet="Sorti">À rentrer<span class="n" id="n-Sorti"></span></button>
+    <button type="button" role="tab" data-onglet="Retourné">Rentrées<span class="n" id="n-Retourné"></span></button>
+  </nav>
+</header>
+<main id="liste"><p class="vide">Chargement…</p></main>
+<main id="detail" class="detail" hidden></main>
+<div class="bas" id="bas" hidden></div>
+<div id="toast" hidden role="status"><span id="toastT"></span><button type="button" id="toastB" hidden>Annuler</button></div>
+<div id="sansLien" hidden>
+  <h2>Lien non valable</h2>
+  <p>Ouvre l’application avec le lien personnel envoyé par Clic Event. Si tu l’as perdu, demande un nouveau lien.</p>
+</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const API = window.APP_CONFIG.supabaseUrl + '/functions/v1/mobilier-depot';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} },
+};
+// Le lien personnel : #t=<jeton> la première fois, puis gardé sur le téléphone.
+const m = location.hash.match(/t=([0-9a-f]{64})/);
+if(m){ LS.set('depot_jeton', m[1]); history.replaceState(null, '', location.pathname); }
+const JETON = LS.get('depot_jeton');
+
+const S = { moi:null, onglet:LS.get('depot_onglet') || 'Réservé', ouverte:null, attente:new Map() };
+const CHAISE = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>';
+const numero = c => 'C-' + String(c.numero).padStart(4, '0');
+const jour = s => { const [y, mo, d] = s.split('-').map(Number); return new Date(y, mo - 1, d); };
+const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+const fj = s => jour(s).toLocaleDateString('fr-FR', {weekday:'short', day:'numeric', month:'short'});
+const fdt = s => new Date(s).toLocaleString('fr-FR', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+const pl = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
+const pieces = c => c.lignes.reduce((s, l) => s + l.quantite, 0);
+const manquants = c => c.lignes.reduce((s, l) => s + (l.manquant || 0), 0);
+
+async function api(action, corps){
+  const opts = {method:'POST', headers:{'x-depot-jeton':JETON || ''}};
+  if(corps){ opts.body = JSON.stringify(corps); opts.headers['Content-Type'] = 'application/json'; }
+  let r;
+  try { r = await fetch(API + '?action=' + action, opts); } catch(e){ throw new Error('reseau'); }
+  const d = await r.json().catch(() => ({}));
+  if(r.status === 401 || d.erreur === 'lien'){ sansLien(); throw new Error('lien'); }
+  if(d.erreur === 'stock') throw new Error(d.message || 'Stock insuffisant.');
+  if(!r.ok || d.erreur) throw new Error('serveur');
+  return d;
+}
+function sansLien(){ ['#tete', '#liste', '#detail', '#bas'].forEach(s => $(s).hidden = true); $('#sansLien').hidden = false; }
+function toast(t, annuler){
+  $('#toastT').textContent = t; const b = $('#toastB'); b.hidden = !annuler; b.onclick = annuler ? () => { $('#toast').hidden = true; annuler(); } : null;
+  $('#toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { $('#toast').hidden = true; }, annuler ? 7000 : 3500);
+}
+function erreur(e){
+  if(e.message === 'lien') return;
+  toast(e.message === 'reseau' ? 'Pas de réseau : réessaie dans un instant.' : e.message === 'serveur' ? 'Un problème est survenu : réessaie.' : e.message);
+}
+
+async function charger(){
+  if(!JETON){ sansLien(); return; }
+  try { S.moi = await api('moi'); } catch(e){ erreur(e); if(!S.moi) $('#liste').innerHTML = '<p class="vide"><b>Impossible de charger</b>Vérifie le réseau puis touche ↻.</p>'; return; }
+  $('#qui').textContent = S.moi.nom;
+  afficher();
+}
+
+// ---------- liste
+const parOnglet = o => S.moi.commandes.filter(c => c.statut === o)
+  .sort((a, b) => o === 'Retourné' ? b.fin.localeCompare(a.fin) : o === 'Sorti' ? a.fin.localeCompare(b.fin) : a.debut.localeCompare(b.debut));
+function chipDate(c){
+  const t = today(), d = jour(c.statut === 'Réservé' ? c.debut : c.fin);
+  const cls = c.statut === 'Retourné' ? '' : d < t ? ' retard' : +d === +t ? ' auj' : '';
+  const lib = c.statut === 'Réservé' ? 'Sortie ' : c.statut === 'Sorti' ? 'Retour ' : 'Retour ';
+  return `<span class="date${cls}">${lib}${+d === +t ? 'aujourd’hui' : esc(fj(c.statut === 'Réservé' ? c.debut : c.fin))}${cls === ' retard' ? ' · en retard' : ''}</span>`;
+}
+function vignettes(c, max){
+  const ls = [...c.lignes].sort((a, b) => b.quantite - a.quantite);
+  return `<div class="vignettes">${ls.slice(0, max).map(l => `<span class="vg">${l.photo ? `<img src="${esc(l.photo)}" alt="" loading="lazy">` : CHAISE}<b>${l.quantite}</b></span>`).join('')}${ls.length > max ? `<span class="vg plus">+${ls.length - max}</span>` : ''}</div>`;
+}
+function carte(c){
+  const p = c.projet || {}, mq = manquants(c);
+  const action = c.statut === 'Réservé' ? `<button class="agir sortir" type="button" data-etat="${esc(c.id)}|Sorti">⬆ Marquer sorti</button>`
+    : c.statut === 'Sorti' ? `<button class="agir rentrer" type="button" data-etat="${esc(c.id)}|Retourné">⬇ Marquer rentré</button>`
+    : `<div class="fait${mq ? ' manq' : ''}">Rentré ${c.retour_le ? esc(fdt(c.retour_le)) : ''}${mq ? ` · ${pl(mq, 'pièce')} manquante${mq > 1 ? 's' : ''}` : ' · complet'}</div>`;
+  return `<article class="cmd"><button class="haut" type="button" data-ouvrir="${esc(c.id)}">
+      <div class="ligne1"><span class="num">${esc(numero(c))}</span>${chipDate(c)}</div>
+      <div class="projet">${esc(p.nom || 'Projet')}</div>
+      <div class="sous">${[p.code, p.client, c.tache].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="sous">Du ${esc(fj(c.debut))} au ${esc(fj(c.fin))}</div>
+      ${vignettes(c, 6)}
+      <div class="pieces">${pl(pieces(c), 'pièce')} · ${pl(c.lignes.length, 'article')}</div>
+      ${c.notes ? `<div class="note">${esc(c.notes)}</div>` : ''}
+    </button>${action}</article>`;
+}
+function afficher(){
+  if(!S.moi) return;
+  ['Réservé', 'Sorti', 'Retourné'].forEach(o => { const n = parOnglet(o).length; $('#n-' + o).textContent = n || ''; });
+  document.querySelectorAll('[data-onglet]').forEach(b => b.setAttribute('aria-selected', b.dataset.onglet === S.onglet));
+  if(S.ouverte){ const c = S.moi.commandes.find(x => x.id === S.ouverte); if(c){ detail(c); return; } S.ouverte = null; }
+  $('#detail').hidden = true; $('#bas').hidden = true; $('#liste').hidden = false;
+  const cs = parOnglet(S.onglet);
+  $('#liste').innerHTML = cs.length ? cs.map(carte).join('')
+    : `<p class="vide"><b>${S.onglet === 'Réservé' ? 'Rien à sortir' : S.onglet === 'Sorti' ? 'Rien à rentrer' : 'Aucun retour récent'}</b>${S.onglet === 'Retourné' ? 'Les commandes rentrées depuis 14 jours apparaissent ici.' : 'Les nouvelles commandes arriveront ici.'}</p>`;
+}
+
+// ---------- détail
+function pas(id, champ, v, max, actif){
+  if(!actif) return `<span class="pas fixe mono">${v}</span>`;
+  return `<span class="pas"><button type="button" data-pas="${esc(id)}|${champ}|-1" aria-label="Un de moins"${v <= (champ === 'quantite' ? 1 : 0) ? ' disabled' : ''}>−</button><input type="number" inputmode="numeric" class="mono" data-val="${esc(id)}|${champ}" value="${v}" min="${champ === 'quantite' ? 1 : 0}"${max != null ? ` max="${max}"` : ''} aria-label="${champ === 'quantite' ? 'Quantité sortie' : 'Quantité rentrée'}"><button type="button" data-pas="${esc(id)}|${champ}|1" aria-label="Un de plus"${max != null && v >= max ? ' disabled' : ''}>+</button></span>`;
+}
+function detail(c){
+  const p = c.projet || {}, mq = manquants(c);
+  $('#liste').hidden = true; $('#detail').hidden = false;
+  const qteModif = c.statut !== 'Retourné', retour = c.statut !== 'Réservé';
+  $('#detail').innerHTML = `<button class="retour" type="button" data-fermer>‹ Toutes les commandes</button>
+    <div class="tete"><div class="ligne1"><span class="num">${esc(numero(c))}</span><span class="etat ${esc(c.statut)}">${esc(c.statut === 'Retourné' ? 'Rentré' : c.statut)}</span></div>
+      <div class="projet">${esc(p.nom || 'Projet')}</div>
+      <div class="sous">${[p.code, p.client, c.tache].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="sous">Sortie ${esc(fj(c.debut))} · Retour ${esc(fj(c.fin))}</div>
+      ${c.sortie_le ? `<div class="sous">Sorti ${esc(fdt(c.sortie_le))}</div>` : ''}${c.retour_le ? `<div class="sous">Rentré ${esc(fdt(c.retour_le))}</div>` : ''}
+      <div class="pieces">${pl(pieces(c), 'pièce')}${mq ? ` · <span class="manq">${pl(mq, 'manquant')}</span>` : ''}</div>
+      ${c.notes ? `<div class="note">${esc(c.notes)}</div>` : ''}</div>
+    ${c.lignes.map(l => { const rt = l.qte_retour ?? l.quantite, ec = retour && l.qte_retour != null && l.qte_retour < l.quantite;
+      return `<div class="art${ec ? ' ecart' : ''}"><span class="ph">${l.photo ? `<img src="${esc(l.photo)}" alt="" loading="lazy">` : CHAISE}</span>
+        <div class="info"><div class="nom">${esc(l.nom)}</div><div class="ref">${[l.ref, l.categorie, l.emplacement].filter(Boolean).map(esc).join(' · ')}</div>
+          <div class="compteurs"><label class="cpt"><span>${c.statut === 'Réservé' ? 'À sortir' : 'Sorti'}</span>${pas(l.id, 'quantite', l.quantite, null, qteModif)}</label>
+          ${retour ? `<label class="cpt"><span>Rentré</span>${pas(l.id, 'qte_retour', rt, l.quantite, true)}</label>` : ''}</div>
+          ${ec ? `<div class="ecartt">${l.quantite - l.qte_retour} manquant${l.quantite - l.qte_retour > 1 ? 's' : ''} ou cassé${l.quantite - l.qte_retour > 1 ? 's' : ''}</div>` : ''}</div></div>`; }).join('')}`;
+  const b = $('#bas');
+  b.hidden = c.statut === 'Retourné';
+  b.innerHTML = c.statut === 'Réservé' ? `<button class="agir sortir" type="button" data-etat="${esc(c.id)}|Sorti">⬆ Marquer sorti · ${pl(pieces(c), 'pièce')}</button>`
+    : c.statut === 'Sorti' ? `<button class="agir rentrer" type="button" data-etat="${esc(c.id)}|Retourné">⬇ Marquer rentré</button>` : '';
+}
+
+// ---------- actions
+async function changerEtat(id, etat, sansAnnuler){
+  const c = S.moi.commandes.find(x => x.id === id); if(!c) return;
+  const avant = c.statut;
+  document.querySelectorAll(`[data-etat^="${id}|"]`).forEach(b => b.disabled = true);
+  try {
+    await api('statut', {id, statut:etat});
+    await charger();
+    if(!sansAnnuler) toast(`${numero(c)} : ${etat === 'Sorti' ? 'sortie enregistrée' : etat === 'Retourné' ? 'retour enregistré' : 'remis à « ' + etat + ' »'}`, () => changerEtat(id, avant, true));
+  } catch(e){ erreur(e); afficher(); }
+}
+function valeur(id, champ, v){
+  const c = S.moi.commandes.find(x => x.lignes.some(l => l.id === id)); if(!c) return;
+  const l = c.lignes.find(x => x.id === id);
+  v = Math.floor(Number(v));
+  if(!(v >= (champ === 'quantite' ? 1 : 0))) { detail(c); return; }
+  if(champ === 'qte_retour' && v > l.quantite) v = l.quantite;
+  if(champ === 'qte_retour'){ l.qte_retour = v; l.manquant = Math.max(l.quantite - v, 0); }
+  else { l.quantite = v; if(l.qte_retour != null && l.qte_retour > v) l.qte_retour = v; }
+  detail(c);
+  // envoi groupé : on attend que le doigt s'arrête
+  const k = id + '|' + champ; clearTimeout(S.attente.get(k));
+  S.attente.set(k, setTimeout(async () => {
+    S.attente.delete(k);
+    try { await api(champ === 'quantite' ? 'quantite' : 'retour', champ === 'quantite' ? {ligne:id, quantite:v} : {ligne:id, qte_retour:v}); toast('Enregistré'); }
+    catch(e){ erreur(e); }
+    await charger();
+  }, 700));
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-onglet]');
+  if(t){ S.onglet = t.dataset.onglet; LS.set('depot_onglet', S.onglet); S.ouverte = null; afficher(); scrollTo(0, 0); return; }
+  const et = e.target.closest('[data-etat]');
+  if(et){ const [id, etat] = et.dataset.etat.split('|'); changerEtat(id, etat); return; }
+  const o = e.target.closest('[data-ouvrir]');
+  if(o){ S.ouverte = o.dataset.ouvrir; afficher(); scrollTo(0, 0); return; }
+  if(e.target.closest('[data-fermer]')){ S.ouverte = null; afficher(); return; }
+  const p = e.target.closest('[data-pas]');
+  if(p){ const [id, champ, d] = p.dataset.pas.split('|'); const i = document.querySelector(`[data-val="${id}|${champ}"]`); valeur(id, champ, Number(i ? i.value : 0) + Number(d)); }
+});
+document.addEventListener('change', e => { const v = e.target.dataset && e.target.dataset.val; if(v){ const [id, champ] = v.split('|'); valeur(id, champ, e.target.value); } });
+document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.dataset && e.target.dataset.val){ e.preventDefault(); e.target.blur(); } });
+$('#maj').addEventListener('click', charger);
+document.addEventListener('visibilitychange', () => { if(!document.hidden && S.moi && !S.attente.size) charger(); });
+setInterval(() => { if(!document.hidden && S.moi && !S.attente.size) charger(); }, 60000);
+window.addEventListener('popstate', () => { if(S.ouverte){ S.ouverte = null; afficher(); } });
+charger();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('depot-sw.js', {scope:'./depot'}).catch(() => {});
+</script>
+</body>
+</html>

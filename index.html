@@ -438,7 +438,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mphoto img{max-width:100%;max-height:420px;border-radius:10px;border:1px solid var(--line);display:block;background:#fff}
 .mphoto a{display:inline-block;cursor:zoom-in}
 .props input[type=number]{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:5px 8px;width:96px}
-.mrt{font-size:24px;margin:2px 0 0}
+.mrt{font-size:24px;margin:2px 0 0;display:block;line-height:1.25}
 .mmsg{margin:0;border-radius:8px;padding:8px 12px;font-size:13px;background:var(--hover)}
 .mmsg.err{background:var(--p-red-bg);color:var(--p-red-fg)}
 .btn.mbtn{background:var(--p-brown-bg);color:var(--p-brown-fg);border-color:color-mix(in srgb, var(--s-brown) 45%, transparent);font-weight:600}
@@ -543,6 +543,39 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .ctotal{display:flex;align-items:baseline;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-weight:600}
 .ctotal strong{font-family:var(--display);font-size:22px}
 .mright{display:inline-flex;align-items:center;gap:8px;flex:none}
+/* commandes : une ligne par commande, avec miniatures des articles */
+.mcmds{display:flex;flex-direction:column;gap:8px}
+.mcmd{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}
+.sect .mcmd{background:var(--bg)}
+.mcmd:hover{border-color:color-mix(in srgb, var(--accent) 45%, var(--line))}
+.mcmd .mct{grid-column:1;font-size:14.5px;min-width:0}
+.mcmd .mcm{grid-column:1}
+.mcmd .mthumbs{grid-column:1}
+.mcmd .mcr{grid-column:2;grid-row:1 / span 3;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.mthumbs{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
+.mth{position:relative;width:42px;height:42px;border-radius:9px;background:#fff;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;color:var(--muted);flex:none}
+.mth img{width:100%;height:100%;object-fit:contain}
+.mth svg{width:22px;height:22px}
+.mth b{position:absolute;right:1px;bottom:1px;background:rgba(28,35,33,.82);color:#fff;font:600 10px/1 var(--mono);padding:2px 3px;border-radius:4px}
+.mth.more{font:600 12px var(--mono);background:var(--hover)}
+.errt{color:var(--danger);font-weight:600}
+.msteps{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mstep{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;cursor:pointer;font-weight:600;color:var(--muted)}
+.mstep.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.mstep[disabled]{cursor:default}
+.msep{color:var(--muted)}
+.mlines{display:flex;flex-direction:column;gap:8px}
+.mline{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg)}
+.mline.bad{border-color:var(--danger)}
+.mline .thumb{width:58px;height:58px;border-radius:9px;background:#fff;overflow:hidden;display:grid;place-items:center;flex:none;color:var(--muted)}
+.mline .thumb img{width:100%;height:100%;object-fit:contain}
+.mline .thumb svg{width:28px;height:28px}
+.mline .ci{flex:1;min-width:0}
+.mline .link{border:0;background:none;padding:0;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.mlf{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.mlf label{display:inline-flex;align-items:center;gap:5px}
+.mlf input{width:72px;border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:3px 6px;color:var(--fg)}
+.mlr{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -592,6 +625,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
       <h2 id="hm">Mobilier <span class="n" id="nm"></span></h2>
       <div class="tabs" id="mtabs" role="tablist" aria-label="Vues du mobilier"></div>
       <button class="btn" id="addM" type="button" hidden>Nouvel article</button>
+      <button class="btn" id="depotM" type="button" hidden title="Liens de l’application dépôt (super admin)">Dépôt</button>
       <button class="btn primary" id="shopM" type="button" hidden>Réserver du mobilier</button>
     </div>
     <div class="view" id="mview"></div>
@@ -1208,7 +1242,7 @@ function renderPanel(){
   if(!S.open){ closePanel(); return; }
   if(S.open.kind === 's'){ renderSettings(); return; }
   if(S.open.kind === 'me'){ renderMyPassword(); return; }
-  if(S.open.kind === 'ma' || S.open.kind === 'mr'){ mRenderPanel(); return; }
+  if(['ma','mc','md'].includes(S.open.kind)){ mRenderPanel(); return; }
   panel.classList.remove('wide');
   const {kind, id} = S.open; const map = kind === 'p' ? S.projects : S.tasks; const it = map.get(id);
   if(!it){ closePanel(); return; }
@@ -1972,7 +2006,7 @@ panel.addEventListener('click', async e => {
   if(!S.open) return;
   if(S.open.kind === 's'){ settingsClick(e); return; }
   if(S.open.kind === 'me'){ if(e.target.closest('[data-act="close"]')) closePanel(); return; }
-  if(S.open.kind === 'ma' || S.open.kind === 'mr'){ mClick(e); return; }
+  if(['ma','mc','md'].includes(S.open.kind)){ mClick(e); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   if(e.target.closest('[data-mact="newres"]')){ openShop({project_id: kind === 'p' ? id : it.project, task_id: kind === 't' ? id : null, back:{kind, id}}); return; }
   const act = e.target.closest('[data-act]');
@@ -2014,7 +2048,8 @@ panel.addEventListener('change', async e => {
   if(S.open.kind === 's'){ settingsChange(e); return; }
   if(S.open.kind === 'me') return;
   if(S.open.kind === 'ma'){ if(e.target.id === 'm-photo'){ const f = e.target.files && e.target.files[0]; e.target.value = ''; mUploadPhoto(f); } else mArtChange(e.target); return; }
-  if(S.open.kind === 'mr'){ mResChange(e.target); return; }
+  if(S.open.kind === 'mc'){ mCmdChange(e.target); return; }
+  if(S.open.kind === 'md') return;
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   const el = e.target;
   if(el.id === 'f-billing' && kind === 'p' && isBilling()){
@@ -2119,11 +2154,11 @@ document.addEventListener('drop', e => {
 /* ---------- mobilier ---------- */
 // Stock du mobilier Clic Event (mobilier_articles) et réservations par projet / tâche (mobilier_reservations).
 // La base refuse une réservation qui dépasse le stock (trigger mobilier_controle_stock) : l'interface prévient avant.
-const MSTAT = [{n:'Option',c:'yellow'},{n:'Confirmé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:'green'}];
+const MSTAT = [{n:'Réservé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:'green'}];
 const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning']];
-const MRESF = [['avenir','En cours et à venir'],['options','Options seulement'],['sortis','Sortis (à rentrer)'],['toutes','Toutes']];
+const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées'],['toutes','Toutes']];
 const MBUCKET = 'mobilier-photos';
-S.mArt = new Map(); S.mRes = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
+S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
 S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
 S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false;
@@ -2140,6 +2175,13 @@ const mPhoto = a => a && a.photo_path && S.sb ? S.sb.storage.from(MBUCKET).getPu
 const mJours = (d1, d2) => d1 && d2 && d2 >= d1 ? diffDays(parseD(d1), parseD(d2)) + 1 : 0;
 const mPrix = v => v == null || v === '' || isNaN(Number(v)) ? null : Number(v);
 const mAmt = r => (Number(r.quantite) || 0) * (mPrix(r.prix_jour) || 0) * mJours(r.debut, r.fin);
+// Commandes : une réservation validée = une commande (lignes = mobilier_reservations)
+const mNum = c => 'C-' + String(c.numero || 0).padStart(4, '0');
+const mLines = cid => [...S.mRes.values()].filter(r => r.commande_id === cid);
+const mCmdPcs = cid => mLines(cid).reduce((s, r) => s + (r.quantite || 0), 0);
+const mCmdAmt = cid => mLines(cid).reduce((s, r) => s + mAmt(r), 0);
+const mCmdManq = cid => mLines(cid).reduce((s, r) => s + (r.manquant || 0), 0);
+const mCmdPer = c => c.debut === c.fin ? fd(c.debut) : fd(c.debut) + ' → ' + fd(c.fin);
 const fmtNum = new Intl.NumberFormat('fr-FR', {maximumFractionDigits:2});
 const fmtDH = n => fmtNum.format(n) + ' DH';
 const plJ = n => n + ' jour' + (n > 1 ? 's' : '');
@@ -2178,7 +2220,7 @@ function mErrText(e){
 function mBar(){
   const cats = mCats(), v = S.mView;
   return `<div class="sortbar"><input type="search" id="mQ" placeholder="${v === 'reservations' ? 'Rechercher un article ou un projet' : 'Rechercher (nom, réf., couleur…)'}" value="${esc(S.mQ)}" aria-label="Rechercher dans le mobilier" autocomplete="off">
-    ${v === 'catalogue' ? '' : `<label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
+    ${v !== 'planning' ? '' : `<label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
     ${v === 'catalogue' ? `<label for="mDay">Disponibilité le</label><input type="date" id="mDay" value="${esc(S.mDay)}">
       <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>` : ''}
     ${v === 'reservations' ? `<label for="mResF">Afficher</label><select id="mResF">${MRESF.map(([k, l]) => `<option value="${k}"${k === S.mResF ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>`;
@@ -2209,20 +2251,19 @@ function mCatList(){
       ${pj != null ? `<span class="pprice">${esc(fmtDH(pj))} <small>/ jour</small></span>` : '<span class="pprice none">Prix à définir</span>'}
       <span class="pdispo${v <= 0 ? ' none' : v <= u / 4 ? ' low' : ''}">${v > 0 ? `${v} dispo` : 'Indisponible'} <span class="muted">· stock ${a.quantite}${a.hors_service ? `, ${a.hors_service} HS` : ''}</span></span></span></button>`; }).join('')}</div>`;
 }
+// Vue Réservations : une ligne par commande (projet, dates, pièces, miniatures, montant, état)
 function mResList(){
   const t = iso(today()), f = S.mResF, q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
-  const rs = [...S.mRes.values()].filter(r => { const a = S.mArt.get(r.article_id); if(!a) return false;
-    if(S.mCat && S.mCat !== '*' && (a.categorie||'').trim() !== S.mCat) return false;
-    if(f === 'avenir' && (r.fin < t || r.statut === 'Retourné')) return false;
-    if(f === 'options' && r.statut !== 'Option') return false;
-    if(f === 'sortis' && r.statut !== 'Sorti') return false;
-    return w.every(x => norm([a.nom, a.ref, mProj(r.project_id)].join(' ')).includes(x));
-  }).sort((a, b) => a.debut.localeCompare(b.debut) || mProj(a.project_id).localeCompare(mProj(b.project_id), 'fr'));
-  if(!rs.length) return emptyBox('Aucune réservation.', 'Pour réserver, ouvre un projet (ou un article) et clique sur « Réserver du mobilier ».');
-  const groups = new Map(); rs.forEach(r => { if(!groups.has(r.project_id)) groups.set(r.project_id, []); groups.get(r.project_id).push(r); });
-  return [...groups].map(([pid, list]) => `<div class="group"><div class="ghead"><button type="button" class="link" data-open="p:${esc(pid)}">${esc(mProj(pid))}</button><span class="count">${plural(list.reduce((s, r) => s + r.quantite, 0), 'pièce')} · ${esc(fmtDH(list.reduce((s, r) => s + mAmt(r), 0)))}</span></div>
-    <div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Qté</th><th>Période</th><th>Jours</th><th>Prix / jour</th><th>Montant</th><th>État</th><th>Tâche</th></tr></thead><tbody>${list.map(r => { const a = S.mArt.get(r.article_id), tk = r.task_id && S.tasks.get(r.task_id);
-      return `<tr class="row" tabindex="0" data-mopen="r:${esc(r.id)}"><td><span class="title-cell">${esc(a.nom)}</span>${a.ref ? ` <span class="muted mono small">${esc(a.ref)}</span>` : ''}</td><td class="mono">${r.quantite}</td><td class="date">${esc(mPer(r))}</td><td class="mono">${mJours(r.debut, r.fin)}</td><td class="mono">${mPrix(r.prix_jour) != null ? esc(fmtDH(mPrix(r.prix_jour))) : '<span class="muted">—</span>'}</td><td class="mono"><strong>${esc(fmtDH(mAmt(r)))}</strong></td><td>${statusPill(MSTAT, r.statut)}</td><td>${tk ? esc(tk.name || 'Sans titre') : '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div></div>`).join('');
+  const cs = [...S.mCmd.values()].filter(c => {
+    if(f === 'avenir' && c.statut === 'Retourné') return false;
+    if(f === 'reserve' && c.statut !== 'Réservé') return false;
+    if(f === 'sortis' && c.statut !== 'Sorti') return false;
+    if(f === 'retour' && c.statut !== 'Retourné') return false;
+    const ls = mLines(c.id);
+    return w.every(x => norm([mNum(c), mProj(c.project_id), ...ls.map(r => (S.mArt.get(r.article_id) || {}).nom)].join(' ')).includes(x));
+  }).sort((a, b) => f === 'retour' ? b.fin.localeCompare(a.fin) : a.debut.localeCompare(b.debut) || a.numero - b.numero);
+  if(!cs.length) return emptyBox('Aucune commande.', 'Pour réserver, clique sur « Réserver du mobilier » ou ouvre un projet.');
+  return `<div class="mcmds">${cs.map(c => mCmdRow(c, true)).join('')}</div>`;
 }
 function mPlanList(){
   const N = 28, start = S.mPlan0 || iso(today()), td = iso(today());
@@ -2245,7 +2286,7 @@ function mPlanList(){
 function renderMobilier(){
   const box = $('#mview'); if(!box) return;
   const n = mArts(false).length; $('#nm').textContent = n || ''; $('#mcM').textContent = n || '';
-  $('#addM').hidden = !canEditM(); $('#shopM').hidden = !canEditM();
+  $('#addM').hidden = !canEditM(); $('#shopM').hidden = !canEditM(); $('#depotM').hidden = !(S.sb && isSuper());
   const ae = document.activeElement, fid = ae && box.contains(ae) ? ae.id : null;
   let sel = null; try { if(fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(_){}
   const sc = box.querySelector('.mscroll'), sx = sc ? sc.scrollLeft : 0;
@@ -2259,19 +2300,22 @@ function onMData(){
   if(S.open && S.open.kind !== 's' && S.open.kind !== 'me'){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
 }
 function mSubscribe(){
-  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
+  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2], ['mobilier_commandes', S.mCmd, 4]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
     map.clear(); snap.docs.forEach(d => map.set(d.id, {id:d.id, ...d.data()}));
-    S.mLd |= bit; S.mLoaded = S.mLd === 3; onMData();
+    S.mLd |= bit; S.mLoaded = S.mLd === 7; onMData();
   }, err => { S.mErr = err; S.mLoaded = true; onMData(); }));
 }
 
 /* écritures */
 async function mSave(table, id, d){
-  const map = table === 'mobilier_articles' ? S.mArt : S.mRes, prev = map.get(id); if(!prev || !canEditM()) return false;
+  const map = table === 'mobilier_articles' ? S.mArt : table === 'mobilier_commandes' ? S.mCmd : S.mRes, prev = map.get(id); if(!prev || !canEditM()) return false;
   map.set(id, {...prev, ...d}); S.mMsg = null; renderMobilier();
   const r = await S.sb.from(table).update(d).eq('id', id).select().maybeSingle();
   if(r.error || !r.data){ map.set(id, prev); S.mMsg = {err:true, t:mErrText(r.error)}; renderMobilier(); if(S.open) renderPanel(); return false; }
-  map.set(id, r.data); renderMobilier();
+  map.set(id, r.data);
+  // une commande recopie son état et ses dates sur ses lignes (côté base) : on recharge ces lignes
+  if(table === 'mobilier_commandes'){ const l = await S.sb.from('mobilier_reservations').select().eq('commande_id', id); if(!l.error) l.data.forEach(x => S.mRes.set(x.id, x)); }
+  renderMobilier();
   if(S.open){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
   return true;
 }
@@ -2283,30 +2327,22 @@ async function mNewArticle(){
   mOpen('ma', r.data.id); const t = $('#m-nom'); if(t){ t.focus(); t.select(); }
 }
 function mOpen(kind, id){ S.mMsg = null; S.mConfirm = false; S.open = {kind, id}; S.confirmDel = false; renderPanel(); }
-function mNewRes(preset){
-  const p = preset.project_id && S.projects.get(preset.project_id), t0 = iso(today());
-  const deb = (p && p.start) || t0, fin = (p && (p.end || p.start)) || deb;
-  S.mMsg = null; S.mConfirm = false;
-  S.open = {kind:'mr', id:null, back:preset.back || null, draft:{article_id:preset.article_id || '', project_id:preset.project_id || '', task_id:preset.task_id || null, quantite:1, debut:deb, fin:fin < deb ? deb : fin, statut:'Option', notes:''}};
-  renderPanel(); const f = $(preset.article_id ? '#r-proj' : '#r-art'); if(f) f.focus();
-}
-async function mReserve(){
-  const d = S.open.draft;
-  if(!d.article_id || !d.project_id || !d.debut || !d.fin || !(d.quantite > 0)){ S.mMsg = {err:true, t:'Choisis l’article, le projet, la quantité et les dates.'}; renderPanel(); return; }
-  const r = await S.sb.from('mobilier_reservations').insert({article_id:d.article_id, project_id:d.project_id, task_id:d.task_id || null, quantite:d.quantite, debut:d.debut, fin:d.fin, statut:d.statut, notes:d.notes || null}).select().single();
-  if(r.error){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
-  S.mRes.set(r.data.id, r.data); renderMobilier(); setSync('Réservation enregistrée.');
-  const back = S.open.back;
-  if(back && (back.kind === 'ma' ? S.mArt.has(back.id) : mapOf(back.kind).has(back.id))){ if(back.kind === 'ma') mOpen('ma', back.id); else openItem(back.kind, back.id); }
-  else mOpen('mr', r.data.id);
-}
 async function mDelete(){
-  const o = S.open, isA = o.kind === 'ma', map = isA ? S.mArt : S.mRes, it = map.get(o.id); if(!it) return;
-  const r = await S.sb.from(isA ? 'mobilier_articles' : 'mobilier_reservations').delete().eq('id', o.id).select('id');
+  const o = S.open, isA = o.kind === 'ma', map = isA ? S.mArt : S.mCmd, it = map.get(o.id); if(!it) return;
+  const r = await S.sb.from(isA ? 'mobilier_articles' : 'mobilier_commandes').delete().eq('id', o.id).select('id');
   if(r.error || !r.data || !r.data.length){ S.mConfirm = false; S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
   map.delete(o.id);
-  if(isA){ [...S.mRes.values()].filter(x => x.article_id === o.id).forEach(x => S.mRes.delete(x.id)); if(it.photo_path) S.sb.storage.from(MBUCKET).remove([it.photo_path]); }
-  closePanel(); renderMobilier(); setSync(isA ? 'Article supprimé.' : 'Réservation supprimée.');
+  [...S.mRes.values()].filter(x => (isA ? x.article_id : x.commande_id) === o.id).forEach(x => S.mRes.delete(x.id));
+  if(isA && it.photo_path) S.sb.storage.from(MBUCKET).remove([it.photo_path]);
+  closePanel(); renderMobilier(); setSync(isA ? 'Article supprimé.' : `Commande ${mNum(it)} supprimée : le stock est libéré.`);
+}
+// Retire un article d'une commande (le dernier : il faut supprimer la commande entière)
+async function mRemoveLine(lid){
+  const l = S.mRes.get(lid); if(!l || !canEditM()) return;
+  if(mLines(l.commande_id).length <= 1){ S.mMsg = {err:true, t:'C’est le dernier article de la commande : supprime plutôt la commande entière.'}; renderPanel(); return; }
+  const r = await S.sb.from('mobilier_reservations').delete().eq('id', lid).select('id');
+  if(r.error || !r.data || !r.data.length){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
+  S.mRes.delete(lid); S.mMsg = null; renderMobilier(); renderPanel();
 }
 function mShrink(file){
   return new Promise((res, rej) => {
@@ -2344,22 +2380,43 @@ async function mRemovePhoto(){
 /* fiches (panneau latéral) */
 const mHead = label => `<div class="ph"><span class="kind">${label}</span><button class="iconbtn" type="button" data-mact="close" aria-label="Fermer"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
 const mMsgBox = () => S.mMsg ? `<p class="mmsg${S.mMsg.err ? ' err' : ''}" role="${S.mMsg.err ? 'alert' : 'status'}">${esc(S.mMsg.t)}</p>` : '';
+// Une ligne d'article dans la fiche d'un article : ouvre la commande à laquelle elle appartient
 function mResItem(r, show){
-  const a = S.mArt.get(r.article_id), lbl = show === 'p' ? mProj(r.project_id) : (a ? a.nom : 'Article supprimé');
-  return `<button type="button" class="item" data-mopen="r:${esc(r.id)}"><span><strong class="mono">${r.quantite} ×</strong> ${esc(lbl)} <span class="muted small">· ${esc(mPer(r))} · ${plJ(mJours(r.debut, r.fin))}</span></span><span class="mright"><span class="mono small">${esc(fmtDH(mAmt(r)))}</span>${statusPill(MSTAT, r.statut)}</span></button>`;
+  const a = S.mArt.get(r.article_id), c = S.mCmd.get(r.commande_id), lbl = show === 'p' ? mProj(r.project_id) : (a ? a.nom : 'Article supprimé');
+  return `<button type="button" class="item" data-mopen="c:${esc(r.commande_id)}"><span><strong class="mono">${r.quantite} ×</strong> ${esc(lbl)} <span class="muted small">· ${c ? esc(mNum(c)) + ' · ' : ''}${esc(mPer(r))} · ${plJ(mJours(r.debut, r.fin))}</span></span><span class="mright"><span class="mono small">${esc(fmtDH(mAmt(r)))}</span>${statusPill(MSTAT, r.statut)}</span></button>`;
 }
-// Section « Mobilier réservé » des fiches projet et tâche (tâche : si elle a des réservations ou l'étiquette Mobilier)
+// Une commande sur une ligne : numéro, projet, pièces, dates, miniatures, montant, état
+function mThumbs(cid, max){
+  const ls = mLines(cid).sort((a, b) => (b.quantite || 0) - (a.quantite || 0));
+  return `<span class="mthumbs">${ls.slice(0, max).map(r => { const a = S.mArt.get(r.article_id), ph = mPhoto(a);
+    return `<span class="mth" title="${esc(r.quantite + ' × ' + (a ? a.nom : ''))}">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}<b>${r.quantite}</b></span>`; }).join('')}${ls.length > max ? `<span class="mth more">+${ls.length - max}</span>` : ''}</span>`;
+}
+function mCmdRow(c, showProj){
+  const manq = mCmdManq(c.id), tk = c.task_id && S.tasks.get(c.task_id), late = c.statut === 'Sorti' && c.fin < iso(today());
+  return `<button type="button" class="mcmd" data-mopen="c:${esc(c.id)}">
+    <span class="mct"><strong>${esc(mNum(c))}</strong>${showProj ? ` · ${esc(mProj(c.project_id))}` : ''}${tk ? ` <span class="muted">· ${esc(tk.name || 'Sans titre')}</span>` : ''}</span>
+    <span class="mcm muted small">${plural(mCmdPcs(c.id), 'pièce')} · ${esc(mCmdPer(c))} · ${plJ(mJours(c.debut, c.fin))}${late ? ' · <span class="errt">retour en retard</span>' : ''}${manq ? ` · <span class="errt">${manq} manquant${manq > 1 ? 's' : ''}</span>` : ''}</span>
+    ${mThumbs(c.id, 6)}
+    <span class="mcr"><span class="mono">${esc(fmtDH(mCmdAmt(c.id)))}</span>${statusPill(MSTAT, c.statut)}</span></button>`;
+}
+// Section « Mobilier réservé » des fiches projet et tâche (tâche : si elle a des commandes ou l'étiquette Mobilier)
 function mSection(kind, it){
   if(!S.mLoaded || S.mErr) return '';
-  const rs = [...S.mRes.values()].filter(r => kind === 'p' ? r.project_id === it.id : r.task_id === it.id).sort((a, b) => a.debut.localeCompare(b.debut));
-  if(kind === 't' && !rs.length && !(it.tags||[]).includes('Mobilier')) return '';
-  const tot = rs.filter(mActive).reduce((s, r) => s + r.quantite, 0), mt = rs.reduce((s, r) => s + mAmt(r), 0);
+  const cs = [...S.mCmd.values()].filter(c => kind === 'p' ? c.project_id === it.id : c.task_id === it.id).sort((a, b) => a.debut.localeCompare(b.debut) || a.numero - b.numero);
+  if(kind === 't' && !cs.length && !(it.tags||[]).includes('Mobilier')) return '';
+  const mt = cs.reduce((s, c) => s + mCmdAmt(c.id), 0);
   const can = canEditM() && !it.archivedAt;
   const btn = !can ? '' : kind === 't' && !it.project ? '<p class="muted small">Rattache la tâche à un projet pour réserver du mobilier.</p>'
     : `<div><button class="btn mbtn" type="button" data-mact="newres">+ Réserver du mobilier</button></div>`;
-  return `<div class="sect"><h3>Mobilier réservé${tot ? ` <span class="mono">· ${plural(tot, 'pièce')}</span>` : ''}${rs.length ? ` <span class="mono">· ${esc(fmtDH(mt))}</span>` : ''}</h3><div class="linked">${rs.map(r => mResItem(r, 'a')).join('') || '<span class="muted">Aucun mobilier réservé.</span>'}</div>${btn}</div>`;
+  return `<div class="sect"><h3>Mobilier réservé${cs.length ? ` <span class="mono">· ${plural(cs.length, 'commande')} · ${esc(fmtDH(mt))}</span>` : ''}</h3><div class="mcmds">${cs.map(c => mCmdRow(c, false)).join('') || '<span class="muted">Aucun mobilier réservé.</span>'}</div>${btn}</div>`;
 }
-function mRenderPanel(){ panel.classList.remove('wide'); S.panelDirty = false; if(S.open.kind === 'ma') mRenderArticle(); else mRenderRes(); panel.hidden = false; scrim.hidden = false; }
+function mRenderPanel(){
+  panel.classList.remove('wide'); S.panelDirty = false;
+  const k = S.open.kind;
+  if(k === 'ma') mRenderArticle(); else if(k === 'mc') mRenderCmd(); else if(k === 'md') mRenderDepot(); else { closePanel(); return; }
+  if(!S.open) return;
+  panel.hidden = false; scrim.hidden = false;
+}
 function mRenderArticle(){
   const a = S.mArt.get(S.open.id); if(!a){ closePanel(); return; }
   const ro = !canEditM(), ph = mPhoto(a), day = iso(today());
@@ -2396,52 +2453,88 @@ function mRenderArticle(){
   </div>`;
   if(ro) panel.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
 }
-function mRenderRes(){
-  const o = S.open, isNew = !o.id, r = isNew ? o.draft : S.mRes.get(o.id); if(!r){ closePanel(); return; }
-  const ro = !canEditM(), a = S.mArt.get(r.article_id);
-  const arts = [...S.mArt.values()].filter(x => !x.archived_at || x.id === r.article_id).sort(mByName);
-  const projs = allP().filter(p => !p.archivedAt || p.id === r.project_id).sort(byName);
-  const tks = allT().filter(t => r.project_id && t.project === r.project_id && (!t.archivedAt || t.id === r.task_id)).sort(byName);
-  const rg = a ? mDispoRange(a, r.debut, r.fin, o.id) : null, q = Number(r.quantite) || 0;
-  const dispo = !a ? '<span class="muted">Choisis un article.</span>' : !rg ? '<span class="muted">Choisis les dates.</span>'
-    : `<span class="dispo ${rg.min <= 0 || rg.min < q ? 'none' : rg.min - q <= mUsable(a) / 4 ? 'low' : 'ok'}">${Math.max(rg.min, 0)} dispo sur la période</span>${rg.min < q && mActive(r) ? ` <span class="small" style="color:var(--danger)">pas assez le ${esc(fd(rg.at))}</span>` : ''}`;
-  panel.innerHTML = mHead(isNew ? 'Nouvelle réservation de mobilier' : 'Réservation de mobilier') + `<div class="pbody ${ro ? 'ro' : ''}">
-    <h2 class="mrt">${a ? esc(a.nom) : 'Réserver du mobilier'}</h2>
+// Fiche d'une commande : la liste des articles avec miniatures, quantités, prix, retour
+const mWho = x => !x ? '' : S.people.has(x) ? personName(x) : x;
+const fdt = s => new Date(s).toLocaleString('fr-FR', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+function mRenderCmd(){
+  const c = S.mCmd.get(S.open.id); if(!c){ closePanel(); return; }
+  const ro = !canEditM(), j = mJours(c.debut, c.fin), apres = c.statut !== 'Réservé';
+  const ls = mLines(c.id).sort((a, b) => String((S.mArt.get(a.article_id) || {}).nom || '').localeCompare(String((S.mArt.get(b.article_id) || {}).nom || ''), 'fr'));
+  const projs = allP().filter(p => !p.archivedAt || p.id === c.project_id).sort(byName);
+  const tks = allT().filter(t => t.project === c.project_id && (!t.archivedAt || t.id === c.task_id)).sort(byName);
+  const manq = mCmdManq(c.id), late = c.statut === 'Sorti' && c.fin < iso(today());
+  const etapes = [c.sortie_le ? `Sorti le ${fdt(c.sortie_le)}${c.sortie_par ? ' par ' + mWho(c.sortie_par) : ''}` : '', c.retour_le ? `Retourné le ${fdt(c.retour_le)}${c.retour_par ? ' par ' + mWho(c.retour_par) : ''}` : ''].filter(Boolean).join(' · ');
+  panel.innerHTML = mHead('Commande de mobilier') + `<div class="pbody ${ro ? 'ro' : ''}">
+    <h2 class="mrt">${esc(mNum(c))} <span class="muted">· ${esc(mProj(c.project_id))}</span></h2>
+    <div class="msteps" role="group" aria-label="État de la commande">${MSTAT.map(s => `<button type="button" class="mstep${s.n === c.statut ? ' on' : ''}" data-mact="cstat" data-v="${esc(s.n)}"${ro ? ' disabled' : ''}>${esc(s.n)}</button>`).join('<span class="msep">›</span>')}</div>
+    ${etapes ? `<p class="muted small" style="margin:0">${esc(etapes)}</p>` : ''}
+    ${late ? '<p class="mmsg err" role="alert">Retour en retard : la date de retour est passée.</p>' : ''}
+    ${manq ? `<p class="mmsg err" role="alert">${manq} pièce${manq > 1 ? 's' : ''} manquante${manq > 1 ? 's' : ''} ou cassée${manq > 1 ? 's' : ''} au retour (voir les lignes en rouge).</p>` : ''}
     <div class="props">
-      <label for="r-art">Article</label><div class="inline"><select id="r-art" data-rf="article_id">${opts(arts.map(x => ({v:x.id, l:x.nom + (x.ref ? ' (' + x.ref + ')' : '') + ' · ' + mUsable(x) + ' utilisable' + (mUsable(x) > 1 ? 's' : '')})), r.article_id || '', 'Choisir un article…')}</select>${a && !isNew ? `<button class="btn" type="button" data-mopen="a:${esc(a.id)}">Fiche</button>` : ''}</div>
-      <label for="r-proj">Projet</label><div class="inline"><select id="r-proj" data-rf="project_id">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), r.project_id || '', 'Choisir un projet…')}</select>${r.project_id && S.projects.has(r.project_id) && !isNew ? `<button class="btn" type="button" data-open="p:${esc(r.project_id)}">Ouvrir</button>` : ''}</div>
-      <label for="r-task">Tâche</label><div><select id="r-task" data-rf="task_id">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), r.task_id || '', '—')}</select></div>
-      <label for="r-qte">Quantité</label><div class="inline"><input type="number" min="1" step="1" id="r-qte" data-rf="quantite" value="${esc(r.quantite)}"></div>
-      <label for="r-deb">Période</label><div class="inline"><input type="date" id="r-deb" data-rf="debut" value="${esc(r.debut || '')}" aria-label="Premier jour"><span class="muted">→</span><input type="date" id="r-fin" data-rf="fin" value="${esc(r.fin || '')}" aria-label="Dernier jour"></div>
-      <span class="lab">Disponibilité</span><div>${dispo}</div>
-      <label for="r-prix">Prix / jour</label><div class="inline"><input type="number" min="0" step="0.01" id="r-prix" data-rf="prix_jour" value="${mPrix(r.prix_jour) ?? ''}" placeholder="${a && mPrix(a.prix_jour) != null ? esc(mPrix(a.prix_jour)) : '0'}"><span class="muted small">DH${a && mPrix(a.prix_jour) != null && mPrix(r.prix_jour) !== mPrix(a.prix_jour) ? ` · tarif article : ${esc(fmtDH(mPrix(a.prix_jour)))}` : ''}</span></div>
-      <span class="lab">Montant</span><div class="mcalc">${esc(r.quantite)} × ${esc(fmtDH(mPrix(r.prix_jour) || 0))} × ${plJ(mJours(r.debut, r.fin))} = <strong>${esc(fmtDH(mAmt(r)))}</strong></div>
-      <label for="r-stat">État</label><div><select id="r-stat" data-rf="statut">${opts(MSTAT.map(s => ({v:s.n, l:s.n})), r.statut)}</select></div>
+      <label for="c-proj">Projet</label><div class="inline"><select id="c-proj" data-cf="project_id">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), c.project_id)}</select>${S.projects.has(c.project_id) ? `<button class="btn" type="button" data-open="p:${esc(c.project_id)}">Ouvrir</button>` : ''}</div>
+      <label for="c-task">Tâche</label><div><select id="c-task" data-cf="task_id">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), c.task_id || '', '—')}</select></div>
+      <label for="c-deb">Période</label><div class="inline"><input type="date" id="c-deb" data-cf="debut" value="${esc(c.debut)}" aria-label="Sortie du dépôt"><span class="muted">→</span><input type="date" id="c-fin" data-cf="fin" value="${esc(c.fin)}" aria-label="Retour au dépôt"><span class="sdays">${plJ(j)}</span></div>
     </div>
-    <p class="muted small">La période compte du jour de sortie du dépôt au jour de retour. « Option », « Confirmé » et « Sorti » bloquent le stock ; « Retourné » le libère.</p>
     ${mMsgBox()}
-    <div class="sect"><h3><label for="r-notes">Notes</label></h3><textarea id="r-notes" data-rf="notes" placeholder="Livraison, montage, contact sur place…">${esc(r.notes || '')}</textarea></div>
-    ${!isNew && r.created_by ? `<p class="muted small">Réservé par ${esc(personName(r.created_by))} le ${esc(new Date(r.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}.</p>` : ''}
-    ${ro ? '' : isNew
-      ? `<div class="pacts"><button class="btn primary" type="button" data-mact="resa">Réserver</button><button class="btn" type="button" data-mact="cancel">Annuler</button></div>`
-      : S.mConfirm
-        ? `<div class="confirm"><span>Supprimer cette réservation ? Le stock sera libéré.</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
-        : `<div class="pacts"><button class="btn danger" type="button" data-mact="del">Supprimer la réservation</button></div>`}
+    <div class="sect"><h3>Articles · ${plural(mCmdPcs(c.id), 'pièce')}</h3><div class="mlines">${ls.map(r => { const a = S.mArt.get(r.article_id) || {}, ph = mPhoto(a);
+      return `<div class="mline${r.manquant ? ' bad' : ''}"><span class="thumb">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>
+        <div class="ci">${a.id ? `<button type="button" class="link" data-mopen="a:${esc(a.id)}"><strong>${esc(a.nom)}</strong></button>` : '<strong>Article supprimé</strong>'}<div class="muted small">${[a.ref, a.categorie].filter(Boolean).map(esc).join(' · ')}</div>
+          <div class="mlf"><label>Qté<input type="number" min="1" step="1" data-lq="${esc(r.id)}" value="${r.quantite}"></label><label>Prix / jour<input type="number" min="0" step="0.01" data-lp="${esc(r.id)}" value="${mPrix(r.prix_jour) ?? ''}" placeholder="0"></label>${apres ? `<label>Rentré<input type="number" min="0" step="1" data-lr="${esc(r.id)}" value="${r.qte_retour ?? ''}" placeholder="—"></label>` : ''}</div>
+          ${r.manquant ? `<div class="small errt">${r.manquant} manquant${r.manquant > 1 ? 's' : ''} au retour</div>` : ''}</div>
+        <div class="mlr"><strong class="mono">${esc(fmtDH(mAmt(r)))}</strong>${ro ? '' : `<button type="button" class="iconbtn" data-mact="rmline" data-lid="${esc(r.id)}" aria-label="Retirer ${esc(a.nom || 'cet article')}" title="Retirer de la commande">×</button>`}</div></div>`; }).join('')}</div>
+      <div class="ctotal"><span>Total · ${plJ(j)}</span><strong>${esc(fmtDH(mCmdAmt(c.id)))}</strong></div>
+      ${ro || c.statut === 'Retourné' ? '' : `<div><button class="btn mbtn" type="button" data-mact="addart">+ Ajouter des articles</button></div>`}</div>
+    <div class="sect"><h3><label for="c-notes">Notes pour le dépôt</label></h3><textarea id="c-notes" data-cf="notes" placeholder="Livraison, montage, contact sur place…">${esc(c.notes || '')}</textarea></div>
+    ${c.created_by ? `<p class="muted small">Réservé par ${esc(mWho(c.created_by))} le ${esc(new Date(c.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}.</p>` : ''}
+    ${ro ? '' : S.mConfirm
+      ? `<div class="confirm"><span>Supprimer définitivement la commande ${esc(mNum(c))} et ses ${plural(ls.length, 'ligne')} ? Le stock sera libéré.</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
+      : `<div class="pacts"><button class="btn danger" type="button" data-mact="del">Supprimer la commande</button></div>`}
   </div>`;
   if(ro) panel.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
+}
+// Responsables dépôt (super admin) : liens personnels vers depot.html
+async function mOpenDepot(){ S.open = {kind:'md'}; S.mMsg = null; S.mDepot = null; S.mDepotLink = null; renderPanel(); await mLoadDepot(); }
+async function mLoadDepot(){
+  const r = await S.sb.from('mobilier_depot').select('id,nom,actif,app_lien_cree,created_at').order('created_at');
+  S.mDepot = r.error ? [] : r.data; if(r.error) S.mMsg = {err:true, t:mErrText(r.error)};
+  if(S.open && S.open.kind === 'md') renderPanel();
+}
+function mRenderDepot(){
+  const L = S.mDepotLink;
+  panel.innerHTML = mHead('Application dépôt') + `<div class="pbody">
+    <h2 class="mrt">Responsables dépôt</h2>
+    <p class="muted small" style="margin:0">Chaque responsable ouvre l’application dépôt avec son lien personnel : il voit les commandes à sortir et à rentrer, sans les prix, et marque « Sorti » puis « Retourné ». Un nouveau lien remplace l’ancien ; « Couper » le désactive.</p>
+    ${mMsgBox()}
+    ${L ? `<div class="mmsg"><strong>Lien de ${esc(L.nom)}</strong> (il ne sera plus affiché) :<div class="inline" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="d-link" value="${esc(L.url)}" readonly style="flex:1 1 220px;min-width:0;border:1px solid var(--line);border-radius:7px;padding:5px 8px"><button class="btn" type="button" data-mact="dcopy">Copier</button></div></div>` : ''}
+    <div class="linked">${S.mDepot == null ? '<span class="muted">Chargement…</span>' : S.mDepot.map(d => `<div class="item" style="cursor:default"><span><strong>${esc(d.nom)}</strong> <span class="muted small">· ${d.app_lien_cree ? 'lien créé le ' + esc(new Date(d.app_lien_cree).toLocaleDateString('fr-FR')) : 'pas de lien actif'}</span></span>
+      <span class="mright"><button class="btn" type="button" data-mact="dlink" data-did="${esc(d.id)}">${d.app_lien_cree ? 'Nouveau lien' : 'Créer le lien'}</button>${d.app_lien_cree ? `<button class="btn" type="button" data-mact="dcut" data-did="${esc(d.id)}">Couper</button>` : ''}<button class="iconbtn" type="button" data-mact="ddel" data-did="${esc(d.id)}" aria-label="Supprimer ${esc(d.nom)}">×</button></span></div>`).join('') || '<span class="muted">Aucun responsable pour l’instant.</span>'}</div>
+    <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="d-nom" placeholder="Nom du responsable dépôt" autocomplete="off" style="flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 8px"><button class="btn primary" type="button" data-mact="dadd">Ajouter</button></div>
+  </div>`;
+}
+async function mDepotAct(a, did){
+  const sb = S.sb; S.mMsg = null;
+  if(a === 'dadd'){ const n = ($('#d-nom') || {}).value || ''; if(!n.trim()) return; const r = await sb.from('mobilier_depot').insert({nom:n.trim()}); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; }
+  else if(a === 'dlink'){ const d = (S.mDepot || []).find(x => x.id === did); const r = await sb.rpc('mobilier_depot_nouveau_lien', {p_id:did});
+    if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; else S.mDepotLink = {nom:d ? d.nom : '', url:location.origin + location.pathname.replace(/[^/]*$/, '') + 'depot.html#t=' + r.data}; }
+  else if(a === 'dcut'){ const r = await sb.rpc('mobilier_depot_couper_lien', {p_id:did}); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; S.mDepotLink = null; }
+  else if(a === 'ddel'){ const r = await sb.from('mobilier_depot').delete().eq('id', did); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; S.mDepotLink = null; }
+  else if(a === 'dcopy'){ const i = $('#d-link'); if(i){ i.select(); try { await navigator.clipboard.writeText(i.value); S.mMsg = {t:'Lien copié : envoie-le au responsable (WhatsApp, SMS).'}; } catch(_){ document.execCommand('copy'); } } renderPanel(); return; }
+  await mLoadDepot();
 }
 function mClick(e){
   const b = e.target.closest('[data-mact]'); if(!b) return;
   const a = b.dataset.mact, o = S.open;
   if(a === 'close') closePanel();
-  else if(a === 'cancel'){ const back = o.back; if(back && back.kind === 'ma') mOpen('ma', back.id); else if(back && mapOf(back.kind).has(back.id)) openItem(back.kind, back.id); else closePanel(); }
   else if(a === 'newres') openShop({article_id:o.id, back:{kind:'ma', id:o.id}});
-  else if(a === 'resa') mReserve();
+  else if(a === 'addart') openShop({commande_id:o.id, back:{kind:'mc', id:o.id}});
   else if(a === 'del'){ S.mConfirm = true; renderPanel(); }
   else if(a === 'nodel'){ S.mConfirm = false; renderPanel(); }
   else if(a === 'yesdel') mDelete();
+  else if(a === 'rmline') mRemoveLine(b.dataset.lid);
+  else if(a === 'cstat'){ const c = S.mCmd.get(o.id); if(c && c.statut !== b.dataset.v) mSave('mobilier_commandes', o.id, {statut:b.dataset.v}).then(() => renderPanel()); }
   else if(a === 'arch' || a === 'unarch') mSave('mobilier_articles', o.id, {archived_at: a === 'arch' ? new Date().toISOString() : null}).then(() => renderPanel());
   else if(a === 'rmphoto') mRemovePhoto();
+  else if(/^d(add|link|cut|del|copy)$/.test(a)) mDepotAct(a, b.dataset.did);
 }
 async function mArtChange(el){
   const f = el.dataset.mf, a = S.open && S.mArt.get(S.open.id); if(!f || !a) return;
@@ -2457,25 +2550,27 @@ async function mArtChange(el){
   await mSave('mobilier_articles', a.id, d);
   if(f === 'quantite' || f === 'hors_service') renderPanel();
 }
-async function mResChange(el){
-  const f = el.dataset.rf, o = S.open; if(!f) return;
-  const cur = o.id ? S.mRes.get(o.id) : o.draft; if(!cur) return;
-  let v = el.value;
-  if(f === 'quantite') v = Math.max(1, parseInt(v, 10) || 1);
-  else if(f === 'prix_jour'){ v = v.trim() === '' ? null : Math.max(0, Math.round(Number(String(v).replace(',', '.')) * 100) / 100); if(v != null && isNaN(v)){ renderPanel(); return; } if(mPrix(cur.prix_jour) === v) return; }
-  else if(f === 'notes') v = v.trim();
-  else v = v || null;
-  if((cur[f] ?? null) === v || (f === 'notes' && (cur.notes || '') === v)) return;
-  const d = {[f]: v};
-  if(f === 'project_id'){
-    if(cur.task_id && (S.tasks.get(cur.task_id) || {}).project !== v) d.task_id = null;
-    const p = v && S.projects.get(v); if(!o.id && p && p.start){ d.debut = p.start; d.fin = p.end && p.end >= p.start ? p.end : p.start; }
+// Modifications dans la fiche commande : la commande (projet, tâche, dates, notes) ou une ligne (qté, prix, rentré)
+async function mCmdChange(el){
+  const c = S.open && S.mCmd.get(S.open.id); if(!c) return;
+  const lid = el.dataset.lq || el.dataset.lp || el.dataset.lr;
+  if(lid){
+    const r = S.mRes.get(lid); if(!r) return;
+    const t = String(el.value).trim(); let d;
+    if(el.dataset.lq){ const v = Math.max(1, parseInt(t, 10) || 1); if(v === r.quantite){ el.value = v; return; } d = {quantite:v}; }
+    else if(el.dataset.lp){ const v = t === '' ? null : Math.max(0, Math.round(Number(t.replace(',', '.')) * 100) / 100); if(v != null && isNaN(v)){ renderPanel(); return; } if(mPrix(r.prix_jour) === v) return; d = {prix_jour:v}; }
+    else { const v = t === '' ? null : Math.max(0, parseInt(t, 10) || 0); if((r.qte_retour ?? null) === v) return; d = {qte_retour:v}; }
+    await mSave('mobilier_reservations', lid, d); renderPanel(); return;
   }
-  if(f === 'debut' && v && (!cur.fin || cur.fin < v)) d.fin = v;
-  if(f === 'fin' && v && cur.debut && v < cur.debut) d.debut = v;
-  if(!o.id){ Object.assign(o.draft, d); S.mMsg = null; renderPanel(); const n = document.getElementById(el.id); if(n && f !== 'notes') n.focus(); return; }
-  if(!v && ['article_id', 'project_id', 'debut', 'fin'].includes(f)){ renderPanel(); return; }
-  await mSave('mobilier_reservations', o.id, d);
+  const f = el.dataset.cf; if(!f) return;
+  let v = el.value;
+  if(f === 'notes'){ v = v.trim() || null; if((c.notes || null) === v) return; }
+  else { v = v || null; if(!v && f !== 'task_id'){ renderPanel(); return; } if((c[f] ?? null) === v) return; }
+  const d = {[f]: v};
+  if(f === 'debut' && c.fin < v) d.fin = v;
+  if(f === 'fin' && v < c.debut) d.debut = v;
+  if(f === 'project_id' && c.task_id && (S.tasks.get(c.task_id) || {}).project !== v) d.task_id = null;
+  await mSave('mobilier_commandes', c.id, d);
   if(f !== 'notes') renderPanel();
 }
 document.addEventListener('click', e => {
@@ -2487,7 +2582,8 @@ document.addEventListener('click', e => {
   const mp = e.target.closest('[data-mplan]');
   if(mp){ const n = Number(mp.dataset.mplan); S.mPlan0 = n ? mNext(S.mPlan0 || iso(today()), n) : null; renderMobilier(); const b = document.querySelector(`[data-mplan="${mp.dataset.mplan}"]`); if(b) b.focus(); return; }
   const mo = e.target.closest('[data-mopen]');
-  if(mo){ const [k, id] = [mo.dataset.mopen.slice(0, 1), mo.dataset.mopen.slice(2)]; mOpen(k === 'a' ? 'ma' : 'mr', id); }
+  if(mo){ const k = mo.dataset.mopen.slice(0, 1), id = mo.dataset.mopen.slice(2);
+    if(k === 'a') mOpen('ma', id); else if(k === 'c') mOpen('mc', id); else { const r = S.mRes.get(id); if(r) mOpen('mc', r.commande_id); } }
 });
 document.addEventListener('change', e => {
   const id = e.target.id;
@@ -2501,6 +2597,7 @@ document.addEventListener('input', e => {
   S.mQ = e.target.value; const l = $('#mlist'); if(l) l.innerHTML = mList();
 });
 $('#addM').addEventListener('click', mNewArticle);
+$('#depotM').addEventListener('click', mOpenDepot);
 
 /* ---------- réservation façon boutique (catalogue + panier) ---------- */
 // Écran plein : on choisit le projet et les dates, on ajoute les articles avec + / −, puis on valide le panier.
@@ -2510,11 +2607,14 @@ const MTRASH = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stro
 function openShop(preset){
   preset = preset || {};
   if(!canEditM()) return;
+  // Ajout à une commande existante : projet, tâche et dates sont ceux de la commande
+  const cmd = preset.commande_id && S.mCmd.get(preset.commande_id);
+  if(cmd){ preset.project_id = cmd.project_id; preset.task_id = cmd.task_id; }
   const p = preset.project_id && S.projects.get(preset.project_id), t0 = iso(today());
-  const deb = (p && p.start) || t0, fin = p && p.end && p.end >= deb ? p.end : deb;
+  const deb = cmd ? cmd.debut : (p && p.start) || t0, fin = cmd ? cmd.fin : p && p.end && p.end >= deb ? p.end : deb;
   if(S.open) closePanel();
   const pa = preset.article_id && S.mArt.get(preset.article_id);
-  S.shop = {project_id:preset.project_id || '', task_id:preset.task_id || '', debut:deb, fin, statut:'Option', notes:'', cat:pa ? (pa.categorie || '').trim() : '', q:'',
+  S.shop = {project_id:preset.project_id || '', task_id:preset.task_id || '', debut:deb, fin, notes:'', cat:pa ? (pa.categorie || '').trim() : '', q:'', commande_id:cmd ? cmd.id : null,
     cart:new Map(pa ? [[pa.id, 1]] : []), view:pa ? 'grid' : 'home', back:preset.back || null, msg:null, busy:false};
   $('#shop').hidden = false; document.body.style.overflow = 'hidden';
   renderShop();
@@ -2536,7 +2636,7 @@ function shopHome(){
 function closeShop(reopen){
   const back = S.shop && S.shop.back;
   S.shop = null; $('#shop').hidden = true; $('#shop').innerHTML = ''; document.body.style.overflow = '';
-  if(reopen && back){ if(back.kind === 'ma'){ if(S.mArt.has(back.id)) mOpen('ma', back.id); } else if(mapOf(back.kind).has(back.id)) openItem(back.kind, back.id); }
+  if(reopen && back){ if(back.kind === 'ma' || back.kind === 'mc'){ if((back.kind === 'ma' ? S.mArt : S.mCmd).has(back.id)) mOpen(back.kind, back.id); } else if(mapOf(back.kind).has(back.id)) openItem(back.kind, back.id); }
 }
 const shopLines = () => [...S.shop.cart].filter(([id, q]) => q > 0 && S.mArt.has(id));
 function shopMax(a){ const rg = mDispoRange(a, S.shop.debut, S.shop.fin); return rg ? Math.max(rg.min, 0) : mUsable(a); }
@@ -2574,10 +2674,7 @@ function shopCart(){
         <div class="small mcalc">${pj != null ? `${q} × ${esc(fmtDH(pj))} × ${plJ(j)} = <strong>${esc(fmtDH(q * pj * j))}</strong>` : '<span class="muted">Prix non renseigné sur l’article</span>'}</div></div>${shopStep(id, q, max)}</div>`; }).join('')}
     <div class="ctotal"><span>Total location · ${plJ(j)}</span><strong>${esc(fmtDH(tot))}</strong></div>
     ${sansPrix ? `<p class="muted small">${sansPrix > 1 ? sansPrix + ' articles n’ont' : '1 article n’a'} pas de prix : ${sansPrix > 1 ? 'ils comptent' : 'il compte'} pour 0 DH. Renseigne le prix dans la fiche de l’article.</p>` : ''}
-    <div class="props cform">
-      <label for="s-stat">État</label><div><select id="s-stat">${opts([{v:'Option', l:'Option (à confirmer)'}, {v:'Confirmé', l:'Confirmé'}], sh.statut)}</select></div>
-    </div>
-    <div class="sect"><h3><label for="s-notes">Notes pour le dépôt</label></h3><textarea id="s-notes" rows="3" placeholder="Livraison, montage, contact sur place…">${esc(sh.notes)}</textarea></div>
+    ${sh.commande_id ? '' : `<div class="sect"><h3><label for="s-notes">Notes pour le dépôt</label></h3><textarea id="s-notes" rows="3" placeholder="Livraison, montage, contact sur place…">${esc(sh.notes)}</textarea></div>`}
   </div>`;
 }
 function renderShop(){
@@ -2599,10 +2696,11 @@ function renderShop(){
       <button class="scart" type="button" data-shop="cart" aria-label="Voir ma réservation (${plural(pcs, 'pièce')})">${ICART}${pcs ? `<span class="bdg">${pcs}</span>` : ''}</button>
     </div></div>
     <div class="shop-ctx"><div class="shop-in" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
+      ${sh.commande_id && S.mCmd.has(sh.commande_id) ? `<span><strong>Ajout à ${esc(mNum(S.mCmd.get(sh.commande_id)))}</strong> · ${esc(mProj(sh.project_id))} · ${esc(mCmdPer(S.mCmd.get(sh.commande_id)))}</span><span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>` : `
       <select id="s-proj" aria-label="Projet">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), sh.project_id, 'Choisir le projet…')}</select>
       ${tks.length ? `<select id="s-task" aria-label="Tâche (facultatif)">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), sh.task_id, 'Tâche (facultatif)')}</select>` : ''}
       <span class="dates">Du <input type="date" id="s-deb" value="${esc(sh.debut)}" aria-label="Sortie du dépôt"> au <input type="date" id="s-fin" value="${esc(sh.fin)}" aria-label="Retour au dépôt"></span>
-      <span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>
+      <span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>`}
     </div></div>
     <div class="shop-body"><div class="shop-in">${sh.view === 'cart' ? '' : msg}${sh.view === 'cart' ? shopCart() + `<div class="recap">${msg}</div>` : sh.view === 'home' ? shopHome() : shopGrid()}</div></div>
     ${sh.view !== 'cart'
@@ -2627,16 +2725,33 @@ async function shopValidate(){
   if(!lines.length) return err('Ta réservation est vide.');
   if(lines.some(([id, q]) => q > shopMax(S.mArt.get(id)))) return err('Certaines quantités dépassent le stock disponible sur ces dates : baisse-les ou change les dates.');
   sh.busy = true; sh.msg = null; renderShop();
-  const rows = lines.map(([id, q]) => ({article_id:id, project_id:sh.project_id, task_id:sh.task_id || null, quantite:q, prix_jour:mPrix(S.mArt.get(id).prix_jour), debut:sh.debut, fin:sh.fin, statut:sh.statut, notes:sh.notes.trim() || null}));
-  const r = await S.sb.from('mobilier_reservations').insert(rows).select();
-  if(!S.shop) return;
-  sh.busy = false;
-  if(r.error) return err(mErrText(r.error));
-  r.data.forEach(x => S.mRes.set(x.id, x)); renderMobilier();
-  const pid = sh.project_id, pcs = rows.reduce((s, x) => s + x.quantite, 0), back = sh.back;
+  const pcs = lines.reduce((s, [, q]) => s + q, 0);
+  let cid = sh.commande_id;
+  if(cid){
+    // Ajout à une commande : un article déjà présent voit sa quantité augmenter, sinon nouvelle ligne
+    const exist = new Map(mLines(cid).map(r => [r.article_id, r]));
+    for(const [id, q] of lines){
+      const e = exist.get(id);
+      const r = e ? await S.sb.from('mobilier_reservations').update({quantite:e.quantite + q}).eq('id', e.id).select().single()
+        : await S.sb.from('mobilier_reservations').insert({commande_id:cid, article_id:id, project_id:sh.project_id, quantite:q, prix_jour:mPrix(S.mArt.get(id).prix_jour), debut:sh.debut, fin:sh.fin}).select().single();
+      if(!S.shop) return;
+      if(r.error){ sh.busy = false; return err(mErrText(r.error)); }
+      S.mRes.set(r.data.id, r.data); sh.cart.delete(id);
+    }
+  } else {
+    const r = await S.sb.rpc('mobilier_reserver', {p_project:sh.project_id, p_task:sh.task_id || '', p_debut:sh.debut, p_fin:sh.fin, p_notes:sh.notes || '',
+      p_lignes:lines.map(([id, q]) => ({article_id:id, quantite:q, prix_jour:mPrix(S.mArt.get(id).prix_jour)}))});
+    if(!S.shop) return;
+    if(r.error){ sh.busy = false; return err(mErrText(r.error)); }
+    cid = r.data;
+    const [c, l] = await Promise.all([S.sb.from('mobilier_commandes').select().eq('id', cid).single(), S.sb.from('mobilier_reservations').select().eq('commande_id', cid)]);
+    if(!c.error) S.mCmd.set(cid, c.data); if(!l.error) l.data.forEach(x => S.mRes.set(x.id, x));
+  }
+  sh.busy = false; renderMobilier();
+  const pid = sh.project_id, c = S.mCmd.get(cid);
   closeShop(false);
-  setSync(`Réservation enregistrée : ${plural(pcs, 'pièce')} pour « ${mProj(pid)} » · ${fmtDH(r.data.reduce((s, x) => s + mAmt(x), 0))}.`);
-  if(back && back.kind === 't' && S.tasks.has(back.id)) openItem('t', back.id); else openItem('p', pid);
+  setSync(`${c ? 'Commande ' + mNum(c) : 'Commande'} ${sh.commande_id ? 'complétée' : 'enregistrée'} : ${plural(pcs, 'pièce')} pour « ${mProj(pid)} ».`);
+  mOpen('mc', cid);
 }
 (function(){
   const box = $('#shop');
