@@ -142,6 +142,88 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
 .authcard{max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:8px}
 .authcard input{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px}
 .linkbtn{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer}
+/* recherche globale */
+.navbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 14px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.navbar .maintabs{border-bottom:0;margin-bottom:0;flex:1 1 auto}
+.search{flex:0 1 300px;margin-bottom:6px;position:relative}
+.search input{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 30px 7px 10px}
+.search button{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;color:var(--muted);font-size:16px;padding:2px 6px}
+.res-group{margin-bottom:18px}
+mark{background:var(--warn-bg);color:inherit;border-radius:3px;padding:0 1px}
+/* validation rapide : justificatif à côté des champs */
+.vcard.media{grid-template-columns:minmax(150px,240px) 1fr;align-items:start}
+.vcard.media > .vmedia{grid-row:1 / span 6}
+.vcard > :not(.vmedia){min-width:0}
+.vmedia img{width:100%;max-height:320px;object-fit:contain;border-radius:8px;background:var(--hover);cursor:zoom-in;display:block}
+.vmedia audio{width:100%}
+.vmedia .ph{display:flex;align-items:center;justify-content:center;height:120px;border-radius:8px;background:var(--hover);color:var(--muted);font-size:12px}
+.vcard:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.kbd{font-family:var(--mono);font-size:11.5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;background:#1C2321;color:#fff;border-radius:10px;padding:10px 12px 10px 16px;display:flex;gap:14px;align-items:center;box-shadow:var(--shadow);font-size:14px;max-width:calc(100vw - 24px)}
+.toast button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:7px;padding:4px 10px;cursor:pointer;font-weight:600}
+.toast .t{font-family:var(--mono);opacity:.7;font-size:12px}
+/* graphiques */
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:22px}
+.chart{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.chart h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.cols{display:flex;align-items:flex-end;gap:4px;height:170px;padding-top:18px;border-bottom:1px solid var(--line)}
+.col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative;cursor:default}
+.col i{display:block;width:min(70%,28px);background:var(--accent);border-radius:4px 4px 0 0;min-height:0}
+.col.cur i{background:color-mix(in srgb, var(--accent) 55%, var(--surface))}
+.col:hover i{filter:brightness(1.15)}
+.col .tip{position:absolute;bottom:calc(100% - 14px);left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--fg);color:var(--bg);font-size:12px;padding:3px 7px;border-radius:6px;opacity:0;pointer-events:none;z-index:2}
+.col:hover .tip,.col:focus .tip{opacity:1}
+.col.debut .tip{left:0;transform:none}
+.col.fin .tip{left:auto;right:0;transform:none}
+.col .lab{position:absolute;top:-16px;font-size:11px;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.xlabels{display:flex;gap:4px;margin-top:4px}
+.xlabels span{flex:1;text-align:center;font-size:11px;color:var(--muted)}
+.hbars{display:grid;gap:7px}
+.hbar{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:8px;align-items:center;font-size:13px}
+.hbar .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .b{height:10px;background:var(--hover);border-radius:4px;overflow:hidden}
+.hbar .b i{display:block;height:100%;background:var(--accent);border-radius:0 4px 4px 0}
+.hbar .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--muted)}
+.seg.mini{display:inline-flex;font-size:12px}
+.seg.mini label{padding:2px 9px;white-space:nowrap}
+/* téléphone */
+@media (max-width:700px){
+  body{font-size:15px}
+  .cover{height:72px}
+  .brandbar{padding-top:14px}
+  .page-head{margin-top:-24px;margin-bottom:14px}
+  .page-logo{padding:6px 10px}
+  .page-logo img{height:38px}
+  h1{font-size:26px}
+  .wrap{padding:0 10px 64px}
+  .navbar{flex-direction:column-reverse;align-items:stretch;gap:8px;border-bottom:0}
+  .search{flex:none;margin:0}
+  .navbar .maintabs{min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch}
+  .navbar .maintabs::-webkit-scrollbar{display:none}
+  .maintabs button{flex:none;padding:9px 11px}
+  .head h2{font-size:19px}
+  .head .acts{width:100%}
+  .head .acts .btn{flex:1 1 calc(50% - 8px);justify-content:center;padding:8px 10px;white-space:normal;text-align:center}
+  .kpis{grid-template-columns:1fr 1fr;gap:8px}
+  .kpi{padding:10px 12px}
+  .kpi .v{font-size:19px}
+  .vcard.media{grid-template-columns:1fr}
+  .vcard.media > .vmedia{grid-row:auto}
+  .vmedia img{max-height:240px}
+  .aide-clavier{display:none}
+  .vfields{grid-template-columns:1fr 1fr}
+  .vacts .btn{flex:1;justify-content:center;padding:8px}
+  .filters > *{flex:1 1 140px}
+  #mvtTable th:nth-child(3),#mvtTable td:nth-child(3),#mvtTable th:nth-child(5),#mvtTable td:nth-child(5){display:none}
+  .grid{font-size:13px}
+  .grid td,.grid th{padding:7px 8px}
+  dialog{width:100vw;max-width:100vw;max-height:92dvh;margin:auto 0 0;border-radius:16px 16px 0 0}
+  .dlg{padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+  .f input,.f select,.f textarea,.vfields input,.vfields select{font-size:16px;padding:9px 10px}
+  .toast{bottom:12px}
+  .charts{grid-template-columns:1fr}
+}
+@media (max-width:380px){ .kpis{grid-template-columns:1fr} .vfields{grid-template-columns:1fr} }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -163,22 +245,27 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
   <div id="auth" hidden></div>
 
   <div id="app" hidden>
-    <nav class="maintabs" id="tabs" role="tablist" aria-label="Sections de la caisse">
-      <button type="button" role="tab" data-tab="valider">À valider <span class="badge" id="nbValider"></span></button>
-      <button type="button" role="tab" data-tab="bord">Tableau de bord</button>
-      <button type="button" role="tab" data-tab="mvt">Mouvements</button>
-      <button type="button" role="tab" data-tab="projets">Projets</button>
-      <button type="button" role="tab" data-tab="ouvriers">Intervenants</button>
-      <button type="button" role="tab" data-tab="fournisseurs">Fournisseurs</button>
-      <button type="button" role="tab" data-tab="factures">Factures</button>
-      <button type="button" role="tab" data-tab="reglages" id="tabReglages" hidden>Réglages</button>
-    </nav>
+    <div class="navbar">
+      <nav class="maintabs" id="tabs" role="tablist" aria-label="Sections de la caisse">
+        <button type="button" role="tab" data-tab="valider">À valider <span class="badge" id="nbValider"></span></button>
+        <button type="button" role="tab" data-tab="bord">Tableau de bord</button>
+        <button type="button" role="tab" data-tab="mvt">Mouvements</button>
+        <button type="button" role="tab" data-tab="projets">Projets</button>
+        <button type="button" role="tab" data-tab="ouvriers">Intervenants</button>
+        <button type="button" role="tab" data-tab="fournisseurs">Fournisseurs</button>
+        <button type="button" role="tab" data-tab="factures">Factures</button>
+        <button type="button" role="tab" data-tab="arretes">Arrêtés</button>
+        <button type="button" role="tab" data-tab="reglages" id="tabReglages" hidden>Réglages</button>
+      </nav>
+      <div class="search" role="search"><input type="search" id="recherche" placeholder="🔍 Montant, fournisseur, n° de facture, de chèque…" aria-label="Rechercher dans la caisse" autocomplete="off"><button type="button" id="rechercheX" aria-label="Effacer la recherche" hidden>✕</button></div>
+    </div>
     <section id="view" role="tabpanel"></section>
   </div>
 </main>
 
 <dialog id="dlg"><form method="dialog" class="dlg" id="dlgForm" novalidate></form></dialog>
 <dialog id="dlgLien"><div class="dlg" id="dlgLienC"></div></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <script>
 (function(){
@@ -199,9 +286,36 @@ const S = {
   sb:null, level:null, me:null, tab:LS.get('caisse.tab', 'bord'),
   projets:new Map(), actifs:[], ouvriers:[], categories:[], alims:[], avances:[], depenses:[], messages:new Map(),
   soldes:[], principal:null, reglages:{}, people:new Map(), pstat:[], acces:[], users:[],
-  f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:''},
+  f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:'', ref:''},
   fournisseurs:[], factures:[], paiements:[], fsel:null, ff:{fournisseur:'', projet:'', etat:''},
+  arretes:[], recherche:'', enCours:new Set(), statCat:LS.get('caisse.statCat', 'trois'),
 };
+const moisDe = d => (d || '').slice(0, 7);
+const moisSuivant = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); };
+const moisPrecedent = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7); };
+const MOIS_FR = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const nomMois = m => { const [y, mo] = m.split('-').map(Number); return `${MOIS_FR[mo - 1]} ${y}`; };
+// Arrêté de caisse : un mois clôturé verrouille les mouvements qui touchent l'argent de la caisse.
+const moisClos = d => !!d && S.arretes.some(a => a.statut === 'cloture' && moisDe(a.mois) === moisDe(d));
+function toucheCaisse(kind, r){
+  if(kind === 'alim' || kind === 'avance') return true;
+  if(kind === 'depense') return r.payeur === 'direct' && (r.mode || 'especes') === 'especes';
+  if(kind === 'paiement') return r.payeur === 'caisse' && r.mode === 'especes';
+  return false;
+}
+// Solde de la caisse principale à la fin d'un jour (même calcul que la base).
+function soldeCaisseAu(fin){
+  const avant = x => x.date_op <= fin;
+  return S.alims.filter(avant).reduce((a, x) => a + Number(x.montant), 0)
+    - S.avances.filter(avant).reduce((a, x) => a + Number(x.montant), 0)
+    - S.depenses.filter(x => avant(x) && x.payeur === 'direct' && x.statut === 'validee' && (x.mode || 'especes') === 'especes').reduce((a, x) => a + Number(x.montant || 0), 0)
+    - S.paiements.filter(x => avant(x) && x.payeur === 'caisse' && x.statut === 'validee' && x.mode === 'especes').reduce((a, x) => a + Number(x.montant), 0);
+}
+// Chèques sans numéro (dépenses directes et paiements fournisseurs validés).
+const chequesSansNumero = () => [
+  ...S.depenses.filter(d => d.statut === 'validee' && d.payeur === 'direct' && d.mode === 'cheque' && !String(d.reference || '').trim()),
+  ...S.paiements.filter(p => p.statut === 'validee' && p.mode === 'cheque' && !String(p.reference || '').trim()),
+];
 const canWrite = () => S.level === 'super' || S.level === 'gestionnaire';
 const isSuper = () => S.level === 'super';
 const MODES = {especes:'Espèces', cheque:'Chèque', virement:'Virement'};
@@ -220,6 +334,8 @@ function friendly(err){
   if(/caisse_factures_validee_ck/.test(m)) return 'Pour une facture, il faut le fournisseur, le montant, le projet et la catégorie.';
   if(/caisse_paiements_payeur_ck/.test(m)) return 'Un paiement fait par un intervenant est en espèces : choisis l’intervenant.';
   if(/caisse_paiements_validee_ck/.test(m)) return 'Choisis le fournisseur.';
+  if(/Mois arrêté|arrêter un mois|rouvrir un mois/.test(m)) return m;
+  if(/duplicate key/i.test(m) && /caisse_arretes_mois/.test(m)) return 'Ce mois est déjà arrêté.';
   if(/foreign key|violates.*restrict/i.test(m)) return 'Impossible : des mouvements sont encore liés à cet élément.';
   if(/row-level security|permission denied|42501/i.test(m)) return 'Action non autorisée avec ton niveau d’accès.';
   return 'Erreur : ' + m;
@@ -278,6 +394,7 @@ async function loadAll(){
     q(sb.from('caisse_paiements').select('*').order('date_op', {ascending:false}).order('created_at', {ascending:false})),
   ]);
   S.transferts = transferts; S.fournisseurs = fournisseurs; S.factures = factures; S.paiements = paiements;
+  try { S.arretes = await q(sb.from('caisse_arretes').select('*').order('mois', {ascending:false})); } catch(e){ S.arretes = []; }
   S.actifs = actifs; S.projets = new Map(projets.map(p => [p.id, p])); S.ouvriers = ouvriers; S.categories = cats;
   S.alims = alims; S.avances = avances; S.depenses = depenses; S.soldes = soldes; S.principal = principal;
   S.reglages = (regl && regl.data) || {}; S.people = new Map(people.map(p => [p.id, p]));
@@ -303,13 +420,15 @@ async function refresh(){
 
 /* ---------- rendu ---------- */
 function render(){
-  const nb = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length + S.factures.filter(f => f.statut === 'a_valider').length;
+  const nb = S.depenses.filter(d => d.statut === 'a_valider' && !S.enCours.has(d.id)).length + S.transferts.filter(t => t.statut === 'a_valider' && !S.enCours.has(t.id)).length + S.factures.filter(f => f.statut === 'a_valider').length;
   $('#nbValider').textContent = nb ? String(nb) : '';
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)));
   const v = $('#view');
-  const fn = {valider:viewValider, bord:viewBord, mvt:viewMvt, projets:viewProjets, ouvriers:viewOuvriers, fournisseurs:viewFournisseurs, factures:viewFactures, reglages:viewReglages}[S.tab] || viewBord;
+  const fn = S.recherche.trim() ? viewRecherche
+    : {valider:viewValider, bord:viewBord, mvt:viewMvt, projets:viewProjets, ouvriers:viewOuvriers, fournisseurs:viewFournisseurs, factures:viewFactures, arretes:viewArretes, reglages:viewReglages}[S.tab] || viewBord;
   v.innerHTML = fn();
   bindView();
+  if(S.tab === 'valider' && !S.recherche.trim()) chargerMedias();
 }
 const addButtons = () => canWrite() ? `<div class="acts">
   <button class="btn" type="button" data-new="alim">+ Alimentation caisse</button>
@@ -342,6 +461,13 @@ function alertes(){
   const ech = echeances();
   if(ech.retard.length) out.push({n:'rouge', t:`${ech.retard.length} facture${ech.retard.length > 1 ? 's' : ''} fournisseur${ech.retard.length > 1 ? 's' : ''} en retard : ${dh(ech.retard.reduce((a, f) => a + f.reste, 0))} restent à payer.`, go:'factures-retard'});
   if(ech.bientot.length) out.push({n:'orange', t:`${ech.bientot.length} facture${ech.bientot.length > 1 ? 's arrivent' : ' arrive'} à échéance dans les ${JOURS_ECHEANCE} jours : ${dh(ech.bientot.reduce((a, f) => a + f.reste, 0))}.`});
+  const ch = chequesSansNumero();
+  if(ch.length) out.push({n:'orange', t:`${ch.length} chèque${ch.length > 1 ? 's' : ''} sans numéro (${dh(ch.reduce((a, x) => a + Number(x.montant || 0), 0))}) : à compléter par la facturation ou la gestion.`, go:'cheques'});
+  // Mois précédent pas encore arrêté (à partir du 3 du mois), s'il a eu des mouvements de caisse.
+  const mp = moisPrecedent(moisDe(todayISO()));
+  const actif = [...S.alims, ...S.avances].some(x => moisDe(x.date_op) === mp) || S.depenses.some(x => moisDe(x.date_op) === mp && toucheCaisse('depense', x));
+  if(Number(todayISO().slice(8, 10)) >= 3 && actif && !S.arretes.some(a => moisDe(a.mois) === mp && a.statut === 'cloture'))
+    out.push({n:'bleu', t:`La caisse de ${nomMois(mp)} n’est pas encore arrêtée : compte l’argent et fais l’arrêté du mois.`, go:'arretes'});
   return out;
 }
 // Factures fournisseurs validées qui restent à payer : en retard, ou à échéance dans les 7 jours.
@@ -356,7 +482,7 @@ function echeances(){
 }
 function viewAlertes(){
   const a = alertes(); if(!a.length) return '';
-  const lien = {projets:'Voir les projets', valider:'Ouvrir la file', ouvriers:'Voir les intervenants', 'factures-retard':'Voir les factures en retard'};
+  const lien = {projets:'Voir les projets', valider:'Ouvrir la file', ouvriers:'Voir les intervenants', 'factures-retard':'Voir les factures en retard', cheques:'Voir les chèques', arretes:'Faire l’arrêté'};
   return `<div class="alertes" role="status">${a.map(x => `<div class="alerte ${x.n}"><span aria-hidden="true">${x.n === 'rouge' ? '⚠️' : x.n === 'orange' ? '⏳' : 'ℹ️'}</span><span>${x.t}${x.go ? ` <button class="linkbtn" type="button" data-goto="${x.go}">${lien[x.go]}</button>` : ''}</span></div>`).join('')}</div>`;
 }
 
@@ -369,7 +495,7 @@ function viewBord(){
   const nbVal = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length + S.factures.filter(f => f.statut === 'a_valider').length;
   const rows = S.soldes.filter(s => s.actif || Number(s.avances) || Number(s.depenses)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const ech = echeances(), urgentes = [...ech.retard, ...ech.bientot].sort((a, b) => a.echeance.localeCompare(b.echeance));
-  return `<div class="head"><h2>Tableau de bord</h2>${addButtons()}</div>
+  return `<div class="head"><h2>Tableau de bord</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport du mois</button></div>${addButtons()}</div>
   ${viewAlertes()}
   <div class="kpis">
     <div class="kpi"><div class="l">Caisse principale</div><div class="v ${Number(p.solde) < 0 ? 'neg' : ''}">${dh(p.solde)}</div>
@@ -382,12 +508,53 @@ function viewBord(){
     <div class="kpi"><div class="l">À valider</div><div class="v">${nbVal}</div><div class="s">${nbVal ? '<button class="linkbtn" type="button" data-goto="valider">Ouvrir la file</button>' : 'Rien en attente'}</div></div>
   </div>
   ${urgentes.length ? `<h3>Échéances fournisseurs <span class="muted small">en retard ou dans les ${JOURS_ECHEANCE} jours</span></h3>${lignesFactures(urgentes, ech.et, true)}<div style="height:22px"></div>` : ''}
+  ${viewGraphiques()}
   <h3>Solde par intervenant</h3>
   ${rows.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Intervenant</th><th class="num">Avances reçues</th><th class="num">Dépenses validées</th><th class="num">Solde en main</th><th class="num">À valider</th></tr></thead><tbody>
     ${rows.map(s => `<tr class="row" data-ouvrier="${esc(s.ouvrier_id)}"><td>${esc(s.nom)}${s.actif ? '' : ' <span class="pill p-gray">inactif</span>'}</td><td class="num">${dh(s.avances)}</td><td class="num">${dh(s.depenses)}</td>
       <td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="num">${s.nb_a_valider ? `<span class="pill p-warn">${s.nb_a_valider}</span>` : ''}</td></tr>`).join('')}
   </tbody></table></div><p class="muted small">Un solde négatif veut dire que l’intervenant a avancé de son argent : la société le lui doit.</p>`
   : `<div class="empty">Aucun intervenant pour le moment.${isSuper() ? ' Ajoute-les dans l’onglet <button class="linkbtn" type="button" data-goto="ouvriers">Intervenants</button>.' : ''}</div>`}`;
+}
+
+/* ---------- graphiques : coûts par mois, par catégorie ---------- */
+// Coût = dépenses validées (intervenants et paiements directs) + factures fournisseurs validées,
+// à la date de la dépense ou de la facture (comme le coût des projets).
+function couts(){
+  return [
+    ...S.depenses.filter(d => d.statut === 'validee').map(d => ({date:d.date_op, montant:Number(d.montant || 0), cat:d.categorie_id, projet:d.project_id})),
+    ...S.factures.filter(f => f.statut === 'validee').map(f => ({date:f.date_facture, montant:Number(f.montant || 0), cat:f.categorie_id, projet:f.project_id})),
+  ];
+}
+const dhCourt = v => { const n = Math.round(Number(v) || 0); return n >= 10000 ? (Math.round(n / 100) / 10).toLocaleString('fr-FR') + ' k' : n.toLocaleString('fr-FR'); };
+function viewGraphiques(){
+  const c = couts();
+  if(!c.length) return '';
+  const cur = moisDe(todayISO()), mois = [];
+  for(let m = cur, i = 0; i < 12; i++, m = moisPrecedent(m)) mois.unshift(m);
+  const parMois = new Map(mois.map(m => [m, 0]));
+  c.forEach(x => { const m = moisDe(x.date); if(parMois.has(m)) parMois.set(m, parMois.get(m) + x.montant); });
+  const vals = [...parMois.values()], max = Math.max(...vals, 1), iMax = vals.indexOf(Math.max(...vals));
+  const court = m => MOIS_FR[Number(m.slice(5, 7)) - 1].slice(0, 3) + (m.endsWith('-01') ? ' ' + m.slice(2, 4) : '');
+  const cols = mois.map((m, i) => { const v = parMois.get(m);
+    return `<div class="col ${m === cur ? 'cur' : ''} ${i < 3 ? 'debut' : i > 8 ? 'fin' : ''}" tabindex="0" aria-label="${esc(nomMois(m))} : ${esc(dh(v))}"><span class="tip">${esc(nomMois(m))} · ${esc(dh(v))}${m === cur ? ' (en cours)' : ''}</span>${i === iMax && v ? `<span class="lab">${dhCourt(v)}</span>` : ''}<i style="height:${(v / max * 100).toFixed(1)}%"></i></div>`; }).join('');
+  // Par catégorie, sur la période choisie.
+  const per = {mois:[cur + '-01', 'ce mois'], trois:[moisPrecedent(moisPrecedent(cur)) + '-01', '3 derniers mois'], an:[mois[0] + '-01', '12 derniers mois']};
+  const [depuis] = per[S.statCat] || per.mois;
+  const parCat = new Map();
+  c.filter(x => x.date >= depuis).forEach(x => parCat.set(x.cat || '', (parCat.get(x.cat || '') || 0) + x.montant));
+  const cats = [...parCat.entries()].sort((a, b) => b[1] - a[1]);
+  const top = cats.slice(0, 8), autres = cats.slice(8).reduce((a, x) => a + x[1], 0);
+  if(autres) top.push(['__autres', autres]);
+  const maxC = Math.max(...top.map(x => x[1]), 1), totC = cats.reduce((a, x) => a + x[1], 0);
+  return `<div class="charts">
+    <div class="chart"><h3>Coûts par mois <span class="muted small">12 derniers mois · dépenses + factures validées</span></h3>
+      <div class="cols" role="img" aria-label="Coûts par mois sur 12 mois">${cols}</div>
+      <div class="xlabels" aria-hidden="true">${mois.map(m => `<span>${court(m)}</span>`).join('')}</div></div>
+    <div class="chart"><h3>Par catégorie <span class="seg mini" role="radiogroup" aria-label="Période">${Object.entries(per).map(([k, [, l]]) => `<label><input type="radio" name="statCat" value="${k}" ${S.statCat === k ? 'checked' : ''}>${l}</label>`).join('')}</span></h3>
+      ${top.length ? `<div class="hbars">${top.map(([id, v]) => `<div class="hbar" title="${esc(id === '__autres' ? 'Autres catégories' : catName(id))} : ${esc(dh(v))}"><span class="n">${esc(id === '__autres' ? 'Autres' : id ? catName(id) : 'Sans catégorie')}</span><span class="b"><i style="width:${(v / maxC * 100).toFixed(1)}%"></i></span><span class="v">${dhCourt(v)} · ${Math.round(v / totC * 100)} %</span></div>`).join('')}</div>
+        <p class="muted small" style="margin:10px 0 0">Total ${dh(totC)}</p>` : '<div class="empty">Aucun coût sur cette période.</div>'}</div>
+  </div>`;
 }
 
 function projOptions(selected, opts = {}){
@@ -418,8 +585,8 @@ function doublons(d){
 const STATUTS = {a_valider:'à valider', validee:'validée', rejetee:'rejetée'};
 
 function viewValider(){
-  const list = S.depenses.filter(d => d.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
-  const trs = S.transferts.filter(t => t.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  const list = S.depenses.filter(d => d.statut === 'a_valider' && !S.enCours.has(d.id)).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  const trs = S.transferts.filter(t => t.statut === 'a_valider' && !S.enCours.has(t.id)).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   const fas = S.factures.filter(f => f.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   const head = `<div class="head"><h2>À valider <span class="muted small">${list.length + trs.length + fas.length}</span></h2>${canWrite() && list.length > 1 ? '<div class="acts"><button class="btn ok" type="button" id="validAll">Valider toutes les dépenses complètes</button></div>' : ''}</div>`;
   if(!list.length && !trs.length && !fas.length) return head + '<div class="empty">Rien à valider. Les dépenses, factures et transferts envoyés depuis l’application des intervenants arriveront ici.</div>';
@@ -428,7 +595,8 @@ function viewValider(){
   // et le fournisseur est créé s'il n'existe pas encore.
   const faHtml = fas.length ? `<h3 style="margin:4px 0 10px">Factures fournisseurs <span class="muted small">${fas.length}</span></h3><div class="cards" style="margin-bottom:22px">` + fas.map(f => {
     const nouveau = !f.fournisseur_id;
-    return `<article class="vcard" data-fa="${esc(f.id)}">
+    return `<article class="vcard${f.justificatif ? ' media' : ''}" data-fa="${esc(f.id)}">
+      ${f.justificatif ? vmedia(f.justificatif) : ''}
       <div class="vtop"><strong>🧾 ${esc(ouvName(f.ouvrier_id))}</strong><span class="date muted">reçue le ${fmtDate((f.created_at || '').slice(0, 10))}</span>
         <span class="pill ${f.mode_demande === 'especes' ? 'p-warn' : 'p-info'}">${MODES[f.mode_demande] || '—'}${f.mode_demande === 'especes' ? ' · payée par l’intervenant' : ''}</span>
         ${f.justificatif ? `<button class="linkbtn small" type="button" data-justif="${esc(f.justificatif)}">Voir la facture</button>` : ''}</div>
@@ -452,11 +620,13 @@ function viewValider(){
       ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-tract="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-tract="valider">Valider</button></div>` : ''}
     </article>`).join('') + '</div>' : '';
   if(!list.length) return head + faHtml + trHtml;
-  return head + faHtml + trHtml + (trs.length || fas.length ? '<h3 style="margin:4px 0 10px">Dépenses</h3>' : '') + '<div class="cards">' + list.map(d => {
+  const aide = canWrite() ? `<p class="muted small aide-clavier" style="margin:-4px 0 12px">Raccourcis : <span class="kbd">Ctrl</span>+<span class="kbd">Entrée</span> valide la dépense en cours, <span class="kbd">Alt</span>+<span class="kbd">↓</span> / <span class="kbd">↑</span> passe à la suivante / précédente. Une validation peut être annulée pendant 5 secondes.</p>` : '';
+  return head + faHtml + trHtml + (trs.length || fas.length ? '<h3 style="margin:4px 0 10px">Dépenses</h3>' : '') + aide + '<div class="cards">' + list.map(d => {
     const m = d.message_id ? S.messages.get(d.message_id) : null;
     const src = {app_texte:'Application · texte', app_vocal:'Application · vocal', app_photo:'Application · photo',
       whatsapp_texte:'WhatsApp texte', whatsapp_vocal:'WhatsApp vocal', whatsapp_photo:'WhatsApp photo', saisie:'Saisie', import:'Import'}[d.source] || d.source;
-    return `<article class="vcard" data-id="${esc(d.id)}">
+    return `<article class="vcard${d.justificatif ? ' media' : ''}" data-id="${esc(d.id)}">
+      ${d.justificatif ? vmedia(d.justificatif) : ''}
       <div class="vtop"><strong>${esc(d.payeur === 'direct' ? 'Payé en direct' : ouvName(d.ouvrier_id))}</strong><span class="date muted">${fmtDate(d.date_op)}</span><span class="pill p-info">${esc(src)}</span>
         ${d.justificatif ? `<button class="linkbtn small" type="button" data-justif="${esc(d.justificatif)}">${/_vocal$/.test(d.source) ? '🎤 Écouter le vocal' : 'Voir le justificatif'}</button>` : ''}</div>
       ${m && m.texte ? `<div class="vmsg" dir="auto">${esc(m.texte)}</div>` : (d.libelle ? `<div class="vmsg" dir="auto">${esc(d.libelle)}</div>` : '')}
@@ -472,6 +642,66 @@ function viewValider(){
     </article>`;
   }).join('') + '</div>';
 }
+
+// Justificatif affiché dans la carte (photo, ou lecteur pour un vocal) : liens signés chargés après l'affichage.
+const EXT_IMG = /\.(jpe?g|png|webp|gif)$/i, EXT_AUDIO = /\.(webm|ogg|m4a|mp3|aac|mp4)$/i;
+const vmedia = path => `<div class="vmedia" data-media="${esc(path)}">${EXT_IMG.test(path) || EXT_AUDIO.test(path) ? '<div class="ph">Chargement…</div>' : `<button class="btn sm" type="button" data-justif="${esc(path)}">📎 Ouvrir le fichier</button>`}</div>`;
+const URLS = new Map(); // chemin → {url, t}
+async function chargerMedias(){
+  const boites = [...document.querySelectorAll('#view .vmedia[data-media]')].filter(b => EXT_IMG.test(b.dataset.media) || EXT_AUDIO.test(b.dataset.media));
+  const manque = [...new Set(boites.map(b => b.dataset.media).filter(p => !URLS.has(p) || Date.now() - URLS.get(p).t > 8 * 60e3))];
+  if(manque.length){
+    const r = await S.sb.storage.from('caisse-justificatifs').createSignedUrls(manque, 600);
+    (r.data || []).forEach(x => { if(x.signedUrl) URLS.set(x.path, {url:x.signedUrl, t:Date.now()}); });
+  }
+  boites.forEach(b => {
+    const u = URLS.get(b.dataset.media);
+    if(!u){ b.innerHTML = `<button class="btn sm" type="button" data-justif="${esc(b.dataset.media)}">📎 Ouvrir le justificatif</button>`; return; }
+    b.innerHTML = EXT_AUDIO.test(b.dataset.media) ? `<audio controls preload="none" src="${esc(u.url)}"></audio>`
+      : `<img src="${esc(u.url)}" alt="Justificatif" loading="lazy" data-zoom="${esc(b.dataset.media)}" title="Cliquer pour agrandir">`;
+  });
+}
+
+// Validation différée de 5 secondes, pour pouvoir annuler : la carte disparaît tout de suite,
+// l'enregistrement part à la fin du délai (ou tout de suite si on quitte la page).
+const DIFFERES = new Map(); // id → {timer, faire}
+function differer(id, texte, faire){
+  S.enCours.add(id); render();
+  const lancer = async () => { DIFFERES.delete(id); majToast(); try { await faire(); } finally { S.enCours.delete(id); } };
+  DIFFERES.set(id, {timer:setTimeout(lancer, 5000), lancer, texte, fin:Date.now() + 5000});
+  majToast();
+}
+function annulerDernier(){
+  const ids = [...DIFFERES.keys()]; const id = ids[ids.length - 1]; if(!id) return;
+  clearTimeout(DIFFERES.get(id).timer); DIFFERES.delete(id); S.enCours.delete(id); majToast(); render(); setSync('Annulé : la ligne est revenue dans la file.');
+}
+let toastTick = null;
+function majToast(){
+  const el = $('#toast'), ids = [...DIFFERES.keys()];
+  clearInterval(toastTick);
+  if(!ids.length){ el.hidden = true; return; }
+  const d = DIFFERES.get(ids[ids.length - 1]);
+  const peindre = () => { const s = Math.max(0, Math.ceil((d.fin - Date.now()) / 1000)); el.innerHTML = `<span>${esc(d.texte)}${ids.length > 1 ? ` <span class="t">(+${ids.length - 1})</span>` : ''}</span><span class="t">${s} s</span><button type="button" id="toastAnnuler">Annuler</button>`; $('#toastAnnuler').onclick = annulerDernier; };
+  peindre(); el.hidden = false; toastTick = setInterval(peindre, 500);
+}
+window.addEventListener('pagehide', () => { DIFFERES.forEach(d => { clearTimeout(d.timer); d.lancer(); }); });
+window.addEventListener('beforeunload', e => { if(DIFFERES.size){ e.preventDefault(); e.returnValue = ''; } });
+// Clavier dans « À valider » : Ctrl+Entrée valide la carte en cours, Alt+↓/↑ change de carte.
+document.addEventListener('keydown', e => {
+  if(S.tab !== 'valider' || S.recherche || dlg.open) return;
+  const card = document.activeElement && document.activeElement.closest && document.activeElement.closest('#view .vcard');
+  if((e.ctrlKey || e.metaKey) && e.key === 'Enter' && card){
+    const b = card.querySelector('[data-act="valider"],[data-tract="valider"],[data-faact="valider"]'); if(b){ e.preventDefault(); b.click(); }
+    return;
+  }
+  if(e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
+    const cards = [...document.querySelectorAll('#view .vcard')]; if(!cards.length) return;
+    e.preventDefault();
+    let i = card ? cards.indexOf(card) + (e.key === 'ArrowDown' ? 1 : -1) : 0;
+    i = Math.max(0, Math.min(cards.length - 1, i));
+    const champ = cards[i].querySelector('input:not([disabled]),select:not([disabled])'); if(champ){ champ.focus(); cards[i].scrollIntoView({block:'nearest', behavior:'smooth'}); }
+  }
+});
 
 function movements(){
   const rows = [];
@@ -493,7 +723,8 @@ function movements(){
 function filteredMovements(){
   const f = S.f;
   return movements().filter(r => (!f.du || r.date >= f.du) && (!f.au || r.date <= f.au) && (!f.type || r.k === f.type)
-    && (!f.projet || r.projet === f.projet) && (!f.ouvrier || r.ouvrier === f.ouvrier || r.ouvrier2 === f.ouvrier) && (!f.cat || r.cat === f.cat) && (!f.statut || r.statut === f.statut) && (!f.mode || r.mode === f.mode));
+    && (!f.projet || r.projet === f.projet) && (!f.ouvrier || r.ouvrier === f.ouvrier || r.ouvrier2 === f.ouvrier) && (!f.cat || r.cat === f.cat) && (!f.statut || r.statut === f.statut) && (!f.mode || r.mode === f.mode)
+    && (f.ref !== 'manquant' || (r.mode === 'cheque' && !String(r.ref || '').trim())));
 }
 const STATUT = {validee:['Validée', 'p-ok'], a_valider:['À valider', 'p-warn'], rejetee:['Rejetée', 'p-bad']};
 function viewMvt(){
@@ -509,9 +740,10 @@ function viewMvt(){
     <select data-f="cat" aria-label="Catégorie"><option value="">Toutes les catégories</option>${S.categories.map(c => `<option value="${esc(c.id)}" ${f.cat === c.id ? 'selected' : ''}>${esc(c.nom)}</option>`).join('')}</select>
     <select data-f="statut" aria-label="Statut"><option value="">Tous les statuts</option>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${f.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <select data-f="mode" aria-label="Mode de paiement"><option value="">Tous les modes</option>${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${f.mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select data-f="ref" aria-label="Numéro de chèque"><option value="">N° de chèque : tous</option><option value="manquant" ${f.ref === 'manquant' ? 'selected' : ''}>Chèques sans numéro</option></select>
     <button class="btn sm" type="button" id="resetF">Effacer les filtres</button>
   </div>
-  ${rows.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>Type</th><th>Intervenant</th><th>Projet</th><th>Catégorie</th><th>Libellé</th><th class="num">Entrée</th><th class="num">Sortie</th><th>Statut</th></tr></thead><tbody>
+  ${rows.length ? `<div class="tscroll"><table class="grid" id="mvtTable"><thead><tr><th>Date</th><th>Type</th><th>Intervenant</th><th>Projet</th><th>Catégorie</th><th>Libellé</th><th class="num">Entrée</th><th class="num">Sortie</th><th>Statut</th></tr></thead><tbody>
   ${rows.map(r => `<tr class="row" data-edit="${r.k}:${esc(r.id)}"><td class="date">${fmtDate(r.date)}</td><td>${esc(r.type)}</td><td>${r.ouvrier ? esc(ouvName(r.ouvrier)) : '<span class="muted">—</span>'}</td>
     <td>${r.projet ? esc(projName(r.projet)) : '<span class="muted">—</span>'}</td><td>${r.cat ? esc(catName(r.cat)) : '<span class="muted">—</span>'}</td><td dir="auto">${esc(r.libelle || '')}${r.raw.justificatif ? ' 📎' : ''}</td>
     <td class="num">${r.entree ? dh(r.entree) : ''}</td><td class="num">${r.sortie ? dh(r.sortie) : ''}</td><td><span class="pill ${STATUT[r.statut][1]}">${STATUT[r.statut][0]}</span></td></tr>`).join('')}
@@ -618,6 +850,202 @@ function viewFactures(){
     <select data-ff="etat" aria-label="État"><option value="">Tous les états</option>${Object.entries(ETAT).map(([k, [l]]) => `<option value="${k}" ${f.etat === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
   </div>
   ${list.length ? lignesFactures(list, et, true) + `<p class="muted small">Factures validées : ${dh(tm)} · reste à payer ${dh(tr)}</p>` : '<div class="empty">Aucune facture pour ces filtres.</div>'}`;
+}
+
+/* ---------- arrêtés de caisse mensuels ---------- */
+function viewArretes(){
+  const cur = moisDe(todayISO());
+  const aFaire = [];
+  // Mois avec des mouvements de caisse, du premier au mois en cours, pas encore clôturés.
+  const dates = [...S.alims, ...S.avances].map(x => x.date_op).concat(S.depenses.filter(x => toucheCaisse('depense', x)).map(x => x.date_op), S.paiements.filter(x => toucheCaisse('paiement', x)).map(x => x.date_op)).filter(Boolean).sort();
+  if(dates.length) for(let m = moisDe(dates[0]); m < cur; m = moisSuivant(m)) if(!S.arretes.some(a => moisDe(a.mois) === m && a.statut === 'cloture')) aFaire.push(m);
+  return `<div class="head"><h2>Arrêtés de caisse</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport du mois</button>${canWrite() ? '<button class="btn primary" type="button" data-arreter>🔒 Arrêter un mois</button>' : ''}</div></div>
+  <p class="muted small" style="margin-top:-6px">En fin de mois, compte l’argent de la caisse : l’outil compare au solde calculé. Une fois le mois arrêté, ses mouvements en espèces (alimentations, avances, paiements directs et fournisseurs en espèces) ne peuvent plus être ajoutés, modifiés ni supprimés, même par le super admin, sauf s’il rouvre le mois.</p>
+  ${aFaire.length ? `<div class="alertes"><div class="alerte bleu"><span aria-hidden="true">ℹ️</span><span>Pas encore arrêté : ${aFaire.map(m => canWrite() ? `<button class="linkbtn" type="button" data-arreter="${m}">${esc(nomMois(m))}</button>` : esc(nomMois(m))).join(', ')}.</span></div></div>` : ''}
+  ${S.arretes.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Mois</th><th class="num">Solde calculé</th><th class="num">Argent compté</th><th class="num">Écart</th><th>État</th><th>Arrêté par</th><th>Note</th><th></th></tr></thead><tbody>
+    ${S.arretes.map(a => { const e = Number(a.ecart); return `<tr><td>${esc(nomMois(moisDe(a.mois)))}</td><td class="num">${dh(a.solde_theorique)}</td><td class="num">${dh(a.solde_compte)}</td>
+      <td class="num ${e < 0 ? 'neg' : ''}">${e === 0 ? '<span class="pill p-ok">Juste</span>' : (e > 0 ? '+' : '') + dh(e)}</td>
+      <td>${a.statut === 'cloture' ? '<span class="pill p-ok">🔒 Clôturé</span>' : `<span class="pill p-warn" title="Rouvert par ${esc(personName(a.rouvert_par))} le ${a.rouvert_le ? new Date(a.rouvert_le).toLocaleString('fr-FR') : ''}">Rouvert</span>`}</td>
+      <td class="small">${esc(personName(a.arrete_par) || '—')}<div class="muted">${new Date(a.arrete_le).toLocaleDateString('fr-FR')}</div></td><td class="small" dir="auto">${esc(a.note)}</td>
+      <td>${a.statut === 'cloture' && isSuper() ? `<button class="btn sm" type="button" data-rouvrir="${esc(a.id)}">Rouvrir</button>` : ''}${a.statut === 'rouvert' && canWrite() ? `<button class="btn sm primary" type="button" data-arreter="${esc(moisDe(a.mois))}">Arrêter à nouveau</button>` : ''}</td></tr>`; }).join('')}
+  </tbody></table></div><p class="muted small">Écart = argent compté − solde calculé. Négatif : il manque de l’argent dans la caisse.</p>`
+  : '<div class="empty">Aucun arrêté pour le moment.</div>'}`;
+}
+function ouvrirArrete(moisChoisi){
+  const cur = moisDe(todayISO());
+  const clos = new Set(S.arretes.filter(a => a.statut === 'cloture').map(a => moisDe(a.mois)));
+  const choix = []; for(let m = cur, i = 0; i < 12; i++, m = moisPrecedent(m)) if(!clos.has(m)) choix.push(m);
+  if(!choix.length){ setSync('Tous les mois récents sont déjà arrêtés.'); return; }
+  const defaut = moisChoisi && choix.includes(moisChoisi) ? moisChoisi : (choix.find(m => m < cur) || choix[0]);
+  form.innerHTML = `<h3>🔒 Arrêté de caisse</h3>
+    <label class="f"><span>Mois</span><select name="mois">${choix.map(m => `<option value="${m}" ${m === defaut ? 'selected' : ''}>${esc(nomMois(m))}${m === cur ? ' (en cours)' : ''}</option>`).join('')}</select></label>
+    <div class="kpi"><div class="l" id="arTheoL"></div><div class="v" id="arTheo">…</div><div class="s">Alimentations − avances − paiements directs et fournisseurs en espèces, jusqu’au dernier jour du mois.</div></div>
+    <label class="f"><span>Argent compté dans la caisse (DH)</span><input type="number" name="compte" min="0" step="0.01" inputmode="decimal" required></label>
+    <p class="small" id="arEcart" style="margin:0"></p>
+    <label class="f"><span>Note (explication d’un écart…)</span><textarea name="note" rows="2"></textarea></label>
+    <p class="muted small" style="margin:0">Après l’arrêté, plus aucun mouvement en espèces de ce mois ne pourra être ajouté, modifié ou supprimé, sauf si le super admin rouvre le mois.</p>
+    <p class="err" id="dlgErr" role="alert"></p>
+    <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit" id="dlgSave">Arrêter le mois</button></div>`;
+  let theo = null;
+  const fin = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+  const majEcart = () => {
+    const c = form.compte.value, el = $('#arEcart');
+    if(c === '' || theo == null){ el.textContent = ''; return; }
+    const e = Math.round((Number(c) - theo) * 100) / 100;
+    el.innerHTML = e === 0 ? '<span class="pill p-ok">La caisse est juste</span>' : `Écart : <b class="${e < 0 ? 'neg' : ''}">${e > 0 ? '+' : ''}${esc(dh(e))}</b> ${e < 0 ? '(il manque de l’argent)' : '(il y a plus d’argent que prévu)'}`;
+  };
+  const majTheo = async () => {
+    const m = form.mois.value; theo = null; $('#arTheo').textContent = '…';
+    $('#arTheoL').textContent = `Solde calculé au ${fmtDate(fin(m))}`;
+    const r = await S.sb.rpc('caisse_solde_au', {p_fin:fin(m)});
+    theo = r.error || r.data == null ? soldeCaisseAu(fin(m)) : Number(r.data);
+    if(form.mois && form.mois.value === m){ $('#arTheo').textContent = dh(theo); majEcart(); }
+  };
+  form.onchange = e => { if(e.target.name === 'mois') majTheo(); };
+  form.oninput = e => { if(e.target.name === 'compte') majEcart(); };
+  form.onclick = null;
+  $('#dlgCancel').onclick = () => dlg.close();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const m = form.mois.value, c = form.compte.value, err = $('#dlgErr');
+    if(c === '' || !(Number(c) >= 0)){ err.textContent = 'Indique l’argent compté.'; return; }
+    if(!confirm(`Arrêter la caisse de ${nomMois(m)} ? Ses mouvements en espèces seront verrouillés.`)) return;
+    $('#dlgSave').disabled = true;
+    const ex = S.arretes.find(a => moisDe(a.mois) === m);
+    const row = {solde_compte:Number(c), note:form.note.value.trim(), statut:'cloture'};
+    const r = ex ? await S.sb.from('caisse_arretes').update(row).eq('id', ex.id) : await S.sb.from('caisse_arretes').insert({...row, mois:m + '-01'});
+    $('#dlgSave').disabled = false;
+    if(r.error){ err.textContent = friendly(r.error); return; }
+    dlg.close(); await refresh(); setSync(`Caisse de ${nomMois(m)} arrêtée.`);
+  };
+  if(!dlg.open) dlg.showModal();
+  majTheo(); form.compte.focus();
+}
+
+/* ---------- recherche globale ---------- */
+const sansAccents = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function surligne(texte, q){
+  const t = String(texte || ''), i = sansAccents(t).indexOf(sansAccents(q));
+  return i < 0 || !q ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length));
+}
+function viewRecherche(){
+  const q = S.recherche.trim(), nq = sansAccents(q);
+  const brut = q.replace(/\s/g, '').replace(',', '.');
+  const nombre = /^\d+(\.\d+)?$/.test(brut) ? Number(brut) : null;
+  const memeMontant = v => nombre != null && v != null && Math.abs(Number(v) - nombre) < 0.005;
+  const contient = (...xs) => xs.some(x => sansAccents(x).includes(nq));
+  const mvts = movements().filter(r => memeMontant(r.entree || r.sortie || r.montantTr)
+    || contient(r.type, r.libelle, r.ref, r.fournisseur, r.ouvrier && ouvName(r.ouvrier), r.ouvrier2 && ouvName(r.ouvrier2), r.projet && projName(r.projet), r.cat && catName(r.cat), fmtDate(r.date)));
+  const facts = S.factures.filter(f => memeMontant(f.montant) || contient(f.numero, fourName(f.fournisseur_id), f.fournisseur_nom, f.project_id && projName(f.project_id), f.note));
+  const fours = S.fournisseurs.filter(f => contient(f.nom, f.ice, f.telephone, f.rib, f.note));
+  const ouvs = S.ouvriers.filter(o => contient(o.nom, o.telephone));
+  const n = mvts.length + facts.length + fours.length + ouvs.length;
+  const MAX = 50;
+  return `<div class="head"><h2>Recherche « ${esc(q)} » <span class="muted small">${n} résultat${n > 1 ? 's' : ''}</span></h2><div class="acts"><button class="btn" type="button" id="rechercheFin">Fermer la recherche</button></div></div>
+  ${!n ? `<div class="empty">Rien trouvé. Essaie un montant (ex. 1200), un nom de fournisseur, un n° de facture ou de chèque.</div>` : ''}
+  ${fours.length ? `<div class="res-group"><h3>Fournisseurs <span class="muted small">${fours.length}</span></h3><div class="tscroll"><table class="grid"><tbody>${fours.slice(0, MAX).map(f => `<tr class="row" data-fsel-r="${esc(f.id)}"><td>${surligne(f.nom, q)}</td><td class="muted">${f.ice ? 'ICE ' + surligne(f.ice, q) : ''}</td><td class="muted">${surligne(f.telephone, q)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+  ${facts.length ? `<div class="res-group"><h3>Factures <span class="muted small">${facts.length}</span></h3>${lignesFactures(facts.slice(0, MAX), etatFactures(), true)}</div>` : ''}
+  ${mvts.length ? `<div class="res-group"><h3>Mouvements <span class="muted small">${mvts.length}${mvts.length > MAX ? ` · ${MAX} premiers` : ''}</span></h3><div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>Type</th><th>Intervenant</th><th>Projet</th><th>Libellé</th><th class="num">Montant</th><th>Statut</th></tr></thead><tbody>
+    ${mvts.slice(0, MAX).map(r => `<tr class="row" data-edit="${r.k}:${esc(r.id)}"><td class="date">${fmtDate(r.date)}</td><td>${surligne(r.type, q)}</td><td>${r.ouvrier ? surligne(ouvName(r.ouvrier), q) : '—'}</td><td>${r.projet ? surligne(projName(r.projet), q) : '—'}</td>
+      <td dir="auto">${surligne(r.libelle, q)}</td><td class="num">${dh(r.entree || r.sortie || r.montantTr)}</td><td><span class="pill ${STATUT[r.statut][1]}">${STATUT[r.statut][0]}</span></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+  ${ouvs.length ? `<div class="res-group"><h3>Intervenants <span class="muted small">${ouvs.length}</span></h3><div class="tscroll"><table class="grid"><tbody>${ouvs.map(o => `<tr class="row" data-ouvrier="${esc(o.id)}"><td>${surligne(o.nom, q)}</td><td class="muted">${surligne(o.telephone, q)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+}
+let rechTimer = null;
+$('#recherche').addEventListener('input', e => {
+  clearTimeout(rechTimer);
+  $('#rechercheX').hidden = !e.target.value;
+  rechTimer = setTimeout(() => { S.recherche = e.target.value; render(); }, 200);
+});
+$('#recherche').addEventListener('keydown', e => { if(e.key === 'Escape') finRecherche(); });
+$('#rechercheX').addEventListener('click', () => finRecherche());
+function finRecherche(){ $('#recherche').value = ''; $('#rechercheX').hidden = true; S.recherche = ''; render(); }
+
+/* ---------- rapport du mois (à enregistrer en PDF) ---------- */
+function ouvrirRapport(){
+  const cur = moisDe(todayISO()), choix = [];
+  for(let m = cur, i = 0; i < 12; i++, m = moisPrecedent(m)) choix.push(m);
+  form.innerHTML = `<h3>📄 Rapport du mois</h3>
+    <label class="f"><span>Mois</span><select name="mois">${choix.map((m, i) => `<option value="${m}" ${i === (Number(todayISO().slice(8, 10)) < 10 ? 1 : 0) ? 'selected' : ''}>${esc(nomMois(m))}${m === cur ? ' (en cours)' : ''}</option>`).join('')}</select></label>
+    <p class="muted small" style="margin:0">Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » dans la fenêtre d’impression.</p>
+    <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le rapport</button></div>`;
+  form.onchange = null; form.oninput = null; form.onclick = null;
+  $('#dlgCancel').onclick = () => dlg.close();
+  form.onsubmit = e => { e.preventDefault(); const m = form.mois.value; dlg.close(); rapportMois(m); };
+  if(!dlg.open) dlg.showModal();
+}
+function rapportMois(m){
+  const d0 = m + '-01', d1 = moisSuivant(m) + '-01', dans = d => d >= d0 && d < d1;
+  const veille = new Date(Date.parse(d0) - 864e5).toISOString().slice(0, 10), finM = new Date(Date.parse(d1) - 864e5).toISOString().slice(0, 10);
+  const somme = (l, f = x => Number(x.montant || 0)) => l.reduce((a, x) => a + f(x), 0);
+  const alims = S.alims.filter(x => dans(x.date_op)), avs = S.avances.filter(x => dans(x.date_op));
+  const depDirEsp = S.depenses.filter(x => dans(x.date_op) && x.statut === 'validee' && toucheCaisse('depense', x));
+  const payEsp = S.paiements.filter(x => dans(x.date_op) && x.statut === 'validee' && toucheCaisse('paiement', x));
+  const horsCaisse = S.depenses.filter(x => dans(x.date_op) && x.statut === 'validee' && x.payeur === 'direct' && x.mode !== 'especes')
+    .concat(S.paiements.filter(x => dans(x.date_op) && x.statut === 'validee' && x.payeur === 'caisse' && x.mode !== 'especes'));
+  const debut = soldeCaisseAu(veille), fin = soldeCaisseAu(finM);
+  const arr = S.arretes.find(a => moisDe(a.mois) === m);
+  const c = couts().filter(x => dans(x.date || ''));
+  const grouper = (l, k) => { const g = new Map(); l.forEach(x => g.set(x[k] || '', (g.get(x[k] || '') || 0) + x.montant)); return [...g.entries()].sort((a, b) => b[1] - a[1]); };
+  const parProjet = grouper(c, 'projet'), parCat = grouper(c, 'cat'), totC = somme(c);
+  // Intervenants : mouvements du mois et solde à la fin du mois (même calcul que la vue des soldes).
+  const soldeOuv = (id, avant) => somme(S.avances.filter(x => x.ouvrier_id === id && x.date_op < avant))
+    - somme(S.depenses.filter(x => x.ouvrier_id === id && x.payeur === 'ouvrier' && x.statut === 'validee' && x.date_op < avant))
+    + somme(S.transferts.filter(x => x.vers_ouvrier_id === id && x.statut === 'validee' && x.date_op < avant))
+    - somme(S.transferts.filter(x => x.de_ouvrier_id === id && x.statut === 'validee' && x.date_op < avant))
+    - somme(S.paiements.filter(x => x.ouvrier_id === id && x.payeur === 'ouvrier' && x.statut === 'validee' && x.date_op < avant));
+  const ouvs = S.ouvriers.map(o => ({o, av:somme(avs.filter(x => x.ouvrier_id === o.id)),
+    dep:somme(S.depenses.filter(x => x.ouvrier_id === o.id && x.payeur === 'ouvrier' && x.statut === 'validee' && dans(x.date_op)))
+      + somme(S.paiements.filter(x => x.ouvrier_id === o.id && x.payeur === 'ouvrier' && x.statut === 'validee' && dans(x.date_op))),
+    fin:soldeOuv(o.id, d1)})).filter(x => x.av || x.dep || Math.abs(x.fin) >= 0.01);
+  const factsM = S.factures.filter(f => f.statut === 'validee' && dans(f.date_facture)), paysM = S.paiements.filter(p => p.statut === 'validee' && dans(p.date_op));
+  const ech = echeances(), ch = chequesSansNumero();
+  const attente = S.depenses.filter(x => x.statut === 'a_valider' && dans(x.date_op));
+  const tr = (cells, cls = '') => `<tr class="${cls}">${cells.map((x, i) => `<td${i && typeof x === 'number' ? ' class="n"' : ''}>${typeof x === 'number' ? esc(dh(x)) : x}</td>`).join('')}</tr>`;
+  const table = (head, rows, foot) => `<table><thead><tr>${head.map((h, i) => `<th${i && /DH|Montant|Solde|Reçu|Dépensé|Total|Payé|Reste/.test(h) ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table>`;
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Caisse Clic Event · ${esc(nomMois(m))}</title>
+  <style>
+    @page{size:A4;margin:14mm}
+    body{font:12px/1.45 "Segoe UI",system-ui,sans-serif;color:#1C2321;margin:0}
+    header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0F6B66;padding-bottom:8px;margin-bottom:14px}
+    header img{height:44px} h1{font-size:20px;margin:0} h2{font-size:14px;margin:18px 0 6px;color:#0F6B66;break-after:avoid}
+    .muted{color:#65706C;font-size:11px}
+    table{width:100%;border-collapse:collapse;margin-bottom:4px;break-inside:auto} tr{break-inside:avoid}
+    th{text-align:left;font-weight:600;color:#65706C;font-size:10.5px;border-bottom:1px solid #C9D1CE;padding:4px 6px}
+    td{padding:4px 6px;border-bottom:1px solid #E0E5E3} .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+    tfoot td{font-weight:700;border-top:1px solid #1C2321} tr.fort td{font-weight:700}
+    .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .kpi{border:1px solid #E0E5E3;border-radius:8px;padding:8px 10px}
+    .kpi b{display:block;font-size:16px} .neg{color:#B3362A}
+    .imprimer{position:fixed;top:10px;right:10px;padding:8px 14px;border-radius:8px;border:0;background:#0F6B66;color:#fff;font-weight:600;cursor:pointer}
+    @media print{.imprimer{display:none}}
+  </style></head><body>
+  <button class="imprimer" onclick="window.print()">Enregistrer en PDF / Imprimer</button>
+  <header><div><h1>Rapport de caisse · ${esc(nomMois(m))}</h1><div class="muted">Du ${fmtDate(d0)} au ${fmtDate(finM)} · édité le ${new Date().toLocaleString('fr-FR')}</div></div><img src="${esc(new URL('logo-clic-events.png', location.href).href)}" alt="Clic Events"></header>
+  <div class="kpis">
+    <div class="kpi"><span class="muted">Caisse au début du mois</span><b>${esc(dh(debut))}</b></div>
+    <div class="kpi"><span class="muted">Caisse à la fin du mois</span><b class="${fin < 0 ? 'neg' : ''}">${esc(dh(fin))}</b></div>
+    <div class="kpi"><span class="muted">Coût du mois (dépenses + factures)</span><b>${esc(dh(totC))}</b></div>
+  </div>
+  <h2>Caisse principale (espèces)</h2>
+  ${table(['', 'Montant DH'], [tr(['Solde au début du mois', debut]), tr(['+ Alimentations (' + alims.length + ')', somme(alims)]), tr(['− Avances aux intervenants (' + avs.length + ')', -somme(avs)]),
+    tr(['− Paiements directs en espèces (' + depDirEsp.length + ')', -somme(depDirEsp)]), tr(['− Paiements fournisseurs en espèces (' + payEsp.length + ')', -somme(payEsp)]), tr(['Solde à la fin du mois', fin], 'fort')])}
+  <div class="muted">${arr ? `Arrêté ${arr.statut === 'cloture' ? 'clôturé' : 'rouvert'} : argent compté ${esc(dh(arr.solde_compte))}, écart ${esc(dh(arr.ecart))}${arr.note ? ' (' + esc(arr.note) + ')' : ''}.` : 'Mois non arrêté.'}
+    ${horsCaisse.length ? ` Hors caisse : ${esc(dh(somme(horsCaisse)))} payés par chèque ou virement (${horsCaisse.length}).` : ''}</div>
+  <h2>Coût par projet</h2>
+  ${parProjet.length ? table(['Projet', 'Montant DH', '%'], parProjet.map(([p, v]) => tr([esc(p ? projName(p) : 'Sans projet'), v, `<span class="n">${Math.round(v / totC * 100)} %</span>`])), tr(['Total', totC, ''])) : '<p class="muted">Aucun coût ce mois.</p>'}
+  <h2>Coût par catégorie</h2>
+  ${parCat.length ? table(['Catégorie', 'Montant DH', '%'], parCat.map(([k, v]) => tr([esc(k ? catName(k) : 'Sans catégorie'), v, `<span class="n">${Math.round(v / totC * 100)} %</span>`])), tr(['Total', totC, ''])) : '<p class="muted">Aucun coût ce mois.</p>'}
+  <h2>Intervenants</h2>
+  ${ouvs.length ? table(['Intervenant', 'Reçu (avances) DH', 'Dépensé DH', 'Solde fin de mois DH'], ouvs.map(x => tr([esc(x.o.nom), x.av, x.dep, x.fin]))) : '<p class="muted">Aucun mouvement.</p>'}
+  ${attente.length ? `<div class="muted">${attente.length} dépense${attente.length > 1 ? 's' : ''} de ce mois encore à valider (${esc(dh(somme(attente)))}) : non comptée${attente.length > 1 ? 's' : ''}.</div>` : ''}
+  <h2>Fournisseurs</h2>
+  ${table(['', 'Montant DH'], [tr(['Factures du mois (' + factsM.length + ')', somme(factsM)]), tr(['Paiements du mois (' + paysM.length + ')', somme(paysM)]),
+    tr([`Reste à payer à ce jour (${ech.aPayer.length} facture${ech.aPayer.length > 1 ? 's' : ''}${ech.retard.length ? ', dont ' + ech.retard.length + ' en retard' : ''})`, ech.total], 'fort')])}
+  ${ch.length ? `<h2>Chèques sans numéro (${ch.length})</h2>${table(['Date', 'Bénéficiaire', 'Montant DH'], ch.map(x => tr([fmtDate(x.date_op), esc(x.fournisseur_id ? fourName(x.fournisseur_id) : (x.libelle || 'Paiement direct')), Number(x.montant || 0)])))}` : ''}
+  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));<\/script>
+  </body></html>`;
+  const w = window.open('', '_blank');
+  if(!w){ setSync('Le navigateur a bloqué l’ouverture du rapport : autorise les fenêtres pour ce site.', true); return; }
+  w.document.open(); w.document.write(html); w.document.close();
 }
 
 /* ---------- lien personnel vers l'application intervenant ---------- */
@@ -746,7 +1174,23 @@ function bindView(){
   v.onclick = async e => {
     const t = e.target;
     const go = t.closest('[data-goto]');
-    if(go){ if(go.dataset.goto === 'factures-retard'){ S.ff = {fournisseur:'', projet:'', etat:'retard'}; setTab('factures'); } else setTab(go.dataset.goto); return; }
+    if(go){
+      if(go.dataset.goto === 'factures-retard'){ S.ff = {fournisseur:'', projet:'', etat:'retard'}; setTab('factures'); }
+      else if(go.dataset.goto === 'cheques'){ S.f = {du:'', au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'validee', mode:'cheque', ref:'manquant'}; setTab('mvt'); }
+      else setTab(go.dataset.goto);
+      return;
+    }
+    if(t.closest('[data-rapport]')){ ouvrirRapport(); return; }
+    if(t.id === 'rechercheFin'){ finRecherche(); return; }
+    const fr = t.closest('[data-fsel-r]'); if(fr){ S.fsel = fr.dataset.fselR; setTab('fournisseurs'); return; }
+    const im = t.closest('[data-zoom]'); if(im){ openJustif(im.dataset.zoom); return; }
+    const ra = t.closest('[data-rouvrir]');
+    if(ra){
+      const a = S.arretes.find(x => x.id === ra.dataset.rouvrir); if(!a) return;
+      if(!confirm(`Rouvrir la caisse de ${nomMois(moisDe(a.mois))} ? Les mouvements en espèces de ce mois pourront de nouveau être modifiés, jusqu’au prochain arrêté.`)) return;
+      ra.disabled = true; await run(S.sb.from('caisse_arretes').update({statut:'rouvert'}).eq('id', a.id), 'Mois rouvert.'); return;
+    }
+    const ar = t.closest('[data-arreter]'); if(ar){ ouvrirArrete(ar.dataset.arreter || ''); return; }
     const li = t.closest('[data-lien]'); if(li){ ouvrirLien(li.dataset.lien); return; }
     const nw = t.closest('[data-new]'); if(nw){ openForm(nw.dataset.new); return; }
     const j = t.closest('[data-justif]'); if(j){ openJustif(j.dataset.justif); return; }
@@ -761,11 +1205,12 @@ function bindView(){
     const tra = t.closest('[data-tract]');
     if(tra){
       const id = tra.closest('[data-tr]').dataset.tr, tr = S.transferts.find(x => x.id === id); if(!tr) return;
+      const qui = `${ouvName(tr.de_ouvrier_id)} → ${ouvName(tr.vers_ouvrier_id)}`;
       if(tra.dataset.tract === 'valider'){
-        tra.disabled = true; await run(S.sb.from('caisse_transferts').update({statut:'validee'}).eq('id', id), 'Transfert validé.');
+        differer(id, `Transfert validé : ${dh(tr.montant)} · ${qui}`, () => run(S.sb.from('caisse_transferts').update({statut:'validee'}).eq('id', id), 'Transfert validé.'));
       } else {
         if(!confirm('Rejeter ce transfert ? Il ne comptera dans le solde d’aucun des deux intervenants.')) return;
-        tra.disabled = true; await run(S.sb.from('caisse_transferts').update({statut:'rejetee'}).eq('id', id), 'Transfert rejeté.');
+        differer(id, `Transfert rejeté · ${qui}`, () => run(S.sb.from('caisse_transferts').update({statut:'rejetee'}).eq('id', id), 'Transfert rejeté.'));
       }
       return;
     }
@@ -775,13 +1220,19 @@ function bindView(){
       const vals = {}; card.querySelectorAll('[data-k]').forEach(i => { vals[i.dataset.k] = i.value; });
       const patch = {montant:vals.montant ? Number(vals.montant) : null, project_id:vals.project_id || null, categorie_id:vals.categorie_id || null, libelle:vals.libelle || ''};
       if(act.dataset.act === 'edit'){ openForm('depense', id, patch); return; }
+      // Carte suivante à reprendre au clavier après la validation.
+      const suivante = card.nextElementSibling && card.nextElementSibling.dataset.id;
+      const reprendre = () => { if(!suivante) return; const c = document.querySelector(`#view .vcard[data-id="${CSS.escape(suivante)}"]`); const f = c && c.querySelector('input:not([disabled]),select:not([disabled])'); if(f) f.focus({preventScroll:true}); };
+      const qui = d.payeur === 'direct' ? 'paiement direct' : ouvName(d.ouvrier_id);
       if(act.dataset.act === 'valider'){
         if(!(patch.montant > 0) || !patch.project_id || !patch.categorie_id){ setSync('Pour valider, il faut un montant, un projet et une catégorie.', true); return; }
-        act.disabled = true; await run(S.sb.from('caisse_depenses').update({...patch, statut:'validee'}).eq('id', id), 'Dépense validée.');
+        differer(id, `Dépense validée : ${dh(patch.montant)} · ${qui}`, () => run(S.sb.from('caisse_depenses').update({...patch, statut:'validee'}).eq('id', id), 'Dépense validée.'));
+        reprendre();
       }
       if(act.dataset.act === 'rejeter'){
         if(!confirm('Rejeter cette dépense ? Elle ne comptera ni dans le solde de l’intervenant ni dans le coût du projet.')) return;
-        act.disabled = true; await run(S.sb.from('caisse_depenses').update({...patch, statut:'rejetee'}).eq('id', id), 'Dépense rejetée.');
+        differer(id, `Dépense rejetée · ${qui}`, () => run(S.sb.from('caisse_depenses').update({...patch, statut:'rejetee'}).eq('id', id), 'Dépense rejetée.'));
+        reprendre();
       }
       return;
     }
@@ -794,7 +1245,7 @@ function bindView(){
       for(const c of cards){ const r = await S.sb.from('caisse_depenses').update({montant:Number(c.vals.montant), project_id:c.vals.project_id, categorie_id:c.vals.categorie_id, libelle:c.vals.libelle || '', statut:'validee'}).eq('id', c.id); if(r.error) ko++; }
       await refresh(); setSync(ko ? `${cards.length - ko} validée(s), ${ko} en erreur.` : `${cards.length} dépense(s) validée(s).`, !!ko); return;
     }
-    if(t.id === 'resetF'){ S.f = {du:'', au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:''}; render(); return; }
+    if(t.id === 'resetF'){ S.f = {du:'', au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:'', ref:''}; render(); return; }
     if(t.id === 'exportXlsx'){ exportXlsx(t); return; }
     // réglages
     if(t.id === 'accesAdd'){
@@ -832,10 +1283,15 @@ function bindView(){
     if(t.dataset.f !== undefined){ S.f[t.dataset.f] = t.value; render(); const again = v.querySelector(`[data-f="${t.dataset.f}"]`); if(again) again.focus(); return; }
     if(t.dataset.k === 'fournisseur_id' && t.closest('[data-fa]')){ t.closest('[data-fa]').querySelector('[data-nouveau]').hidden = t.value !== '__new'; return; }
     if(t.dataset.ff !== undefined){ S.ff[t.dataset.ff] = t.value; render(); const again = v.querySelector(`[data-ff="${t.dataset.ff}"]`); if(again) again.focus(); return; }
+    if(t.name === 'statCat'){ S.statCat = t.value; LS.set('caisse.statCat', t.value); render(); return; }
     if(t.dataset.accesNiveau){ await run(S.sb.from('caisse_acces').update({niveau:t.value}).eq('person_id', t.dataset.accesNiveau), 'Niveau modifié.'); }
   };
 }
-function setTab(tab){ S.tab = tab; LS.set('caisse.tab', tab); render(); window.scrollTo({top:0}); }
+function setTab(tab){
+  S.tab = tab; LS.set('caisse.tab', tab);
+  if(S.recherche){ S.recherche = ''; $('#recherche').value = ''; $('#rechercheX').hidden = true; }
+  render(); window.scrollTo({top:0});
+}
 function normPhone(s){
   let n = String(s || '').replace(/[\s.\-()]/g, '');
   if(!n) return '';
@@ -961,8 +1417,10 @@ function openForm(kind, id, override){
   // Un mouvement enregistré ne se modifie / supprime que par le super admin ;
   // le gestionnaire traite seulement ce qui est encore « à valider ». Fiches fournisseurs : la gestion les modifie.
   const enAttente = ['depense', 'transfert', 'facture', 'paiement'].includes(kind) && cur.statut === 'a_valider';
-  const editable = kind === 'fournisseur' ? canWrite() : kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite();
-  const verrou = id && kind !== 'ouvrier' && kind !== 'fournisseur' && !editable && canWrite();
+  // Mois arrêté : un mouvement en espèces de ce mois ne bouge plus (même pour le super admin, tant que le mois n'est pas rouvert).
+  const clos = !!id && toucheCaisse(kind, cur) && moisClos(cur.date_op);
+  const editable = !clos && (kind === 'fournisseur' ? canWrite() : kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite());
+  const verrou = id && kind !== 'ouvrier' && kind !== 'fournisseur' && !editable && canWrite() && !clos;
   const dis = editable ? '' : 'disabled';
   let title = '', body = '';
   const dateF = `<label class="f"><span>Date</span><input type="date" name="date_op" required value="${esc(cur.date_op || todayISO())}" ${dis}></label>`;
@@ -1051,8 +1509,9 @@ function openForm(kind, id, override){
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>`;
   }
   const by = cur.created_by ? `<span class="muted small">Saisi par ${esc(personName(cur.created_by) || '—')}</span>` : '';
-  form.innerHTML = `<h3>${esc(title)}</h3>${body}${verrou ? '<p class="muted small" style="margin:0">🔒 Mouvement enregistré : seul le super admin peut le modifier ou le supprimer.</p>' : ''}<p class="err" id="dlgErr" role="alert"></p>
+  form.innerHTML = `<h3>${esc(title)}</h3>${body}${verrou ? '<p class="muted small" style="margin:0">🔒 Mouvement enregistré : seul le super admin peut le modifier ou le supprimer.</p>' : ''}${clos ? `<p class="muted small" style="margin:0">🔒 La caisse de ${esc(nomMois(moisDe(cur.date_op)))} est arrêtée : ce mouvement ne peut plus être modifié${isSuper() ? ' (rouvre le mois dans l’onglet Arrêtés si besoin)' : ''}.</p>` : ''}<p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts">${id && editable && isSuper() ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}${by}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
+  form.oninput = null;
   form.onchange = e => {
     if(e.target.name === 'payeur'){ form.querySelector('#fOuvrier').hidden = e.target.value === 'direct'; form.querySelector('#fMode').hidden = e.target.value !== 'direct'; }
     if(e.target.name === 'mode'){ form.querySelector('#fRef').hidden = e.target.value === 'especes'; form.querySelector('#fRefL').textContent = (e.target.value === 'virement' ? 'Référence du virement' : 'N° de chèque') + ' (peut être ajouté plus tard)'; }
@@ -1239,6 +1698,7 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_avances'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_alimentations'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_messages'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'caisse_arretes'}, scheduleReload)
     .subscribe();
 })();
 })();

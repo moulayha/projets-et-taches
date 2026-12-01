@@ -119,6 +119,24 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
 .gros-ok{font-size:90px;text-align:center;margin-top:10px}
 .lu{font-size:15px;color:var(--muted);text-align:center}
 
+/* hors réseau, notifications, relevé */
+.reseau{background:var(--warn-bg);color:var(--warn);border:2px solid #E9B98F;border-radius:16px;padding:10px 14px;margin-bottom:12px;font-size:16px;font-weight:700}
+.notif{display:flex;align-items:center;gap:10px;background:var(--accent-soft);border-radius:16px;padding:10px 12px;margin-bottom:12px;font-size:16px}
+.notif span{flex:1}
+.notif button{background:var(--accent);color:#fff;border-radius:12px;padding:10px 14px;font-weight:800;white-space:nowrap}
+.lien{display:flex;align-items:center;gap:10px;width:100%;background:var(--surface);border:2px solid var(--line);border-radius:16px;padding:10px 14px;margin-bottom:12px;font-size:17px;font-weight:700;text-align:start}
+.lien .c{margin-inline-start:auto;color:var(--accent);font-size:15px}
+.ligne.attend{border-style:dashed;border-color:#E9B98F;background:#FFFBF7}
+.ligne .q{font-size:15px;color:#fff;background:var(--accent);border-radius:12px;padding:6px 10px;font-weight:800}
+.moisnav{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.moisnav button{width:56px;height:56px;border-radius:50%;background:var(--surface);border:2px solid var(--line);font-size:24px}
+.moisnav button:disabled{opacity:.3}
+.moisnav b{font-size:22px}
+.bilan{background:var(--surface);border:2px solid var(--line);border-radius:20px;padding:6px 16px}
+.bilan .r{display:flex;justify-content:space-between;gap:10px;font-size:19px;padding:10px 0;border-bottom:1px solid var(--line)}
+.bilan .r:last-child{border-bottom:0;font-weight:800;font-size:22px}
+.bilan .plus{color:var(--ok)} .bilan .moins{color:var(--bad)}
+
 .message{position:fixed;inset-inline:14px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;background:#1C2321;color:#fff;border-radius:16px;padding:14px 16px;font-size:18px;text-align:center}
 .erreur{text-align:center;padding:40px 20px}
 .erreur .e{font-size:80px}
@@ -135,6 +153,9 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
     <div class="v"><span class="num" id="soldeV">0</span> <small>درهم</small></div>
     <div class="a" id="attente" hidden></div>
   </section>
+  <div class="reseau" id="reseau" role="status" hidden></div>
+  <div class="notif" id="notif" hidden><span>🔔 بغيتي نعلموك ملي توصل بالفلوس ولا يترفض شي مصروف؟</span><button type="button" id="pushBtn">فعّل</button></div>
+  <button class="lien" id="btnReleve" type="button"><span style="font-size:24px">📅</span>الحساب ديال الشهر<span class="c">شوف ◀</span></button>
   <div id="aConfirmer"></div>
   <button class="projet" id="projetBtn" type="button">
     <span class="i">📁</span>
@@ -235,6 +256,15 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
   <button class="grand-btn rouge" type="button" id="annulerOk">❌ غلط، لغيها</button>
 </div></div>
 
+<!-- Relevé du mois -->
+<div class="plein" id="pReleve" hidden><div class="ecran">
+  <div class="titre">📅 الحساب ديال الشهر</div>
+  <div class="moisnav"><button type="button" id="moisPrec" aria-label="الشهر اللي فات">▶</button><b id="moisNom" class="num"></b><button type="button" id="moisSuiv" aria-label="الشهر الجاي">◀</button></div>
+  <div class="bilan" id="bilan"></div>
+  <div id="releveLignes"></div>
+  <button class="grand-btn gris" type="button" data-fermer>✖ رجوع</button>
+</div></div>
+
 <!-- Lien absent ou désactivé -->
 <main class="ecran erreur" id="sansLien" hidden>
   <div class="e">🔒</div>
@@ -245,6 +275,7 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
 <div class="message" id="message" role="status" hidden></div>
 
 <script src="config.js"></script>
+<script src="app-file.js"></script>
 <script>
 (function(){
 'use strict';
@@ -262,15 +293,22 @@ const m = location.hash.match(/t=([0-9a-f]{64})/);
 if(m){ LS.set('caisse_jeton', m[1]); history.replaceState(null, '', location.pathname); }
 const JETON = LS.get('caisse_jeton');
 
-const S = { moi:null, projet:LS.get('caisse_projet'), dernier:null, montant:'' };
+const S = { moi:null, projet:LS.get('caisse_projet'), dernier:null, montant:'', file:[], horsReseau:false };
+const F = window.LakisFile;
+// La file d'attente (et le service worker) ont besoin du lien pour envoyer plus tard.
+if(JETON && F){ F.regler('jeton', JETON).catch(() => {}); F.regler('api', API).catch(() => {}); }
 
-async function api(action, corps){
+// Un envoi qui ne répond pas (réseau très faible) est abandonné après « delai » ms et gardé :
+// grâce à sa clé, le renvoyer ne crée pas de doublon.
+async function api(action, corps, delai){
   const opts = {method:'POST', headers:{'x-caisse-jeton':JETON}};
   if(corps instanceof FormData) opts.body = corps;
   else if(corps){ opts.body = JSON.stringify(corps); opts.headers['Content-Type'] = 'application/json'; }
-  let r;
+  let r, minuterie;
+  if(delai && window.AbortController){ const c = new AbortController(); opts.signal = c.signal; minuterie = setTimeout(() => c.abort(), delai); }
   try { r = await fetch(API + '?action=' + action, opts); }
   catch(e){ throw new Error('reseau'); }
+  finally { clearTimeout(minuterie); }
   const d = await r.json().catch(() => ({}));
   if(r.status === 401 || d.erreur === 'lien'){ sansLien(); throw new Error('lien'); }
   if(!r.ok && !d.erreur) throw new Error('serveur');
@@ -296,10 +334,19 @@ function sansLien(){
 }
 
 // ---------- accueil
+// Sans réseau, l'application montre le dernier état reçu (gardé sur le téléphone).
 async function charger(){
+  await chargerFile();
   try {
-    S.moi = await api('moi');
-  } catch(e){ erreurReseau(e); return; }
+    S.moi = await api('moi', null, 20000);
+    S.horsReseau = false;
+    LS.set('caisse_moi', JSON.stringify(S.moi));
+  } catch(e){
+    if(e.message !== 'reseau'){ erreurReseau(e); return; }
+    S.horsReseau = true;
+    if(!S.moi){ try { S.moi = JSON.parse(LS.get('caisse_moi') || 'null'); } catch(_){ S.moi = null; } }
+    if(!S.moi){ majReseau(); message('📶 ماكاينش الريزو. عاود من بعد.'); return; }
+  }
   const d = S.moi;
   $('#accueil').hidden = false;
   $('#nom').textContent = d.nom;
@@ -314,7 +361,65 @@ async function charger(){
   afficherProjet();
   afficherAConfirmer();
   afficherHisto();
+  majReseau();
+  majNotif();
+  if(!S.horsReseau && S.file.length) viderFile();
 }
+
+// ---------- hors réseau : ce qui attend sur le téléphone
+const jourMaroc = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Casablanca'}).format(new Date());
+const nouvelleCle = () => (crypto.randomUUID ? crypto.randomUUID()
+  : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''));
+async function chargerFile(){ try { S.file = F ? await F.lister() : []; } catch(e){ S.file = []; } }
+function majReseau(){
+  const n = S.file.length, el = $('#reseau');
+  el.hidden = !S.horsReseau && !n;
+  el.textContent = S.horsReseau
+    ? `📶 ماكاينش الريزو${n ? ` · ${n} كيتسناو، غادي يتصيفطو بوحدهم ملي يرجع الريزو` : ' · هادا آخر حساب وصلنا'}`
+    : `⏳ كنصيفطو ${n} اللي كانو كيتسناو…`;
+}
+// Garde un envoi sur le téléphone ; il partira tout seul quand le réseau reviendra.
+async function garder(it){
+  if(!F) throw new Error('reseau');
+  await F.ajouter(it);
+  // Envoi automatique au retour du réseau, même application fermée (sans bloquer l'écran).
+  if('serviceWorker' in navigator) navigator.serviceWorker.ready.then(reg => reg.sync && reg.sync.register('lakis-envoi')).catch(() => {});
+  S.horsReseau = true;
+  await chargerFile();
+  fermer();
+  message('📶 ماكاينش الريزو. تحفظ ف التيليفون، وغادي يتصيفط بوحدو ملي يرجع الريزو.', 6000);
+  if(S.moi){ afficherHisto(); majReseau(); }
+}
+let vidage = false;
+async function viderFile(){
+  if(vidage || !F) return;
+  vidage = true;
+  try {
+    const r = await F.vider();
+    const n = r.resultats.filter(x => x.ok).length;
+    if(r.horsReseau) S.horsReseau = true;
+    if(n){ message(n === 1 ? '✅ تصيفط اللي كان كيتسنى الريزو' : `✅ تصيفطو ${n} اللي كانو كيتسناو الريزو`, 5000); vidage = false; await charger(); return n; }
+    await chargerFile(); if(S.moi){ afficherHisto(); majReseau(); }
+  } catch(e){ /* on réessaiera */ }
+  vidage = false;
+}
+const ETIQ = {vocal:'🎤 أوديو', photo:'📷 تصويرة', texte:'✍️ ', facture:'🧾 فاتورة'};
+function ligneFile(it){
+  const quoi = it.action === 'transferer' ? `💸 عطيتي ل${esc(it.nom || '')}`
+    : it.action === 'facture' ? ETIQ.facture + ' ' + (MODE_AR[it.champs.mode] || '')
+    : it.champs.type === 'texte' ? ETIQ.texte + esc(String(it.champs.texte || '').slice(0, 30)) : ETIQ[it.champs.type] || '';
+  const m = it.action === 'transferer' ? `<span class="m num">-${fmt(it.champs.montant)}</span>` : '';
+  return `<div class="ligne attend"><span class="s">📶</span><span class="t"><b dir="auto">${quoi}</b><span>كيتسنى الريزو · <span class="num">${it.jour.slice(8, 10)}/${it.jour.slice(5, 7)}</span></span></span>${m}
+    <button class="x" type="button" data-oublier="${esc(it.cle)}">❌</button></div>`;
+}
+window.addEventListener('online', async () => { S.horsReseau = false; if(!(await viderFile())) charger(); });
+window.addEventListener('offline', () => { S.horsReseau = true; majReseau(); });
+setInterval(() => { if(S.file.length && navigator.onLine !== false) viderFile(); }, 30000);
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  const d = e.data || {};
+  if(d.type === 'file' && d.n){ message(d.n === 1 ? '✅ تصيفط اللي كان كيتسنى الريزو' : `✅ تصيفطو ${d.n} اللي كانو كيتسناو الريزو`, 5000); charger(); }
+  if(d.type === 'maj') charger();
+});
 
 // Argent reçu d'un collègue : à confirmer (✅ توصلت) ou à refuser (❌ لا).
 function afficherAConfirmer(){
@@ -338,10 +443,11 @@ function afficherProjet(){
 
 function afficherHisto(){
   const h = S.moi.historique || [];
-  if(!h.length){ $('#histo').innerHTML = '<div class="vide">ما كاين والو باقي</div>'; return; }
+  const attend = S.file.slice().reverse().map(ligneFile).join('');
+  if(!h.length && !attend){ $('#histo').innerHTML = '<div class="vide">ما كاين والو باقي</div>'; return; }
   const icone = {a_valider:'⏳', validee:'✅', rejetee:'❌'};
   const date = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
-  $('#histo').innerHTML = h.map(x => x.genre === 'facture'
+  $('#histo').innerHTML = attend + h.map(x => x.genre === 'facture'
     // Facture envoyée : en espèces elle baisse le solde (−) ; par chèque ou virement, montant neutre.
     ? `<div class="ligne"><span class="s">${icone[x.statut] || '•'}</span><span class="t"><b dir="auto">🧾 ${esc(x.fournisseur || 'فاتورة')}</b><span>${MODE_AR[x.mode] || ''} · <span class="num">${date(x.date)}</span></span></span>
         <span class="m num">${x.montant != null ? (x.mode === 'especes' ? '-' : '') + fmt(x.montant) : '؟'}</span>
@@ -355,12 +461,26 @@ function afficherHisto(){
         <span class="m num ${x.sens === 'recu' ? 'plus' : ''}">${x.sens === 'recu' ? '+' : '-'}${fmt(x.montant)}</span>
         ${x.retirable ? `<button class="x" type="button" data-retirer="${esc(x.id)}">❌</button>` : ''}</div>`
     : `<div class="ligne"><span class="s">${icone[x.statut] || '•'}</span><span class="t"><b dir="auto">${esc(x.quoi || '—')}</b><span>${esc(x.projet)} · <span class="num">${date(x.date)}</span></span></span>
-        <span class="m num">${x.montant != null ? '-' + fmt(x.montant) : '؟'}</span>
+        ${x.montant == null && x.annulable && !S.horsReseau ? `<button class="q" type="button" data-completer="${esc(x.id)}">💰 شحال؟</button>` : `<span class="m num">${x.montant != null ? '-' + fmt(x.montant) : '؟'}</span>`}
         ${x.annulable ? `<button class="x" type="button" data-annuler="${esc(x.id)}">❌</button>` : ''}</div>`).join('');
 }
 
 $('#maj').onclick = charger;
 $('#histo').onclick = async e => {
+  const ou = e.target.closest('[data-oublier]');
+  if(ou){
+    if(!confirm('نلغيو هادي؟ ما غاديش تتصيفط.')) return;
+    try { await F.retirer(ou.dataset.oublier); } catch(err){}
+    await chargerFile(); afficherHisto(); majReseau(); message('❌ تلغات');
+    return;
+  }
+  const co = e.target.closest('[data-completer]');
+  if(co){
+    // Dépense arrivée sans montant (par ex. envoyée hors réseau) : l'intervenant le donne au pavé.
+    S.dernier = {ids:[co.dataset.completer]}; S.pave = {mode:'depense'}; S.montant = ''; majPave();
+    $('#titreMontant').textContent = '💰 شحال؟'; montrer('pMontant');
+    return;
+  }
   const af = e.target.closest('[data-annuler-facture]');
   if(af){
     if(!confirm('نلغيو هاد الفاتورة؟')) return;
@@ -416,17 +536,18 @@ $('#listeProjets').onclick = async e => {
 };
 
 // ---------- envoi commun
-async function envoyer(type, champs){
-  if(!S.projet){ return ouvrirProjets(() => envoyer(type, champs)); }
-  const f = new FormData();
-  f.append('type', type);
-  f.append('project_id', S.projet);
-  // Un fichier s'ajoute avec son nom ; un texte, sans (sinon FormData refuse).
-  Object.entries(champs).forEach(([k, v]) => { if(v[1] !== undefined) f.append(k, v[0], v[1]); else f.append(k, v[0]); });
+// « fichier » : [blob, nom] pour une photo ou un vocal ; « texte » pour un texte.
+// Sans réseau (ou s'il ne répond pas), l'envoi est gardé sur le téléphone et partira plus tard.
+async function envoyer(type, {texte, fichier} = {}){
+  if(!S.projet){ return ouvrirProjets(() => envoyer(type, {texte, fichier})); }
+  const it = {cle:nouvelleCle(), action:'envoyer', t:Date.now(), jour:jourMaroc(),
+    champs:{type, project_id:S.projet, ...(texte ? {texte} : {})},
+    blob:fichier ? fichier[0] : null, nomFichier:fichier ? fichier[1] : null};
+  if(navigator.onLine === false) return garder(it);
   montrer('pAttente');
   let r;
-  try { r = await api('envoyer', f); }
-  catch(e){ fermer(); erreurReseau(e); return; }
+  try { r = await api('envoyer', F.corps(it, false).form, 120000); }
+  catch(e){ if(e.message === 'reseau') return garder(it); fermer(); erreurReseau(e); return; }
   if(r.erreur){
     fermer();
     message(r.erreur === 'pas_compris' ? '🤔 ما فهمتش. قول الشي والثمن، مثال: مزوط 200' : '⚠️ وقع مشكل. عاود.', 5000);
@@ -464,13 +585,17 @@ $('#pave').onclick = async e => {
     if(!(Number(S.montant) > 0)) return;
     montrer('pAttente');
     if(S.pave && S.pave.mode === 'transfert'){
+      const it = {cle:nouvelleCle(), action:'transferer', t:Date.now(), jour:jourMaroc(), nom:S.pave.nom,
+        champs:{vers:S.pave.vers, montant:Number(S.montant)}};
+      S.pave = null;
+      if(navigator.onLine === false) return garder(it);
       try {
-        const r = await api('transferer', {vers:S.pave.vers, montant:Number(S.montant)});
+        const r = await api('transferer', {...it.champs, cle:it.cle, cree_le:it.jour}, 30000);
         fermer();
         if(r.ok) message(`✅ تسجل: عطيتي ${fmt(r.montant)} درهم ل${r.vers}. ⏳ كيتسنى ${r.vers} يأكد.`, 6000);
         else message('⚠️ وقع مشكل. عاود.');
-        S.pave = null; charger();
-      } catch(err){ montrer('pMontant'); erreurReseau(err); }
+        charger();
+      } catch(err){ if(err.message === 'reseau') return garder(it); fermer(); erreurReseau(err); }
       return;
     }
     try { suite(await api('completer', {ids:S.dernier.ids, montant:Number(S.montant)})); }
@@ -486,7 +611,7 @@ $('#btnTexte').onclick = () => { $('#texte').value = ''; montrer('pTexte'); setT
 $('#envoyerTexte').onclick = () => {
   const t = $('#texte').value.trim();
   if(!t){ $('#texte').focus(); return; }
-  envoyer('texte', {texte:[t]});
+  envoyer('texte', {texte:t});
 };
 
 // ---------- photo (réduite avant l'envoi : plus rapide sur un réseau faible)
@@ -515,11 +640,12 @@ $('#btnFacture').onclick = () => { if(!S.projet) return ouvrirProjets(() => mont
 $('#pMode').onclick = e => { const b = e.target.closest('[data-mode]'); if(b) ouvrirPhoto({mode:b.dataset.mode}); };
 async function envoyerFacture(blob){
   const fa = S.facture; S.facture = null;
-  const f = new FormData();
-  f.append('mode', fa.mode); f.append('project_id', S.projet || ''); f.append('fichier', blob, 'facture.jpg');
+  const it = {cle:nouvelleCle(), action:'facture', t:Date.now(), jour:jourMaroc(),
+    champs:{mode:fa.mode, project_id:S.projet || ''}, blob, nomFichier:'facture.jpg'};
+  if(navigator.onLine === false) return garder(it);
   let r;
-  try { r = await api('facture', f); }
-  catch(e){ fermer(); erreurReseau(e); return; }
+  try { r = await api('facture', F.corps(it, false).form, 120000); }
+  catch(e){ if(e.message === 'reseau') return garder(it); fermer(); erreurReseau(e); return; }
   if(r.erreur || !r.ok){ fermer(); message(r.erreur === 'interdit' ? '🔒 ماعندكش الحق تصيفط الفواتير.' : '⚠️ وقع مشكل. عاود.', 5000); return; }
   S.dernier = {facture:r.id};
   const p = (S.moi.projets || []).find(x => x.id === S.projet);
@@ -589,6 +715,65 @@ $('#stopVocal').onclick = () => {
     envoyer('vocal', {fichier:[blob, 'vocal.' + (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm')]});
   };
   r.stop();
+};
+
+// ---------- relevé du mois : solde au début, ce qui est rentré, ce qui est sorti, solde à la fin
+const MOIS_AR = ['يناير','فبراير','مارس','أبريل','ماي','يونيو','يوليوز','غشت','شتنبر','أكتوبر','نونبر','دجنبر'];
+const moisDecale = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+async function ouvrirReleve(mois){
+  S.releveMois = mois || jourMaroc().slice(0, 7);
+  const [y, m] = S.releveMois.split('-').map(Number);
+  $('#moisNom').textContent = MOIS_AR[m - 1] + ' ' + y;
+  $('#moisSuiv').disabled = S.releveMois >= jourMaroc().slice(0, 7);
+  $('#bilan').innerHTML = '<div class="roue" style="margin:20px auto;width:48px;height:48px;border-width:6px"></div>';
+  $('#releveLignes').innerHTML = '';
+  montrer('pReleve');
+  let r;
+  try { r = await api('releve', {mois:S.releveMois}, 20000); }
+  catch(e){ $('#bilan').innerHTML = `<div class="vide">${e.message === 'reseau' ? '📶 ماكاينش الريزو. عاود من بعد.' : '⚠️ وقع مشكل. عاود.'}</div>`; return; }
+  if(r.mois !== S.releveMois) return;
+  $('#bilan').innerHTML =
+    `<div class="r"><span>💼 كان عندك ف الأول</span><b class="num">${fmt(r.solde_debut)}</b></div>`
+    + `<div class="r"><span>📥 دخلو</span><b class="num plus">+${fmt(r.entrees)}</b></div>`
+    + `<div class="r"><span>📤 خرجو</span><b class="num moins">-${fmt(r.sorties)}</b></div>`
+    + `<div class="r"><span>${r.solde_fin < 0 ? '🔴 كتسال لشركة' : '💰 بقا عندك'}</span><b class="num">${fmt(Math.abs(r.solde_fin))} درهم</b></div>`;
+  const IC = {avance:'💵', depense:'🧾', recu:'📥', donne:'💸', paiement:'🧾'};
+  const QUOI = l => l.genre === 'avance' ? 'توصلتي بالفلوس' : l.genre === 'recu' ? 'عطاك ' + l.quoi : l.genre === 'donne' ? 'عطيتي ل' + l.quoi
+    : l.genre === 'paiement' ? 'خلصتي ' + l.quoi : (l.quoi || 'مصروف');
+  $('#releveLignes').innerHTML = (r.attente > 0 ? `<div class="reseau">⏳ <span class="num">${fmt(r.attente)}</span> درهم ديال المصاريف ديال هاد الشهر باقي كتسنى التأكيد (ما محسوباش هنا)</div>` : '')
+    + (r.lignes.length ? r.lignes.slice().reverse().map(l =>
+      `<div class="ligne"><span class="s">${IC[l.genre] || '•'}</span><span class="t"><b dir="auto">${esc(QUOI(l))}</b><span>${l.projet ? esc(l.projet) + ' · ' : ''}<span class="num">${l.date.slice(8, 10)}/${l.date.slice(5, 7)}</span></span></span>
+        <span class="m num ${l.montant > 0 ? 'plus' : ''}">${l.montant > 0 ? '+' : '-'}${fmt(Math.abs(l.montant))}</span></div>`).join('')
+      : '<div class="vide">ما كاين حتى حركة ف هاد الشهر</div>');
+}
+$('#btnReleve').onclick = () => ouvrirReleve();
+$('#moisPrec').onclick = () => ouvrirReleve(moisDecale(S.releveMois, -1));
+$('#moisSuiv').onclick = () => { if(S.releveMois < jourMaroc().slice(0, 7)) ouvrirReleve(moisDecale(S.releveMois, 1)); };
+
+// ---------- notifications (avance reçue, dépense refusée, argent d'un collègue à confirmer)
+const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function majNotif(){
+  $('#notif').hidden = !pushPossible() || Notification.permission === 'denied' || S.horsReseau
+    || (Notification.permission === 'granted' && LS.get('caisse_push') === '1');
+}
+function cleOctets(b64){
+  const s = (b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+$('#pushBtn').onclick = async () => {
+  const b = $('#pushBtn'); if(b.disabled) return; b.disabled = true; b.textContent = '…';
+  try {
+    if(await Notification.requestPermission() !== 'granted'){ message('🔕 خاصك تسمح بالتنبيهات ف التيليفون.', 5000); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const {cle} = await api('push_cle');
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:cleOctets(cle)});
+    const r = await api('push_abonner', {sub:sub.toJSON()});
+    if(!r.ok) throw new Error('serveur');
+    LS.set('caisse_push', '1');
+    message('🔔 التنبيهات خدامة', 4000);
+  } catch(e){ erreurReseau(e); }
+  finally { b.disabled = false; b.textContent = 'فعّل'; majNotif(); }
 };
 
 // ---------- démarrage

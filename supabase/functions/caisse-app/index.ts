@@ -14,6 +14,14 @@
 //   retirer    → { id } : celui qui donne supprime un transfert pas encore confirmé
 //   facture    → (multipart) photo d'une facture + mode (especes/cheque/virement) + projet → facture « à valider »
 //   annuler_facture → { id } : supprime une facture encore à valider, envoyée il y a moins de 3 h
+//   releve     → { mois: "AAAA-MM" } : relevé du mois (solde au début, entrées, sorties, solde à la fin)
+//   push_cle / push_abonner { sub } / push_desabonner { endpoint } : notifications du téléphone
+//   push_evenement → appelée par la base (en-tête x-push-secret) : avance reçue, dépense ou
+//                    facture refusée, argent d'un collègue à confirmer → notification à l'intervenant
+//
+// Hors réseau : l'application garde l'envoi sur le téléphone et le renvoie plus tard avec
+// « cle » (clé unique de l'envoi : un envoi répété ne crée jamais de doublon), « cree_le »
+// (jour où l'intervenant l'a fait) et « differe » (pas de question en retour possible).
 //
 // Secrets : ANTHROPIC_API_KEY (lecture des messages et tickets), GROQ_API_KEY (vocaux).
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
@@ -23,6 +31,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
+import webpush from "npm:web-push@3.6.7";
 
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 // Le modèle le moins cher (choix de l'utilisateur).
@@ -56,11 +65,20 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
 
+  const action = new URL(req.url).searchParams.get("action");
+  // Appel de la base (déclencheur + pg_net) : pas de jeton d'intervenant, un secret partagé.
+  if (action === "push_evenement") {
+    try { return await pushEvenement(req); }
+    catch (e) { console.error("push_evenement", String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
+  }
+
   const ouv = await intervenant(req.headers.get("x-caisse-jeton"));
   if (!ouv) return json({ erreur: "lien" }, 401);
 
-  const action = new URL(req.url).searchParams.get("action");
   try {
+    if (action === "push_cle") return json({ cle: (await vapid()).vapid_public });
+    if (action === "push_abonner") return json(await pushAbonner(ouv, await req.json()));
+    if (action === "push_desabonner") return json(await pushDesabonner(ouv, await req.json()));
     if (action === "moi") return json(await moi(ouv));
     if (action === "envoyer") return json(await envoyerDepense(ouv, await req.formData()));
     if (action === "completer") return json(await completer(ouv, await req.json()));
@@ -70,6 +88,7 @@ Deno.serve(async (req) => {
     if (action === "retirer") return json(await retirer(ouv, await req.json()));
     if (action === "facture") return json(await envoyerFacture(ouv, await req.formData()));
     if (action === "annuler_facture") return json(await annulerFacture(ouv, await req.json()));
+    if (action === "releve") return json(await releve(ouv, await req.json().catch(() => ({}))));
     return json({ erreur: "action" }, 400);
   } catch (e) {
     console.error(action, String((e as Error)?.message ?? e));
@@ -183,14 +202,20 @@ async function envoyerDepense(ouv: Ouvrier, f: FormData) {
   const texteSaisi = String(f.get("texte") ?? "").trim().slice(0, 1000) || null;
   const projetChoisi = String(f.get("project_id") ?? "") || null;
   const fichier = f.get("fichier");
+  const cle = cleValide(f.get("cle"));
+  const differe = f.get("differe") === "1";
+
+  // Envoi déjà reçu (renvoyé après une coupure de réseau) : même résultat, rien de nouveau.
+  if (cle) { const mid = await messageExistant(ouv, cle); if (mid) return await dejaDepense(mid); }
 
   const projets = await chargerProjets();
   const projectId = projetChoisi && projets.some((p) => p.id === projetChoisi) ? projetChoisi : null;
 
   // Message brut (trace de ce que l'intervenant a envoyé).
   const { data: msg, error } = await sb.from("caisse_messages")
-    .insert({ canal: "app", telephone: ouv.telephone, ouvrier_id: ouv.id, type, texte: texteSaisi, profil_nom: ouv.nom })
+    .insert({ canal: "app", telephone: ouv.telephone, ouvrier_id: ouv.id, type, texte: texteSaisi, profil_nom: ouv.nom, cle_client: cle })
     .select("id").single();
+  if (error?.code === "23505" && cle) { const mid = await messageExistant(ouv, cle); if (mid) return await dejaDepense(mid); }
   if (error) throw error;
 
   let media: { path: string; mime: string; bytes: Uint8Array } | null = null;
@@ -221,7 +246,8 @@ async function envoyerDepense(ouv: Ouvrier, f: FormData) {
 
   const categories = await chargerCategories();
   const source = `app_${type}`;
-  const aujourdhui = dateMaroc(new Date());
+  // Le jour où l'intervenant a fait l'envoi (il peut arriver plus tard, après une coupure de réseau).
+  const aujourdhui = dateValide(String(f.get("cree_le") ?? ""), dateMaroc(new Date()));
   let analyse: Analyse | null = null;
   try {
     if (lu || type === "photo") analyse = await analyser(lu, type === "photo" ? media : null, projets, categories, aujourdhui, type === "vocal");
@@ -230,8 +256,9 @@ async function envoyerDepense(ouv: Ouvrier, f: FormData) {
   }
   await sb.from("caisse_messages").update({ analyse_ia: analyse ?? { erreur: "non lu" } }).eq("id", msg.id);
 
-  // Texte incompris : on ne crée rien, l'application redemande.
-  if (type === "texte" && (!analyse || !analyse.depenses.length)) return { erreur: "pas_compris" };
+  // Texte incompris : on ne crée rien, l'application redemande. Envoi différé (hors réseau) :
+  // personne à qui redemander, la ligne est créée sans montant et la caisse la complète.
+  if (type === "texte" && !differe && (!analyse || !analyse.depenses.length)) return { erreur: "pas_compris" };
 
   const catParNom = new Map(categories.map((c) => [c.nom.toLowerCase(), c.id]));
   const projetIA = analyse?.projet_id && projets.some((p) => p.id === analyse!.projet_id) ? analyse.projet_id : null;
@@ -330,9 +357,15 @@ async function transferer(ouv: Ouvrier, corps: any) {
   if (!vers || vers === ouv.id) return { erreur: "collegue" };
   const { data: c } = await sb.from("caisse_ouvriers").select("id, nom, actif").eq("id", vers).maybeSingle();
   if (!c || !c.actif) return { erreur: "collegue" };
+  const cle = cleValide(corps?.cle);
+  const jour = dateValide(String(corps?.cree_le ?? ""), dateMaroc(new Date()));
   const { data, error } = await sb.from("caisse_transferts")
-    .insert({ de_ouvrier_id: ouv.id, vers_ouvrier_id: vers, montant, statut: "a_valider", source: "app", note: "Déclaré dans l'application" })
+    .insert({ de_ouvrier_id: ouv.id, vers_ouvrier_id: vers, montant, statut: "a_valider", source: "app", note: "Déclaré dans l'application", cle_client: cle, date_op: jour })
     .select("id").single();
+  if (error?.code === "23505" && cle) {
+    const { data: t } = await sb.from("caisse_transferts").select("id").eq("de_ouvrier_id", ouv.id).eq("cle_client", cle).maybeSingle();
+    if (t) return { ok: true, id: t.id, vers: c.nom, montant, deja: true };
+  }
   if (error) throw error;
   return { ok: true, id: data.id, vers: c.nom, montant };
 }
@@ -377,10 +410,13 @@ async function envoyerFacture(ouv: Ouvrier, f: FormData) {
   const fichier = f.get("fichier");
   if (!(fichier instanceof File) || !fichier.size) return { erreur: "fichier" };
   if (fichier.size > MEDIA_MAX) return { erreur: "trop_gros" };
+  const cle = cleValide(f.get("cle"));
+  if (cle) { const mid = await messageExistant(ouv, cle); if (mid) return await dejaFacture(mid, mode); }
 
   const { data: msg, error } = await sb.from("caisse_messages")
-    .insert({ canal: "app", telephone: ouv.telephone, ouvrier_id: ouv.id, type: "photo", texte: "Facture fournisseur", profil_nom: ouv.nom })
+    .insert({ canal: "app", telephone: ouv.telephone, ouvrier_id: ouv.id, type: "photo", texte: "Facture fournisseur", profil_nom: ouv.nom, cle_client: cle })
     .select("id").single();
+  if (error?.code === "23505" && cle) { const mid = await messageExistant(ouv, cle); if (mid) return await dejaFacture(mid, mode); }
   if (error) throw error;
   const bytes = new Uint8Array(await fichier.arrayBuffer());
   const mime = (fichier.type || "image/jpeg").split(";")[0].trim().toLowerCase();
@@ -391,7 +427,7 @@ async function envoyerFacture(ouv: Ouvrier, f: FormData) {
   await sb.from("caisse_messages").update({ media_path: path, media_hash: await sha256(bytes) }).eq("id", msg.id);
 
   const categories = await chargerCategories();
-  const aujourdhui = dateMaroc(new Date());
+  const aujourdhui = dateValide(String(f.get("cree_le") ?? ""), dateMaroc(new Date()));
   let lu: LectureFacture | null = null;
   try {
     lu = await lireFacture({ mime, bytes }, categories, aujourdhui);
@@ -601,6 +637,191 @@ ${categories.map((c) => `${c.nom} : ${(c.mots_cles ?? []).join("، ")}`).join("\
     depenses: i.est_depense ? i.depenses.filter((d: any) => d && typeof d === "object").map((d: any) => ({
       montant: Number(d.montant) || 0, categorie: String(d.categorie ?? ""), libelle: String(d.libelle ?? ""), date: String(d.date ?? ""),
     })) : [],
+  };
+}
+
+// ---------------------------------------------------------------- Envois répétés (hors réseau)
+
+const cleValide = (v: unknown) => (typeof v === "string" && /^[0-9A-Za-z-]{8,64}$/.test(v) ? v : null);
+// Message déjà reçu avec cette clé. S'il n'a abouti à rien (envoi interrompu côté serveur il y a
+// plus de 3 minutes), il est effacé pour que l'envoi soit refait proprement ; plus récent, il est
+// peut-être encore en cours de traitement : l'application réessaiera plus tard.
+async function messageExistant(ouv: Ouvrier, cle: string): Promise<string | null> {
+  const { data } = await sb.from("caisse_messages").select("id, recu_le, media_path").eq("ouvrier_id", ouv.id).eq("cle_client", cle).maybeSingle();
+  if (!data) return null;
+  const [{ count: nd }, { count: nf }] = await Promise.all([
+    sb.from("caisse_depenses").select("id", { count: "exact", head: true }).eq("message_id", data.id),
+    sb.from("caisse_factures").select("id", { count: "exact", head: true }).eq("message_id", data.id),
+  ]);
+  if (nd || nf) return data.id;
+  if (Date.now() - Date.parse(data.recu_le) < 3 * 60 * 1000) return "en_cours";
+  if (data.media_path) await sb.storage.from(BUCKET).remove([data.media_path]);
+  await sb.from("caisse_messages").delete().eq("id", data.id);
+  return null;
+}
+async function dejaDepense(mid: string) {
+  if (mid === "en_cours") return { erreur: "en_cours" };
+  const { data } = await sb.from("caisse_depenses").select("id").eq("message_id", mid);
+  const ids = (data ?? []).map((d: any) => d.id as string);
+  return { ...(await resume(ids)), deja: true };
+}
+async function dejaFacture(mid: string, mode: string) {
+  if (mid === "en_cours") return { erreur: "en_cours" };
+  const { data: fa } = await sb.from("caisse_factures").select("id, montant, fournisseur_id, fournisseur_nom, numero, mode_demande").eq("message_id", mid).maybeSingle();
+  if (!fa) return { ok: true, deja: true, id: null, montant: null, fournisseur: "", numero: "", mode };
+  const { data: four } = fa.fournisseur_id ? await sb.from("caisse_fournisseurs").select("nom").eq("id", fa.fournisseur_id).maybeSingle() : { data: null };
+  return { ok: true, deja: true, id: fa.id, montant: fa.montant != null ? Number(fa.montant) : null, fournisseur: four?.nom ?? fa.fournisseur_nom, numero: fa.numero, mode: fa.mode_demande ?? mode };
+}
+
+// ---------------------------------------------------------------- Notifications (Web Push)
+
+type CfgPush = { vapid_public: string; vapid_private: string; secret: string };
+let CFG: CfgPush | null = null;
+async function vapid(): Promise<CfgPush> {
+  if (CFG) return CFG;
+  const lire = async () => {
+    const { data, error } = await sb.from("caisse_push_config").select("vapid_public, vapid_private, secret").eq("id", 1).single();
+    if (error || !data) throw new Error(error?.message ?? "config push");
+    return data as CfgPush;
+  };
+  let cfg = await lire();
+  if (!cfg.vapid_public || !cfg.vapid_private) {
+    // première utilisation : création des clés, une seule fois (la clé privée ne sort jamais du serveur)
+    const k = webpush.generateVAPIDKeys();
+    await sb.from("caisse_push_config").update({ vapid_public: k.publicKey, vapid_private: k.privateKey }).eq("id", 1).is("vapid_public", null);
+    cfg = await lire();
+  }
+  CFG = cfg;
+  return cfg;
+}
+
+type Abonnement = { id: string; endpoint: string; p256dh: string; auth: string };
+async function notifier(subs: Abonnement[], message: Record<string, unknown>) {
+  const v = await vapid();
+  webpush.setVapidDetails("https://status.clicevent.ma", v.vapid_public, v.vapid_private);
+  const payload = JSON.stringify(message);
+  let ok = 0;
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3 * 24 * 3600, urgency: "high" });
+      ok++;
+    } catch (e) {
+      const st = (e as { statusCode?: number }).statusCode;
+      if (st === 404 || st === 410) await sb.from("caisse_push").delete().eq("id", s.id); // abonnement expiré
+      else console.error("push", st, String((e as { body?: string }).body ?? e));
+    }
+  }
+  return ok;
+}
+
+async function pushAbonner(ouv: Ouvrier, b: any) {
+  const s = b?.sub;
+  if (!s?.endpoint || !/^https:\/\//.test(s.endpoint) || !s.keys?.p256dh || !s.keys?.auth) return { erreur: "parametres" };
+  const { data, error } = await sb.from("caisse_push").upsert(
+    { ouvrier_id: ouv.id, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth }, { onConflict: "endpoint" })
+    .select("id, endpoint, p256dh, auth").single();
+  if (error) throw error;
+  const n = await notifier([data as Abonnement], { titre: "🔔 لاكيس", texte: "التنبيهات خدامة. غادي نعلموك ملي توصل بالفلوس ولا يترفض شي مصروف.", tag: "essai" });
+  return { ok: true, essai: n === 1 };
+}
+
+async function pushDesabonner(ouv: Ouvrier, b: any) {
+  if (typeof b?.endpoint === "string") await sb.from("caisse_push").delete().eq("endpoint", b.endpoint).eq("ouvrier_id", ouv.id);
+  return { ok: true };
+}
+
+async function pushEvenement(req: Request) {
+  const v = await vapid();
+  if (!v.secret || req.headers.get("x-push-secret") !== v.secret) return json({ erreur: "secret" }, 401);
+  const { table, id, ouvrier } = await req.json().catch(() => ({}));
+  if (typeof id !== "string" || typeof ouvrier !== "string") return json({ erreur: "parametres" }, 400);
+  let msg: { titre: string; texte: string; tag: string } | null = null;
+  if (table === "caisse_avances") {
+    const { data: a } = await sb.from("caisse_avances").select("montant, ouvrier_id").eq("id", id).maybeSingle();
+    if (a?.ouvrier_id === ouvrier) msg = { titre: `💵 توصلتي ب ${fmtDh(a.montant)} درهم`, texte: "تزادو ف الحساب ديالك.", tag: "avance-" + id };
+  } else if (table === "caisse_transferts") {
+    const { data: t } = await sb.from("caisse_transferts").select("montant, de_ouvrier_id, vers_ouvrier_id, statut").eq("id", id).maybeSingle();
+    if (t?.vers_ouvrier_id === ouvrier && t.statut === "a_valider") {
+      const { data: de } = await sb.from("caisse_ouvriers").select("nom").eq("id", t.de_ouvrier_id).maybeSingle();
+      msg = { titre: `📥 ${de?.nom ?? "صاحبك"} عطاك ${fmtDh(t.montant)} درهم؟`, texte: "حل لاكيس وأكد بلي توصلتي.", tag: "transfert-" + id };
+    }
+  } else if (table === "caisse_depenses") {
+    const { data: d } = await sb.from("caisse_depenses").select("montant, libelle, ouvrier_id, statut").eq("id", id).maybeSingle();
+    if (d?.ouvrier_id === ouvrier && d.statut === "rejetee") {
+      msg = { titre: "❌ مصروف ترفض", texte: `${(d.libelle || "").slice(0, 60)}${d.montant != null ? ` · ${fmtDh(d.montant)} درهم` : ""}`.trim(), tag: "depense-" + id };
+    }
+  } else if (table === "caisse_factures") {
+    const { data: f } = await sb.from("caisse_factures").select("montant, fournisseur_nom, ouvrier_id, statut").eq("id", id).maybeSingle();
+    if (f?.ouvrier_id === ouvrier && f.statut === "rejetee") {
+      msg = { titre: "❌ فاتورة ترفضات", texte: `${f.fournisseur_nom || ""}${f.montant != null ? ` · ${fmtDh(f.montant)} درهم` : ""}`.trim(), tag: "facture-" + id };
+    }
+  }
+  if (!msg) return json({ ok: false });
+  const { data: subs } = await sb.from("caisse_push").select("id, endpoint, p256dh, auth").eq("ouvrier_id", ouvrier);
+  return json({ ok: true, envoyes: await notifier((subs ?? []) as Abonnement[], { ...msg, url: "app.html" }) });
+}
+const fmtDh = (n: unknown) => { const v = Number(n) || 0; return (Number.isInteger(v) ? String(v) : v.toFixed(2)).replace(/\B(?=(\d{3})+(?!\d))/g, " "); };
+
+// ---------------------------------------------------------------- Relevé du mois
+
+// Ce que l'intervenant a reçu et dépensé dans le mois (lignes validées), avec son solde au
+// début et à la fin du mois — même calcul que la vue caisse_soldes_ouvriers.
+async function releve(ouv: Ouvrier, corps: any) {
+  const actuel = dateMaroc(new Date()).slice(0, 7);
+  const mois = typeof corps?.mois === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(corps.mois) && corps.mois <= actuel ? corps.mois : actuel;
+  const debut = `${mois}-01`;
+  const [y, m] = mois.split("-").map(Number);
+  const fin = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10); // 1er du mois suivant
+  const [{ data: avs }, { data: deps }, { data: trs }, { data: pays }, { data: attente }, categories] = await Promise.all([
+    sb.from("caisse_avances").select("id, date_op, montant, project_id").eq("ouvrier_id", ouv.id).lt("date_op", fin),
+    sb.from("caisse_depenses").select("id, date_op, montant, project_id, categorie_id, libelle").eq("ouvrier_id", ouv.id)
+      .eq("payeur", "ouvrier").eq("statut", "validee").lt("date_op", fin),
+    sb.from("caisse_transferts").select("id, date_op, montant, de_ouvrier_id, vers_ouvrier_id")
+      .or(`de_ouvrier_id.eq.${ouv.id},vers_ouvrier_id.eq.${ouv.id}`).eq("statut", "validee").lt("date_op", fin),
+    sb.from("caisse_paiements").select("id, date_op, montant, fournisseur_id").eq("ouvrier_id", ouv.id)
+      .eq("payeur", "ouvrier").eq("statut", "validee").lt("date_op", fin),
+    sb.from("caisse_depenses").select("montant").eq("ouvrier_id", ouv.id).eq("payeur", "ouvrier").eq("statut", "a_valider")
+      .gte("date_op", debut).lt("date_op", fin),
+    chargerCategories(),
+  ]);
+  type L = { date: string; genre: string; montant: number; quoi: string; projet_id?: string | null; avec?: string; fournisseur_id?: string | null };
+  const tout: L[] = [
+    ...(avs ?? []).map((a: any) => ({ date: a.date_op, genre: "avance", montant: Number(a.montant), quoi: "", projet_id: a.project_id })),
+    ...(deps ?? []).map((d: any) => {
+      const c = categories.find((x) => x.id === d.categorie_id);
+      return { date: d.date_op, genre: "depense", montant: -Number(d.montant || 0), quoi: c ? `${c.icone} ${c.mots_cles?.[0] ?? c.nom}`.trim() : (d.libelle || "").slice(0, 40), projet_id: d.project_id };
+    }),
+    ...(trs ?? []).map((t: any) => {
+      const donne = t.de_ouvrier_id === ouv.id;
+      return { date: t.date_op, genre: donne ? "donne" : "recu", montant: donne ? -Number(t.montant) : Number(t.montant), quoi: "", avec: donne ? t.vers_ouvrier_id : t.de_ouvrier_id };
+    }),
+    ...(pays ?? []).map((p: any) => ({ date: p.date_op, genre: "paiement", montant: -Number(p.montant), quoi: "", fournisseur_id: p.fournisseur_id })),
+  ];
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const avant = tout.filter((l) => l.date < debut);
+  const dansMois = tout.filter((l) => l.date >= debut).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  const pIds = [...new Set(dansMois.map((l) => l.projet_id).filter(Boolean))] as string[];
+  const oIds = [...new Set(dansMois.map((l) => l.avec).filter(Boolean))] as string[];
+  const fIds = [...new Set(dansMois.map((l) => l.fournisseur_id).filter(Boolean))] as string[];
+  const [{ data: ps }, { data: os }, { data: fs }] = await Promise.all([
+    pIds.length ? sb.from("projects").select("id, name").in("id", pIds) : Promise.resolve({ data: [] as any[] }),
+    oIds.length ? sb.from("caisse_ouvriers").select("id, nom").in("id", oIds) : Promise.resolve({ data: [] as any[] }),
+    fIds.length ? sb.from("caisse_fournisseurs").select("id, nom").in("id", fIds) : Promise.resolve({ data: [] as any[] }),
+  ]);
+  const nom = (list: any[] | null, id?: string | null, champ = "nom") => (list ?? []).find((x: any) => x.id === id)?.[champ] ?? "";
+
+  const solde_debut = r2(avant.reduce((s, l) => s + l.montant, 0));
+  const entrees = r2(dansMois.filter((l) => l.montant > 0).reduce((s, l) => s + l.montant, 0));
+  const sorties = r2(-dansMois.filter((l) => l.montant < 0).reduce((s, l) => s + l.montant, 0));
+  return {
+    mois, actuel, solde_debut, entrees, sorties, solde_fin: r2(solde_debut + entrees - sorties),
+    attente: r2((attente ?? []).reduce((s: number, d: any) => s + Number(d.montant || 0), 0)),
+    lignes: dansMois.map((l) => ({
+      date: l.date, genre: l.genre, montant: r2(l.montant),
+      quoi: l.genre === "depense" ? l.quoi : l.genre === "paiement" ? nom(fs, l.fournisseur_id) : l.avec ? nom(os, l.avec) : "",
+      projet: l.projet_id ? String(nom(ps, l.projet_id, "name")).trim() : "",
+    })),
   };
 }
 
