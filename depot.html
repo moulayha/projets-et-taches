@@ -524,7 +524,9 @@ function afficherInv(){
   const q = sansAccent(S.invQ.trim()), w = q ? q.split(/\s+/) : [];
   const filtre = a => (S.invFiltre === 'tous' || (S.invFiltre === 'reste' ? a.compte == null : ecart(a)))
     && w.every(x => sansAccent([a.nom, a.ref, a.categorie, a.emplacement].join(' ')).includes(x));
-  const fams = [...new Set(arts.map(famille))].sort((a, b) => a.localeCompare(b, 'fr'));
+  // familles dans l'ordre choisi au bureau, puis les autres par ordre alphabétique
+  const rang = f => { const i = (S.inv.familles || []).indexOf(f); return i < 0 ? 1e9 : i; };
+  const fams = [...new Set(arts.map(famille))].sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'fr'));
   const tete = retour + `<div class="invtete"><div class="ligne1"><h2>Inventaire n° ${I.numero}</h2></div>
       <div class="sous">Ouvert ${I.ouvert_par ? 'par ' + esc(I.ouvert_par) + ' ' : ''}le ${esc(new Date(I.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long'}))}</div>
       <div class="avance"><div class="barre"><i style="width:${arts.length ? Math.round(n / arts.length * 100) : 0}%"></i></div><span>${n}/${arts.length} comptés${ne ? ` · <span style="color:var(--bad)">${pl(ne, 'écart')}</span>` : ''}</span></div></div>

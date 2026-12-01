@@ -610,6 +610,9 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mfam-row{display:flex;align-items:center;gap:10px;padding:4px 0}
 .mfam-pic{flex:0 0 34px;height:34px;border-radius:9px;background:#EEF2FA;display:grid;place-items:center;color:var(--accent)}
 .mfam-pic svg{width:22px;height:22px}
+.mfam-ord{display:flex;flex-direction:column;gap:2px;flex:0 0 auto}
+.mfam-ord .iconbtn{width:26px;height:18px;padding:0;font-size:10px;line-height:1;display:grid;place-items:center}
+.mfam-ord .iconbtn:disabled{opacity:.25;cursor:default}
 .mfam-row input{flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font:inherit}
 .mfam-row input:focus,.mfam-tools input:focus{border-color:var(--accent);background:var(--surface)}
 .mfam-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -2215,7 +2218,7 @@ const MSTAT = [{n:'Réservé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:
 const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning'],['inventaire','Inventaire'],['alertes','Alertes'],['tarifs','Tarifs']];
 const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées'],['toutes','Toutes']];
 const MBUCKET = 'mobilier-photos';
-S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mProp = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null; S.mNotif = new Map(); S.mNotifOk = false; S.mPush = 'off'; S.mAOuvrir = null;
+S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mProp = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null; S.mNotif = new Map(); S.mNotifOk = false; S.mPush = 'off'; S.mAOuvrir = null; S.mFamO = new Map();
 S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
 S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false; S.mSansPrix = false;
@@ -2262,7 +2265,9 @@ function mPeak(a){
   return worst;
 }
 function dispoBadge(v, tot, suffix){ const c = v <= 0 ? 'none' : v <= tot / 4 ? 'low' : 'ok'; return `<span class="dispo ${c}">${Math.max(v, 0)} dispo${suffix || ''}</span>`; }
-const mCats = () => [...new Set([...S.mArt.values()].map(a => (a.categorie||'').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+// Familles dans l'ordre choisi (panneau Familles), puis les autres par ordre alphabétique
+const famRang = c => { const f = [...S.mFamO.values()].find(x => x.nom === c); return f ? f.ordre : 1e9; };
+const mCats = () => [...new Set([...S.mArt.values()].map(a => (a.categorie||'').trim()).filter(Boolean))].sort((a, b) => famRang(a) - famRang(b) || a.localeCompare(b, 'fr'));
 function mFiltered(){
   const q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
   return mArts(S.mArch).filter(a => (S.mView !== 'catalogue' || !S.mSansPhoto || !a.photo_path) && (!S.mCat || S.mCat === '*' || (a.categorie||'').trim() === S.mCat) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur, a.dimensions, a.emplacement].join(' ')).includes(x)));
@@ -2527,6 +2532,7 @@ function mSubscribe(){
     map.clear(); snap.docs.forEach(d => map.set(d.id, {id:d.id, ...d.data()}));
     S.mLd |= bit; S.mLoaded = S.mLd === 63; onMData();
   }, err => { S.mErr = err; S.mLoaded = true; onMData(); }));
+  S.db.collection('mobilier_familles').onSnapshot(snap => { S.mFamO.clear(); snap.docs.forEach(d => S.mFamO.set(d.id, {id:d.id, ...d.data()})); onMData(); }, () => {});
 }
 
 /* écritures */
@@ -2880,8 +2886,8 @@ function mRenderFam(){
   panel.innerHTML = mHead('Familles') + `<div class="pbody">
     ${mMsgBox()}
     <h2 class="mrt">Les familles</h2>
-    <p class="muted small" style="margin:0">Change un nom puis Entrée pour renommer la famille sur tous ses articles. Donne le nom d’une autre famille pour les fusionner.</p>
-    <div class="linked">${cats.map(c => { const n = all.filter(a => famDe(a) === c).length; return `<div class="mfam-row"><span class="mfam-pic">${famPicto(c)}</span><input type="text" data-fren="${esc(c)}" value="${esc(c)}" autocomplete="off" aria-label="Nom de la famille ${esc(c)}"><span class="muted small mono">${n}</span></div>`; }).join('')}
+    <p class="muted small" style="margin:0">Les flèches changent l’ordre d’affichage (catalogue, réservation, dépôt). Change un nom puis Entrée pour renommer la famille sur tous ses articles ; le nom d’une autre famille les fusionne.</p>
+    <div class="linked">${cats.map((c, i) => { const n = all.filter(a => famDe(a) === c).length; return `<div class="mfam-row"><span class="mfam-ord"><button type="button" class="iconbtn" data-mact="fup" data-fam="${esc(c)}" aria-label="Monter ${esc(c)}"${i ? '' : ' disabled'}>▲</button><button type="button" class="iconbtn" data-mact="fdown" data-fam="${esc(c)}" aria-label="Descendre ${esc(c)}"${i < cats.length - 1 ? '' : ' disabled'}>▼</button></span><span class="mfam-pic">${famPicto(c)}</span><input type="text" data-fren="${esc(c)}" value="${esc(c)}" autocomplete="off" aria-label="Nom de la famille ${esc(c)}"><span class="muted small mono">${n}</span></div>`; }).join('')}
       ${sans ? `<div class="muted small">${plural(sans, 'article')} sans famille.</div>` : ''}</div>
     <h2 class="mrt">Changer la famille d’articles</h2>
     <p class="muted small" style="margin:0">Coche les articles, choisis la famille (ou tape un nouveau nom pour créer une famille), puis « Déplacer ».</p>
@@ -2911,10 +2917,30 @@ async function mFamChange(el){
   const dest = mCats().find(c => c !== old && c.toLowerCase() === v.toLowerCase()) || v;
   const ids = [...S.mArt.values()].filter(a => famDe(a) === old).map(a => a.id);
   const fusion = dest !== v || mCats().includes(v);
+  const ordre = [...new Set(mCats().map(c => c === old ? dest : c))];
   if(await mFamSet(ids, dest, fusion ? `« ${old} » fusionnée dans « ${dest} » (${plural(ids.length, 'article')}).` : `« ${old} » renommée en « ${dest} ».`)){
     if(S.mCat === old){ S.mCat = dest; renderMobilier(); }
     if(S.mFam.src === old){ S.mFam.src = dest; renderPanel(); }
+    mFamOrdreSave(ordre, false);
   }
+}
+// Enregistre l'ordre des familles (position = rang dans la liste) ; affichage mis à jour tout de suite
+async function mFamOrdreSave(list, msg){
+  if(!canAdminM()) return;
+  const rows = list.map((nom, ordre) => ({nom, ordre}));
+  const parNom = new Map([...S.mFamO.values()].map(x => [x.nom, x]));
+  rows.forEach(r => { const f = parNom.get(r.nom); S.mFamO.set(f ? f.id : 'tmp-' + r.nom, {...(f || {id:'tmp-' + r.nom}), ...r}); });
+  renderMobilier(); if(S.open && S.open.kind === 'mf') renderPanel();
+  const r = await S.sb.from('mobilier_familles').upsert(rows, {onConflict:'nom'}).select();
+  if(r.error){ S.mMsg = {err:true, t:'L’ordre des familles n’a pas pu être enregistré : ' + mErrText(r.error)}; renderPanel(); return; }
+  [...S.mFamO.keys()].filter(k => String(k).startsWith('tmp-')).forEach(k => S.mFamO.delete(k));
+  r.data.forEach(x => S.mFamO.set(x.id, x));
+  if(msg) setSync('Ordre des familles enregistré.');
+}
+function mFamBouge(c, d){
+  const L = mCats(), i = L.indexOf(c), j = i + d; if(i < 0 || j < 0 || j >= L.length) return;
+  [L[i], L[j]] = [L[j], L[i]]; S.mMsg = null;
+  mFamOrdreSave(L, true).then(() => { const b = panel.querySelector(`[data-mact="${d < 0 ? 'fup' : 'fdown'}"][data-fam="${CSS.escape(c)}"]`); if(b && !b.disabled) b.focus(); });
 }
 async function mFamAct(a){
   const F = S.mFam;
@@ -3042,6 +3068,7 @@ function mClick(e){
   else if(a === 'pval') mPropValider(b.dataset.pid);
   else if(a === 'pref') mPropRefuser(b.dataset.pid);
   else if(/^f(move|all|none)$/.test(a)) mFamAct(a);
+  else if(a === 'fup' || a === 'fdown') mFamBouge(b.dataset.fam, a === 'fup' ? -1 : 1);
 }
 async function mArtChange(el){
   const f = el.dataset.mf, a = S.open && S.mArt.get(S.open.id); if(!f || !a) return;

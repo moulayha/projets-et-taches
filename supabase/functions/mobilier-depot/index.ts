@@ -235,15 +235,17 @@ async function enSortie(): Promise<Map<string, number>> {
 
 async function inventaire() {
   const inv = await invEnCours();
-  const [{ data: arts, error }, sortis, lignes] = await Promise.all([
+  const [{ data: arts, error }, sortis, lignes, { data: fams }] = await Promise.all([
     sb.from("mobilier_articles").select("id, nom, ref, categorie, emplacement, photo_path, quantite").is("archived_at", null),
     enSortie(),
     inv ? sb.from("mobilier_inventaire_lignes").select("article_id, qte_comptee, compte_par, compte_le").eq("inventaire_id", inv.id) : Promise.resolve({ data: [] }),
+    sb.from("mobilier_familles").select("nom, ordre").order("ordre"),
   ]);
   if (error) err(error.message);
   const C = new Map(((lignes as { data: { article_id: string; qte_comptee: number; compte_par: string | null; compte_le: string }[] | null }).data ?? []).map((l) => [l.article_id, l]));
   return {
     inventaire: inv,
+    familles: (fams ?? []).map((f: { nom: string }) => f.nom), // ordre d'affichage choisi au bureau
     articles: (arts ?? []).map((a) => {
       const s = sortis.get(a.id) ?? 0, c = C.get(a.id);
       return { id: a.id, nom: a.nom, ref: a.ref, categorie: a.categorie, emplacement: a.emplacement, photo: photo(a.photo_path),
