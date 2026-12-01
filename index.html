@@ -576,6 +576,13 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mlf label{display:inline-flex;align-items:center;gap:5px}
 .mlf input{width:72px;border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:3px 6px;color:var(--fg)}
 .mlr{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+.minv{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:14px}
+.minvh{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;justify-content:space-between}
+.minvh h3{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
+.minvs{display:flex;gap:14px;font-size:14px}
+.minv h4,#mview h4{margin:6px 0 0;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.minvl{display:flex;align-items:center;gap:10px;min-width:220px}
+.mplus{color:var(--p-blue-fg);font-weight:600}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -2155,10 +2162,10 @@ document.addEventListener('drop', e => {
 // Stock du mobilier Clic Event (mobilier_articles) et réservations par projet / tâche (mobilier_reservations).
 // La base refuse une réservation qui dépasse le stock (trigger mobilier_controle_stock) : l'interface prévient avant.
 const MSTAT = [{n:'Réservé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:'green'}];
-const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning']];
+const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning'],['inventaire','Inventaire']];
 const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées'],['toutes','Toutes']];
 const MBUCKET = 'mobilier-photos';
-S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
+S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
 S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
 S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false;
@@ -2227,7 +2234,7 @@ function mBar(){
       <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>` : ''}
     ${v === 'reservations' ? `<label for="mResF">Afficher</label><select id="mResF">${MRESF.map(([k, l]) => `<option value="${k}"${k === S.mResF ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>`;
 }
-function mList(){ return S.mView === 'reservations' ? mResList() : S.mView === 'planning' ? mPlanList() : mCatList(); }
+function mList(){ return S.mView === 'reservations' ? mResList() : S.mView === 'planning' ? mPlanList() : S.mView === 'inventaire' ? mInvList() : mCatList(); }
 function viewMobilier(){
   if(S.noDb) return emptyBox('Base non configurée', 'Le mobilier s’affichera quand la connexion à Supabase sera réglée.');
   if(S.mErr) return emptyBox('Le mobilier ne peut pas être lu pour le moment.', 'Recharge la page plus tard.');
@@ -2267,6 +2274,51 @@ function mResList(){
   if(!cs.length) return emptyBox('Aucune commande.', 'Pour réserver, clique sur « Réserver du mobilier » ou ouvre un projet.');
   return `<div class="mcmds">${cs.map(c => mCmdRow(c, true)).join('')}</div>`;
 }
+// Vue Inventaire : comptages saisis par le dépôt, écarts, et « Appliquer au stock » (admins)
+const mEnSortie = aid => { let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.statut === 'Sorti') n += (r.qte_sortie ?? r.quantite); return n; };
+function mInvList(){
+  const invs = [...S.mInv.values()].sort((a, b) => b.numero - a.numero);
+  const cur = invs.find(i => i.statut !== 'Appliqué');
+  const hist = invs.filter(i => i.statut === 'Appliqué');
+  const q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
+  let html = '';
+  if(!cur) html += emptyBox('Aucun inventaire en cours.', 'Le responsable dépôt démarre un inventaire depuis son application (bouton « Inventaire ») : il compte chaque article, puis l’inventaire arrive ici pour validation.');
+  else {
+    const ls = [...S.mInvL.values()].filter(l => l.inventaire_id === cur.id);
+    const tot = mArts(false).length, ecarts = ls.filter(l => l.qte_comptee !== l.qte_theorique);
+    const vis = l => { const a = S.mArt.get(l.article_id) || {}; return w.every(x => norm([a.nom, a.ref, a.categorie].join(' ')).includes(x)); };
+    const row = l => { const a = S.mArt.get(l.article_id) || {}, ph = mPhoto(a), d = l.qte_comptee - l.qte_theorique, s = mEnSortie(l.article_id), nv = l.qte_comptee + s;
+      return `<tr class="row" tabindex="0" data-mopen="a:${esc(l.article_id)}"><td><span class="minvl"><span class="mth">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span><span><span class="title-cell">${esc(a.nom || 'Article supprimé')}</span><br><span class="muted small">${[a.ref, a.categorie].filter(Boolean).map(esc).join(' · ')}</span></span></span></td>
+        <td class="mono">${l.qte_theorique}</td><td class="mono"><strong>${l.qte_comptee}</strong></td><td class="mono ${d < 0 ? 'errt' : d > 0 ? 'mplus' : 'muted'}">${d > 0 ? '+' : ''}${d}</td>
+        <td class="mono">${a.quantite ?? '—'} → <strong>${nv}</strong>${s ? ` <span class="muted small">(dont ${s} sorti${s > 1 ? 's' : ''})</span>` : ''}</td><td class="muted small">${esc(l.compte_par || '')}</td></tr>`; };
+    const table = ls => `<div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Théorique</th><th>Compté</th><th>Écart</th><th>Stock catalogue</th><th>Compté par</th></tr></thead><tbody>${ls.map(row).join('')}</tbody></table></div>`;
+    const tri = (x, y) => Math.abs(y.qte_comptee - y.qte_theorique) - Math.abs(x.qte_comptee - x.qte_theorique) || String((S.mArt.get(x.article_id) || {}).nom || '').localeCompare(String((S.mArt.get(y.article_id) || {}).nom || ''), 'fr');
+    const sansEcart = ls.filter(l => l.qte_comptee === l.qte_theorique && vis(l));
+    html += `<div class="minv"><div class="minvh"><div><h3>Inventaire n° ${cur.numero} ${statusPill([{n:'En cours', c:'yellow'}, {n:'Terminé', c:'blue'}], cur.statut)}</h3>
+        <span class="muted small">Ouvert${cur.ouvert_par ? ' par ' + esc(cur.ouvert_par) : ''} le ${esc(new Date(cur.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long'}))}${cur.termine_le ? ' · terminé le ' + esc(new Date(cur.termine_le).toLocaleDateString('fr-FR', {day:'numeric', month:'long'})) : ' · le dépôt compte encore'}</span></div>
+        <div class="minvs"><span><strong>${ls.length}</strong>/${tot} comptés</span><span class="${ecarts.length ? 'errt' : ''}"><strong>${ecarts.length}</strong> écart${ecarts.length > 1 ? 's' : ''}</span></div>
+        ${canAdminM() ? `<button class="btn primary" type="button" data-minvapply="${esc(cur.id)}"${ls.length ? '' : ' disabled'}>Appliquer au stock</button>` : '<span class="muted small">Seul un admin applique l’inventaire au stock.</span>'}</div>
+      <p class="muted small" style="margin:0">Appliquer remplace le stock de chaque article compté par : quantité comptée au dépôt + pièces actuellement sorties sur un événement. Les articles non comptés ne changent pas.</p>
+      ${S.mMsgInv ? `<p class="mmsg${S.mMsgInv.err ? ' err' : ''}">${esc(S.mMsgInv.t)}</p>` : ''}
+      <h4>Écarts (${ecarts.filter(vis).length})</h4>${ecarts.filter(vis).length ? table(ecarts.filter(vis).sort(tri)) : '<p class="muted">Aucun écart.</p>'}
+      ${sansEcart.length ? `<details class="mpast"><summary class="muted">Comptés sans écart (${sansEcart.length})</summary>${table(sansEcart.sort(tri))}</details>` : ''}</div>`;
+  }
+  if(hist.length) html += `<h4 style="margin-top:22px">Inventaires appliqués</h4><div class="linked">${hist.map(i => { const n = [...S.mInvL.values()].filter(l => l.inventaire_id === i.id).length;
+    return `<div class="item" style="cursor:default"><span><strong>N° ${i.numero}</strong> <span class="muted small">· ${plural(n, 'article')} compté${n > 1 ? 's' : ''} · appliqué le ${esc(new Date(i.applique_le).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}${i.applique_par ? ' par ' + esc(mWho(i.applique_par)) : ''}</span></span></div>`; }).join('')}</div>`;
+  return html;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-minvapply]'); if(!b || !canAdminM()) return;
+  const cur = S.mInv.get(b.dataset.minvapply); if(!cur) return;
+  const n = [...S.mInvL.values()].filter(l => l.inventaire_id === cur.id).length;
+  if(!confirm(`Appliquer l’inventaire n° ${cur.numero} : le stock de ${plural(n, 'article')} sera remplacé par la quantité comptée (+ les pièces sorties). Continuer ?`)) return;
+  b.disabled = true;
+  const r = await S.sb.rpc('mobilier_inventaire_appliquer', {p_id:cur.id});
+  S.mMsgInv = r.error ? {err:true, t:mErrText(r.error)} : {t:`Inventaire n° ${cur.numero} appliqué : ${plural(r.data, 'article')} mis à jour.`};
+  if(!r.error){ const [a, i] = await Promise.all([S.sb.from('mobilier_articles').select(), S.sb.from('mobilier_inventaires').select()]);
+    if(!a.error) a.data.forEach(x => S.mArt.set(x.id, x)); if(!i.error) i.data.forEach(x => S.mInv.set(x.id, x)); setSync(S.mMsgInv.t); }
+  renderMobilier();
+});
 function mPlanList(){
   const N = 28, start = S.mPlan0 || iso(today()), td = iso(today());
   const days = Array.from({length:N}, (_, i) => mNext(start, i));
@@ -2302,9 +2354,9 @@ function onMData(){
   if(S.open && S.open.kind !== 's' && S.open.kind !== 'me'){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
 }
 function mSubscribe(){
-  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2], ['mobilier_commandes', S.mCmd, 4]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
+  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2], ['mobilier_commandes', S.mCmd, 4], ['mobilier_inventaires', S.mInv, 8], ['mobilier_inventaire_lignes', S.mInvL, 16]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
     map.clear(); snap.docs.forEach(d => map.set(d.id, {id:d.id, ...d.data()}));
-    S.mLd |= bit; S.mLoaded = S.mLd === 7; onMData();
+    S.mLd |= bit; S.mLoaded = S.mLd === 31; onMData();
   }, err => { S.mErr = err; S.mLoaded = true; onMData(); }));
 }
 

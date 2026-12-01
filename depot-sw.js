@@ -1,6 +1,6 @@
 // Service de l'application dépôt (depot.html) : la rend installable et l'ouvre même avec un réseau faible.
 // Il ne s'occupe que des fichiers de l'application ; les appels au serveur passent sans lui.
-const CACHE = 'depot-app-v2';
+const CACHE = 'depot-app-v3';
 const FICHIERS = ['depot.html', 'depot.webmanifest', 'depot-icone.svg', 'config.js'];
 
 self.addEventListener('install', (e) => {

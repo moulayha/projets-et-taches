@@ -106,6 +106,55 @@ main{max-width:760px;margin:0 auto;padding:14px 14px 110px}
 
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px, env(safe-area-inset-bottom));z-index:20;background:#1C2321;color:#fff;border-radius:14px;padding:12px 14px 12px 18px;display:flex;align-items:center;gap:14px;max-width:calc(100% - 28px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 #toast button{color:#7FE0D6;font-weight:800;padding:6px 8px}
+/* inventaire : même présentation que l'écran de réservation (familles, puis grille de photos) */
+.inv-btn{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-weight:800;font-size:15px;flex:none}
+body.inv .onglets{display:none}
+.invtete{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.invtete h2{margin:0;font-size:20px}
+.recherche{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:12px 18px;font-size:16px;margin-bottom:12px}
+.filtres{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:10px}
+.filtres button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px;white-space:nowrap}
+.filtres button[aria-pressed="true"]{background:var(--fg);color:#fff;border-color:var(--fg)}
+.fams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px}
+.fam{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.fam .im{width:100%;aspect-ratio:1;border-radius:18px;background:#EEF2FA;overflow:hidden;display:grid;place-items:center;color:var(--muted)}
+.fam .im img{width:100%;height:100%;object-fit:contain;padding:8px;mix-blend-mode:multiply}
+.fam .n{font-size:14.5px;line-height:1.25}
+.fam .c{font-size:12px;color:var(--muted)}
+.bande{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px 8px;padding:0 14px 8px;border-bottom:1px solid var(--line)}
+.bande button{flex:0 0 84px;display:flex;flex-direction:column;align-items:center;gap:5px;color:var(--accent);font-size:12.5px;line-height:1.2;padding-bottom:6px;position:relative}
+.bande .im{width:70px;height:70px;border-radius:16px;background:#EEF2FA;overflow:hidden;display:grid;place-items:center;border:2px solid transparent;color:var(--muted)}
+.bande .im img{width:100%;height:100%;object-fit:contain;padding:5px;mix-blend-mode:multiply}
+.bande button[aria-pressed="true"] .im{border-color:var(--accent)}
+.bande button[aria-pressed="true"]::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px;background:var(--accent)}
+.grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px;grid-auto-rows:1fr}
+.produit{display:flex;flex-direction:column;text-align:left}
+.produit .im{position:relative;width:100%;aspect-ratio:1;border-radius:14px;background:#fff;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;color:var(--muted)}
+.produit .im img{width:100%;height:100%;object-fit:contain;padding:4px}
+.produit .theo{position:absolute;left:4px;top:4px;background:rgba(28,35,33,.85);color:#fff;font-size:12px;font-weight:800;border-radius:8px;padding:3px 7px}
+.produit .cpte{position:absolute;right:4px;bottom:4px;background:var(--ok);color:#fff;font-size:14px;font-weight:800;border-radius:10px;padding:4px 8px}
+.produit .cpte.ecart{background:var(--bad)}
+.produit.fait .im{border:2px solid var(--ok)}
+.produit.fait.ecart .im{border-color:var(--bad)}
+.produit .nm{margin-top:6px;font-size:14px;font-weight:600;color:var(--blue);line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.finir{display:block;width:100%;margin-top:22px;padding:16px;border-radius:16px;background:var(--fg);color:#fff;font-weight:800;font-size:17px}
+/* fenêtre de saisie */
+.voile{position:fixed;inset:0;background:rgba(10,20,18,.45);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.feuille{background:var(--surface);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:18px 18px max(18px, env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.feuille .grand{width:100%;max-height:38vh;aspect-ratio:4/3;border-radius:16px;background:#fff;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;color:var(--muted)}
+.feuille .grand img{width:100%;height:100%;object-fit:contain}
+.feuille h3{margin:12px 0 2px;font-size:20px}
+.feuille .theo2{margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--bg);font-size:15px}
+.feuille .theo2 b{font-size:22px}
+.saisie{display:flex;align-items:center;justify-content:center;gap:14px;margin:14px 0}
+.saisie button{width:64px;height:64px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:32px;font-weight:800}
+.saisie input{width:120px;height:64px;border:2px solid var(--accent);border-radius:16px;text-align:center;font-size:32px;font-weight:800;-moz-appearance:textfield}
+.saisie input::-webkit-outer-spin-button,.saisie input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.btns{display:flex;gap:10px;margin-top:6px}
+.btns button{flex:1;padding:15px;border-radius:14px;font-weight:800;font-size:16px}
+.btns .ok{background:var(--ok);color:#fff}
+.btns .non{background:var(--bg);border:1px solid var(--line)}
+.effacer{display:block;margin:12px auto 0;color:var(--bad);text-decoration:underline;font-size:14px}
 #sansLien{max-width:480px;margin:60px auto;padding:24px;text-align:center}
 </style>
 <script src="config.js"></script>
@@ -114,6 +163,7 @@ main{max-width:760px;margin:0 auto;padding:14px 14px 110px}
 <header id="tete">
   <div class="hrow">
     <h1>Dépôt Clic Event<small id="qui">…</small></h1>
+    <button class="inv-btn" type="button" id="invBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5.5H5.5V21h13V5.5H17M8.5 12l2 2 4-4M8.5 17h7"/></svg>Inventaire</button>
     <button class="rond" type="button" id="maj" aria-label="Actualiser"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
   </div>
   <nav class="onglets" role="tablist" aria-label="Commandes">
@@ -124,6 +174,8 @@ main{max-width:760px;margin:0 auto;padding:14px 14px 110px}
 </header>
 <main id="liste"><p class="vide">Chargement…</p></main>
 <main id="detail" class="detail" hidden></main>
+<main id="inv" hidden></main>
+<div class="voile" id="voile" hidden></div>
 <div class="bas" id="bas" hidden></div>
 <div id="toast" hidden role="status"><span id="toastT"></span><button type="button" id="toastB" hidden>Annuler</button></div>
 <div id="sansLien" hidden>
@@ -221,6 +273,7 @@ function carte(c){
     </button>${bas}</article>`;
 }
 function afficher(){
+  if(S.mode === 'inv') return;
   if(!S.moi) return;
   ['Réservé', 'Sorti', 'Retourné'].forEach(o => { const n = parOnglet(o).length; $('#n-' + o).textContent = n || ''; });
   document.querySelectorAll('[data-onglet]').forEach(b => b.setAttribute('aria-selected', b.dataset.onglet === S.onglet));
@@ -330,7 +383,107 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { const v = e.target.dataset && e.target.dataset.val; if(v){ const [id, et] = v.split('|'); saisir(id, et, e.target.value); } });
 document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.dataset && e.target.dataset.val){ e.preventDefault(); e.target.blur(); } });
-$('#maj').addEventListener('click', charger);
+// ---------- inventaire du stock physique
+// Familles en vignettes, puis grille de photos : sur la photo le stock théorique au dépôt,
+// on touche la photo et on saisit ce qu'on compte. Le stock ne change qu'au bureau (admin).
+S.inv = null; S.invFam = null; S.invQ = ''; S.invFiltre = 'tous'; S.invArt = null;
+const GRILLEI = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>';
+const sansAccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function ouvrirInv(){ S.mode = 'inv'; document.body.classList.add('inv'); $('#liste').hidden = true; $('#detail').hidden = true; $('#bas').hidden = true; $('#inv').hidden = false; $('#inv').innerHTML = '<p class="vide">Chargement…</p>'; scrollTo(0, 0); chargerInv(); }
+function fermerInv(){ S.mode = null; S.invArt = null; document.body.classList.remove('inv'); $('#inv').hidden = true; $('#voile').hidden = true; afficher(); }
+async function chargerInv(){
+  try { S.inv = await api('inventaire'); } catch(e){ erreur(e); if(!S.inv) $('#inv').innerHTML = '<p class="vide"><b>Impossible de charger</b>Vérifie le réseau puis touche ↻.</p>'; return; }
+  afficherInv();
+}
+const famille = a => (a.categorie || '').trim() || 'Autres';
+const ecart = a => a.compte != null && a.compte !== a.theorique;
+function imgFam(f){ const a = S.inv.articles.filter(x => famille(x) === f && x.photo).sort((x, y) => y.theorique - x.theorique)[0]; return a ? `<img src="${esc(a.photo)}" alt="" loading="lazy">` : CHAISE; }
+function afficherInv(){
+  if(S.mode !== 'inv' || !S.inv) return;
+  const I = S.inv.inventaire, arts = S.inv.articles, box = $('#inv');
+  const retour = '<button class="retour" type="button" data-invfermer>‹ Commandes</button>';
+  if(!I){
+    box.innerHTML = retour + `<div class="invtete"><h2>Inventaire du stock</h2><p class="sous">Compte le mobilier présent au dépôt. Pour chaque article, la photo affiche le stock théorique ; touche-la et saisis ce que tu comptes. Le bureau validera ensuite les écarts.</p>
+      <button class="agir sortir" style="border-radius:14px;margin-top:10px" type="button" data-invdemarrer>Démarrer un inventaire</button></div>`;
+    return;
+  }
+  const n = arts.filter(a => a.compte != null).length, ne = arts.filter(ecart).length;
+  const q = sansAccent(S.invQ.trim()), w = q ? q.split(/\s+/) : [];
+  const filtre = a => (S.invFiltre === 'tous' || (S.invFiltre === 'reste' ? a.compte == null : ecart(a)))
+    && w.every(x => sansAccent([a.nom, a.ref, a.categorie, a.emplacement].join(' ')).includes(x));
+  const fams = [...new Set(arts.map(famille))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const tete = retour + `<div class="invtete"><div class="ligne1"><h2>Inventaire n° ${I.numero}</h2></div>
+      <div class="sous">Ouvert ${I.ouvert_par ? 'par ' + esc(I.ouvert_par) + ' ' : ''}le ${esc(new Date(I.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long'}))}</div>
+      <div class="avance"><div class="barre"><i style="width:${arts.length ? Math.round(n / arts.length * 100) : 0}%"></i></div><span>${n}/${arts.length} comptés${ne ? ` · <span style="color:var(--bad)">${pl(ne, 'écart')}</span>` : ''}</span></div></div>
+    <input type="search" class="recherche" id="invq" placeholder="Rechercher un article" value="${esc(S.invQ)}" autocomplete="off" aria-label="Rechercher un article">
+    <div class="filtres" role="group" aria-label="Filtrer">${[['tous', 'Tout'], ['reste', 'Pas encore comptés'], ['ecart', 'Écarts']].map(([k, l]) => `<button type="button" data-invfiltre="${k}" aria-pressed="${S.invFiltre === k}">${l}</button>`).join('')}</div>`;
+  const fin = `<button class="finir" type="button" data-invterminer>Terminer l’inventaire</button>`;
+  // accueil : les familles en vignettes (sauf recherche ou filtre)
+  if(S.invFam == null && !q && S.invFiltre === 'tous'){
+    box.innerHTML = tete + `<div class="fams">${fams.map(f => { const as = arts.filter(a => famille(a) === f), c = as.filter(a => a.compte != null).length;
+      return `<button type="button" class="fam" data-invfam="${esc(f)}"><span class="im">${imgFam(f)}</span><span class="n">${esc(f)}</span><span class="c">${c}/${as.length} comptés</span></button>`; }).join('')}
+      <button type="button" class="fam" data-invfam="*"><span class="im">${GRILLEI}</span><span class="n">Tout le mobilier</span><span class="c">${n}/${arts.length} comptés</span></button></div>` + fin;
+    return;
+  }
+  const cur = S.invFam && S.invFam !== '*' ? S.invFam : null;
+  const as = arts.filter(a => (!cur || famille(a) === cur) && filtre(a));
+  const bande = `<div class="bande" role="group" aria-label="Familles"><button type="button" data-invfam="*" aria-pressed="${!cur}"><span class="im">${GRILLEI}</span>Tout</button>${fams.map(f => `<button type="button" data-invfam="${esc(f)}" aria-pressed="${cur === f}"><span class="im">${imgFam(f)}</span>${esc(f)}</button>`).join('')}</div>`;
+  box.innerHTML = tete + bande + `<div class="pieces" style="margin:6px 2px 10px">${pl(as.length, 'article')}</div>`
+    + (as.length ? `<div class="grille">${as.map(a => `<button type="button" class="produit${a.compte != null ? ' fait' : ''}${ecart(a) ? ' ecart' : ''}" data-invart="${esc(a.id)}">
+        <span class="im">${a.photo ? `<img src="${esc(a.photo)}" alt="" loading="lazy">` : CHAISE}<span class="theo">Théo. ${a.theorique}</span>${a.compte != null ? `<span class="cpte${ecart(a) ? ' ecart' : ''}">✓ ${a.compte}</span>` : ''}</span>
+        <span class="nm">${esc(a.nom)}</span></button>`).join('')}</div>` : '<p class="vide">Aucun article.</p>') + fin;
+  const sel = box.querySelector('.bande [aria-pressed="true"]'); if(sel && sel.offsetLeft > innerWidth - 100) sel.parentNode.scrollLeft = sel.offsetLeft - 40;
+}
+function feuille(a){
+  S.invArt = a.id;
+  const v = a.compte ?? a.theorique;
+  $('#voile').innerHTML = `<div class="feuille" role="dialog" aria-modal="true" aria-label="Compter ${esc(a.nom)}">
+      <div class="grand">${a.photo ? `<img src="${esc(a.photo)}" alt="">` : CHAISE}</div>
+      <h3>${esc(a.nom)}</h3><div class="sous">${[a.ref, a.categorie, a.emplacement].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="theo2">Stock théorique au dépôt : <b>${a.theorique}</b>${a.sorti ? `<div class="sous">${a.sorti} autre${a.sorti > 1 ? 's' : ''} actuellement sorti${a.sorti > 1 ? 's' : ''} sur un événement (non compté${a.sorti > 1 ? 's' : ''} ici)</div>` : ''}</div>
+      <div class="sous" style="text-align:center;font-weight:700">Combien en comptes-tu au dépôt ?</div>
+      <div class="saisie"><button type="button" data-invpas="-1" aria-label="Un de moins">−</button><input type="number" inputmode="numeric" id="invqte" value="${v}" min="0" aria-label="Quantité comptée"><button type="button" data-invpas="1" aria-label="Un de plus">+</button></div>
+      <div class="btns"><button class="non" type="button" data-invannuler>Annuler</button><button class="ok" type="button" data-invok>Enregistrer</button></div>
+      ${a.compte != null ? '<button class="effacer" type="button" data-inveffacer>Effacer ce comptage</button>' : ''}
+    </div>`;
+  $('#voile').hidden = false;
+  const i = $('#invqte'); i.focus(); i.select();
+}
+async function compter(id, qte){
+  const a = S.inv.articles.find(x => x.id === id); if(!a) return;
+  const avant = a.compte; a.compte = qte;
+  $('#voile').hidden = true; S.invArt = null; afficherInv();
+  try {
+    const r = await api('inv_compter', {article:id, qte});
+    if(r.erreur === 'inventaire'){ toast('L’inventaire a été fermé entre-temps.'); return chargerInv(); }
+    toast(qte == null ? 'Comptage effacé' : `${a.nom} : ${qte} compté${qte > 1 ? 's' : ''}${qte !== a.theorique ? ` (écart ${qte - a.theorique > 0 ? '+' : ''}${qte - a.theorique})` : ''}`);
+  } catch(e){ a.compte = avant; afficherInv(); erreur(e); }
+}
+document.addEventListener('click', async e => {
+  if(e.target.closest('#invBtn')){ ouvrirInv(); return; }
+  if(S.mode !== 'inv') return;
+  if(e.target.closest('[data-invfermer]')){ fermerInv(); return; }
+  if(e.target.closest('[data-invdemarrer]')){ try { await api('inv_demarrer'); } catch(er){ erreur(er); } chargerInv(); return; }
+  const f = e.target.closest('[data-invfam]'); if(f){ S.invFam = f.dataset.invfam; afficherInv(); return; }
+  const fl = e.target.closest('[data-invfiltre]'); if(fl){ S.invFiltre = fl.dataset.invfiltre; if(S.invFiltre !== 'tous' && S.invFam == null) S.invFam = '*'; afficherInv(); return; }
+  const ar = e.target.closest('[data-invart]'); if(ar){ const a = S.inv.articles.find(x => x.id === ar.dataset.invart); if(a) feuille(a); return; }
+  const ps = e.target.closest('[data-invpas]'); if(ps){ const i = $('#invqte'); i.value = Math.max(0, (parseInt(i.value, 10) || 0) + Number(ps.dataset.invpas)); return; }
+  if(e.target.closest('[data-invok]')){ const v = parseInt($('#invqte').value, 10); if(!(v >= 0)){ toast('Saisis un nombre (0 si aucun).'); return; } compter(S.invArt, v); return; }
+  if(e.target.closest('[data-inveffacer]')){ compter(S.invArt, null); return; }
+  if(e.target.closest('[data-invannuler]') || e.target.id === 'voile'){ $('#voile').hidden = true; S.invArt = null; return; }
+  if(e.target.closest('[data-invterminer]')){
+    const reste = S.inv.articles.filter(a => a.compte == null).length;
+    if(!confirm(reste ? `${pl(reste, 'article')} pas encore compté${reste > 1 ? 's' : ''}. Terminer quand même ? Le bureau ne mettra à jour que les articles comptés.` : 'Terminer l’inventaire et l’envoyer au bureau ?')) return;
+    try { await api('inv_terminer'); toast('Inventaire terminé : le bureau va valider les écarts.'); } catch(er){ erreur(er); }
+    S.invFam = null; chargerInv(); return;
+  }
+});
+document.addEventListener('input', e => { if(e.target.id === 'invq'){ S.invQ = e.target.value; if(S.invQ.trim() && S.invFam == null) S.invFam = '*'; const p = e.target.selectionStart; afficherInv(); const i = $('#invq'); if(i){ i.focus(); try { i.setSelectionRange(p, p); } catch(_){} } } });
+document.addEventListener('keydown', e => {
+  if(e.key === 'Enter' && e.target.id === 'invqte'){ e.preventDefault(); $('[data-invok]').click(); }
+  if(e.key === 'Escape' && !$('#voile').hidden){ $('#voile').hidden = true; S.invArt = null; }
+});
+$("#maj").addEventListener("click", () => S.mode === "inv" ? chargerInv() : charger());
 document.addEventListener('visibilitychange', () => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); });
 setInterval(() => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); }, 60000);
 window.addEventListener('popstate', () => { if(S.ouverte){ S.ouverte = null; afficher(); } });

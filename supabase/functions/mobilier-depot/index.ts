@@ -12,6 +12,11 @@
 // Actions (POST ?action=…) :
 //   moi     → nom + commandes « Réservé », « Sorti » et « Retourné » depuis 14 jours (sans prix)
 //   pointer → { ligne, etape: "sortie" | "retour", ok: boolean, qte } : pointe ou dépointe une ligne
+//   inventaire        → l'inventaire en cours (ou null) + tous les articles avec leur stock théorique au dépôt
+//                       (stock total − pièces sorties sur une commande « Sorti ») et la quantité comptée
+//   inv_demarrer      → ouvre un inventaire (un seul « En cours » à la fois)
+//   inv_compter       → { article, qte } : quantité comptée (qte null = effacer le comptage)
+//   inv_terminer      → l'inventaire passe « Terminé » : un admin l'applique ensuite au stock, au bureau
 //
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
 // Déployer avec verify_jwt = false : l'authentification se fait par le jeton du lien.
@@ -47,6 +52,10 @@ Deno.serve(async (req) => {
     if (action === "moi") return json(await moi(dep));
     const body = await req.json().catch(() => ({}));
     if (action === "pointer") return json(await pointer(dep, body));
+    if (action === "inventaire") return json(await inventaire());
+    if (action === "inv_demarrer") return json(await invDemarrer(dep));
+    if (action === "inv_compter") return json(await invCompter(dep, body));
+    if (action === "inv_terminer") return json(await invTerminer());
     return json({ erreur: "action" }, 400);
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
@@ -149,4 +158,75 @@ async function pointer(dep: Depot, b: { ligne?: string; etape?: string; ok?: boo
     if (e2) err(e2.message);
   }
   return { ok: true, statut };
+}
+
+// ---------------------------------------------------------------- inventaire du stock physique
+
+async function invEnCours() {
+  const { data } = await sb.from("mobilier_inventaires").select("id, numero, statut, ouvert_par, created_at").eq("statut", "En cours").maybeSingle();
+  return data;
+}
+
+// Pièces actuellement sorties, par article (commandes « Sorti »)
+async function enSortie(): Promise<Map<string, number>> {
+  const { data } = await sb.from("mobilier_reservations").select("article_id, quantite, qte_sortie").eq("statut", "Sorti");
+  const m = new Map<string, number>();
+  for (const r of data ?? []) m.set(r.article_id, (m.get(r.article_id) ?? 0) + (r.qte_sortie ?? r.quantite));
+  return m;
+}
+
+async function inventaire() {
+  const inv = await invEnCours();
+  const [{ data: arts, error }, sortis, lignes] = await Promise.all([
+    sb.from("mobilier_articles").select("id, nom, ref, categorie, emplacement, photo_path, quantite").is("archived_at", null),
+    enSortie(),
+    inv ? sb.from("mobilier_inventaire_lignes").select("article_id, qte_comptee, compte_par, compte_le").eq("inventaire_id", inv.id) : Promise.resolve({ data: [] }),
+  ]);
+  if (error) err(error.message);
+  const C = new Map(((lignes as { data: { article_id: string; qte_comptee: number; compte_par: string | null; compte_le: string }[] | null }).data ?? []).map((l) => [l.article_id, l]));
+  return {
+    inventaire: inv,
+    articles: (arts ?? []).map((a) => {
+      const s = sortis.get(a.id) ?? 0, c = C.get(a.id);
+      return { id: a.id, nom: a.nom, ref: a.ref, categorie: a.categorie, emplacement: a.emplacement, photo: photo(a.photo_path),
+        theorique: Math.max(a.quantite - s, 0), sorti: s, compte: c ? c.qte_comptee : null, compte_par: c?.compte_par ?? null };
+    }).sort((x, y) => String(x.categorie ?? "").localeCompare(String(y.categorie ?? ""), "fr") || x.nom.localeCompare(y.nom, "fr")),
+  };
+}
+
+async function invDemarrer(dep: Depot) {
+  if (await invEnCours()) return { ok: true };
+  const { error } = await sb.from("mobilier_inventaires").insert({ ouvert_par: dep.nom });
+  if (error && !/duplicate|unique/i.test(error.message)) err(error.message);
+  return { ok: true };
+}
+
+async function invCompter(dep: Depot, b: { article?: string; qte?: number | null }) {
+  const inv = await invEnCours();
+  if (!inv) return { erreur: "inventaire" };
+  if (!b.article) return { erreur: "parametres" };
+  if (b.qte == null) {
+    const { error } = await sb.from("mobilier_inventaire_lignes").delete().eq("inventaire_id", inv.id).eq("article_id", b.article);
+    if (error) err(error.message);
+    return { ok: true };
+  }
+  const q = Math.floor(Number(b.qte));
+  if (!(q >= 0) || q > 100000) return { erreur: "quantite" };
+  const { data: a } = await sb.from("mobilier_articles").select("id, quantite").eq("id", b.article).maybeSingle();
+  if (!a) return { erreur: "parametres" };
+  const s = (await enSortie()).get(a.id) ?? 0;
+  const { error } = await sb.from("mobilier_inventaire_lignes").upsert({
+    inventaire_id: inv.id, article_id: a.id, qte_theorique: Math.max(a.quantite - s, 0), qte_comptee: q,
+    compte_le: new Date().toISOString(), compte_par: dep.nom,
+  }, { onConflict: "inventaire_id,article_id" });
+  if (error) err(error.message);
+  return { ok: true };
+}
+
+async function invTerminer() {
+  const inv = await invEnCours();
+  if (!inv) return { erreur: "inventaire" };
+  const { error } = await sb.from("mobilier_inventaires").update({ statut: "Terminé", termine_le: new Date().toISOString() }).eq("id", inv.id);
+  if (error) err(error.message);
+  return { ok: true };
 }
