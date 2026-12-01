@@ -587,6 +587,18 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mpropb .mthumbs{margin:0;flex:none}
 .mpropb > span:nth-child(2){flex:1}
 .mprop{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
+.mcrop{position:fixed;inset:0;z-index:80;background:rgba(10,16,15,.88);display:flex;align-items:center;justify-content:center;padding:14px}
+.mcrop-in{display:flex;flex-direction:column;gap:12px;max-width:100%;max-height:100%}
+.mcrop-t{margin:0;color:#fff;font-size:14px;text-align:center}
+.mcrop-st{position:relative;align-self:center;line-height:0;overflow:hidden;border-radius:6px;touch-action:none;user-select:none}
+.mcrop-st img{display:block;max-width:min(92vw, 900px);max-height:calc(100vh - 150px);width:auto;height:auto}
+.mcrop-box{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.55);cursor:move;touch-action:none;background:linear-gradient(to right, transparent 33%, rgba(255,255,255,.35) 33.3%, transparent 33.6%, transparent 66.3%, rgba(255,255,255,.35) 66.6%, transparent 67%),linear-gradient(to bottom, transparent 33%, rgba(255,255,255,.35) 33.3%, transparent 33.6%, transparent 66.3%, rgba(255,255,255,.35) 66.6%, transparent 67%)}
+.mcrop-box i{position:absolute;width:26px;height:26px;border:4px solid #fff;touch-action:none}
+.mcrop-box i[data-h="nw"]{left:-5px;top:-5px;border-right:0;border-bottom:0;cursor:nwse-resize}
+.mcrop-box i[data-h="ne"]{right:-5px;top:-5px;border-left:0;border-bottom:0;cursor:nesw-resize}
+.mcrop-box i[data-h="sw"]{left:-5px;bottom:-5px;border-right:0;border-top:0;cursor:nesw-resize}
+.mcrop-box i[data-h="se"]{right:-5px;bottom:-5px;border-left:0;border-top:0;cursor:nwse-resize}
+.mcrop-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -2247,8 +2259,8 @@ function viewMobilier(){
 }
 function mCatList(){
   const as = mFiltered(), day = S.mDay || iso(today());
-  if(!as.length) return S.mArt.size && (S.mQ || S.mCat || S.mArch)
-    ? emptyBox(S.mArch ? 'Aucun article archivé.' : 'Aucun article ne correspond.', S.mArch ? 'Les articles archivés apparaissent ici.' : 'Change la recherche ou la catégorie.')
+  if(!as.length && (!S.mArt.size || S.mArch || !(S.mQ || S.mCat))) return S.mArt.size && S.mArch
+    ? emptyBox('Aucun article archivé.', 'Les articles archivés apparaissent ici.')
     : emptyBox('Aucun mobilier pour l’instant.', canEditM() ? 'Ajoute le premier article avec « Nouvel article ».' : 'Le stock apparaîtra ici quand il sera saisi.');
   // Accueil façon appli : les familles en vignettes (sauf recherche, famille choisie ou archives)
   if(!S.mCat && !S.mQ.trim() && !S.mArch){
@@ -2257,6 +2269,7 @@ function mCatList(){
   }
   const cur = S.mCat === '*' ? '' : S.mCat;
   const strip = S.mArch ? '' : `<div class="cstrip" role="group" aria-label="Familles"><button type="button" class="cchip" data-mcat="*" aria-pressed="${!cur}"><span class="cimg">${MGRIDI}</span><span class="cn">Tout</span></button>${shopCatList().map(({c}) => `<button type="button" class="cchip" data-mcat="${esc(c)}" aria-pressed="${cur === c}"><span class="cimg">${shopCatImg(c)}</span><span class="cn">${esc(c)}</span></button>`).join('')}</div>`;
+  if(!as.length) return strip + `<div class="shead"><strong>0 article</strong><button type="button" class="btn" data-mcat="">← Familles</button></div>` + emptyBox('Aucun article ne correspond.', cur ? `Rien dans « ${cur} » : touche « Tout » pour chercher dans tout le mobilier.` : 'Change la recherche.');
   return strip + `<div class="shead"><strong>${plural(as.length, 'article')}</strong><button type="button" class="btn" data-mcat="">← Familles</button></div>
     <div class="pgrid">${as.map(a => { const ph = mPhoto(a), pj = mPrix(a.prix_jour), u = mUsable(a), v = mDispo(a, day);
     return `<button type="button" class="prod mprod" data-mopen="a:${esc(a.id)}"><span class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>
@@ -2418,7 +2431,7 @@ function mShrink(file){
 async function mUploadPhoto(file){
   const a = S.mArt.get(S.open.id); if(!a || !file || !canAdminM()) return;
   S.mMsg = {t:'Envoi de la photo…'}; renderPanel();
-  let blob = file, ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  let blob = file, ext = ((file.name || 'photo.jpg').split('.').pop() || 'jpg').toLowerCase();
   try { blob = await mShrink(file); ext = 'jpg'; } catch(_){}
   const path = `${a.id}/${crypto.randomUUID()}.${ext}`;
   const up = await S.sb.storage.from(MBUCKET).upload(path, blob, {contentType: blob.type || 'image/jpeg', upsert:false});
@@ -2427,6 +2440,72 @@ async function mUploadPhoto(file){
   if(await mSave('mobilier_articles', a.id, {photo_path:path})){ if(old) S.sb.storage.from(MBUCKET).remove([old]); S.mMsg = null; }
   else S.sb.storage.from(MBUCKET).remove([path]);
   renderPanel();
+}
+// Recadrer la photo d'un article : cadre déplaçable et redimensionnable (souris et doigt), puis
+// la partie choisie remplace la photo (l'ancienne est supprimée). Admins seulement.
+function mOpenCrop(){
+  const a = S.open && S.mArt.get(S.open.id); if(!a || !a.photo_path || !canAdminM()) return;
+  const ov = document.createElement('div'); ov.className = 'mcrop'; ov.id = 'mcrop';
+  ov.innerHTML = `<div class="mcrop-in" role="dialog" aria-modal="true" aria-label="Recadrer la photo">
+    <p class="mcrop-t">Déplace le cadre et tire ses coins pour garder la bonne partie de la photo.</p>
+    <div class="mcrop-st"><img alt="Photo à recadrer" crossorigin="anonymous"><div class="mcrop-box"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
+    <div class="mcrop-bar"><button class="btn" type="button" data-crop="carre">Carré</button><button class="btn" type="button" data-crop="tout">Toute la photo</button><span style="flex:1"></span><button class="btn" type="button" data-crop="annuler">Annuler</button><button class="btn primary" type="button" data-crop="ok">Recadrer</button></div></div>`;
+  document.body.appendChild(ov);
+  const img = ov.querySelector('img'), box = ov.querySelector('.mcrop-box');
+  const C = {x:0, y:0, w:0, h:0, W:0, H:0, drag:null};
+  const poser = () => { box.style.left = C.x + 'px'; box.style.top = C.y + 'px'; box.style.width = C.w + 'px'; box.style.height = C.h + 'px'; };
+  const borner = () => { C.w = Math.max(30, Math.min(C.w, C.W)); C.h = Math.max(30, Math.min(C.h, C.H)); C.x = Math.max(0, Math.min(C.x, C.W - C.w)); C.y = Math.max(0, Math.min(C.y, C.H - C.h)); };
+  const cadrer = (mode) => {
+    C.W = img.clientWidth; C.H = img.clientHeight;
+    if(mode === 'carre'){ const s = Math.min(C.W, C.H) * .9; C.w = C.h = s; C.x = (C.W - s) / 2; C.y = (C.H - s) / 2; }
+    else if(mode === 'tout'){ C.x = 0; C.y = 0; C.w = C.W; C.h = C.H; }
+    else { C.x = C.W * .06; C.y = C.H * .06; C.w = C.W * .88; C.h = C.H * .88; }
+    poser();
+  };
+  img.onload = () => cadrer();
+  img.onerror = () => { ov.remove(); S.mMsg = {err:true, t:'La photo n’a pas pu être chargée pour le recadrage.'}; renderPanel(); };
+  img.src = mPhoto(a) + (mPhoto(a).includes('?') ? '&' : '?') + 'v=' + Date.now();
+  // déplacer (dans le cadre) ou redimensionner (par un coin)
+  box.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { box.setPointerCapture(e.pointerId); } catch(_){}
+    C.drag = {k:e.target.dataset.h || 'move', px:e.clientX, py:e.clientY, x:C.x, y:C.y, w:C.w, h:C.h};
+  });
+  const bouger = e => {
+    const d = C.drag; if(!d) return;
+    const dx = e.clientX - d.px, dy = e.clientY - d.py;
+    if(d.k === 'move'){ C.x = d.x + dx; C.y = d.y + dy; C.w = d.w; C.h = d.h; }
+    else {
+      let x1 = d.x, y1 = d.y, x2 = d.x + d.w, y2 = d.y + d.h;
+      if(d.k.includes('w')) x1 = Math.min(x2 - 30, Math.max(0, d.x + dx)); else x2 = Math.max(x1 + 30, Math.min(C.W, d.x + d.w + dx));
+      if(d.k.includes('n')) y1 = Math.min(y2 - 30, Math.max(0, d.y + dy)); else y2 = Math.max(y1 + 30, Math.min(C.H, d.y + d.h + dy));
+      C.x = x1; C.y = y1; C.w = x2 - x1; C.h = y2 - y1;
+    }
+    borner(); poser();
+  };
+  window.addEventListener('pointermove', bouger);
+  const fin = () => { C.drag = null; };
+  window.addEventListener('pointerup', fin); window.addEventListener('pointercancel', fin);
+  const fermer = () => { ov.remove(); document.removeEventListener('keydown', echap, true); window.removeEventListener('resize', recadrer); window.removeEventListener('pointermove', bouger); window.removeEventListener('pointerup', fin); window.removeEventListener('pointercancel', fin); };
+  const echap = e => { if(e.key === 'Escape'){ e.stopImmediatePropagation(); fermer(); } };
+  const recadrer = () => cadrer();
+  document.addEventListener('keydown', echap, true); window.addEventListener('resize', recadrer);
+  ov.addEventListener('click', async e => {
+    const b = e.target.closest('[data-crop]'); if(!b) return;
+    const k = b.dataset.crop;
+    if(k === 'annuler'){ fermer(); return; }
+    if(k === 'carre' || k === 'tout'){ cadrer(k); return; }
+    // découpe dans l'image d'origine (pleine résolution), au plus 1600 px de côté
+    const r = img.naturalWidth / C.W, sx = C.x * r, sy = C.y * r, sw = C.w * r, sh = C.h * r;
+    const k2 = Math.min(1, 1600 / Math.max(sw, sh)), cv = document.createElement('canvas');
+    cv.width = Math.round(sw * k2); cv.height = Math.round(sh * k2);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    b.disabled = true; b.textContent = 'Enregistrement…';
+    let blob = null; try { blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', .88)); } catch(_){}
+    fermer();
+    if(!blob){ S.mMsg = {err:true, t:'Le recadrage n’a pas pu être préparé.'}; renderPanel(); return; }
+    await mUploadPhoto(blob);
+  });
 }
 async function mRemovePhoto(){
   const a = S.mArt.get(S.open.id); if(!a || !a.photo_path) return;
@@ -2501,7 +2580,7 @@ function mRenderArticle(){
     ${pk ? `<p class="mmsg err" role="alert">Attention : ${pk.v} pièces sont réservées le ${esc(fd(pk.d))} pour ${mUsable(a)} utilisable${mUsable(a) > 1 ? 's' : ''}. Réduis une réservation ou corrige le stock.</p>` : ''}
     ${mMsgBox()}
     <div class="sect"><h3>Photo</h3><div class="mphoto">${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="Voir la photo en grand"><img src="${esc(ph)}" alt="Photo : ${esc(a.nom)}"></a>` : '<span class="muted">Aucune photo.</span>'}</div>
-      ${ro ? '' : `<div class="pacts"><label class="btn" for="m-photo">${ph ? 'Changer la photo' : 'Ajouter une photo'}</label><input type="file" id="m-photo" accept="image/*" hidden>${ph ? '<button class="btn" type="button" data-mact="rmphoto">Retirer la photo</button>' : ''}</div>`}</div>
+      ${ro ? '' : `<div class="pacts"><label class="btn" for="m-photo">${ph ? 'Changer la photo' : 'Ajouter une photo'}</label><input type="file" id="m-photo" accept="image/*" hidden>${ph ? '<button class="btn" type="button" data-mact="cropphoto">Recadrer la photo</button><button class="btn" type="button" data-mact="rmphoto">Retirer la photo</button>' : ''}</div>`}</div>
     <div class="sect"><h3>Réservations en cours et à venir</h3><div class="linked">${fut.map(r => mResItem(r, 'p')).join('') || '<span class="muted">Aucune.</span>'}</div>
       ${past.length ? `<details class="mpast"><summary class="muted">Passées et retournées (${past.length})</summary><div class="linked">${past.map(r => mResItem(r, 'p')).join('')}</div></details>` : ''}
       ${!canEditM() || a.archived_at ? '' : `<div><button class="btn mbtn" type="button" data-mact="newres">+ Réserver cet article</button></div>`}</div>
@@ -2641,6 +2720,7 @@ function mClick(e){
   else if(a === 'cstat'){ const c = S.mCmd.get(o.id); if(c && c.statut !== b.dataset.v) mSave('mobilier_commandes', o.id, {statut:b.dataset.v}).then(() => renderPanel()); }
   else if(a === 'arch' || a === 'unarch') mSave('mobilier_articles', o.id, {archived_at: a === 'arch' ? new Date().toISOString() : null}).then(() => renderPanel());
   else if(a === 'rmphoto') mRemovePhoto();
+  else if(a === 'cropphoto') mOpenCrop();
   else if(/^d(add|link|cut|del|copy)$/.test(a)) mDepotAct(a, b.dataset.did);
   else if(a === 'pval') mPropValider(b.dataset.pid);
   else if(a === 'pref') mPropRefuser(b.dataset.pid);
