@@ -88,6 +88,21 @@ main{max-width:760px;margin:0 auto;padding:14px 14px 110px}
 .bas{position:fixed;left:0;right:0;bottom:0;padding:12px 14px max(12px, env(safe-area-inset-bottom));background:linear-gradient(transparent, var(--bg) 30%)}
 .bas .agir{max-width:760px;margin:0 auto;border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
 .retour{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--accent);margin-bottom:10px;padding:6px 0}
+/* pointage ligne par ligne */
+.aide{margin:0 4px 10px;color:var(--muted);font-size:15px}
+.cmdq{margin-top:4px;font-size:15px}
+.coche-btn{flex:none;align-self:stretch;width:84px;border-radius:14px;border:2px dashed var(--ok);color:var(--ok);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:30px;font-weight:800;line-height:1}
+.coche-btn small{font-size:14px;font-weight:800}
+.coche-btn.on{background:var(--ok);border:2px solid var(--ok);color:#fff}
+.coche-btn.bleu{border-color:var(--blue);color:var(--blue)}
+.coche-btn.bleu.on{background:var(--blue);color:#fff}
+.art.coche{background:#F3FAF5;border-color:color-mix(in srgb, var(--ok) 45%, var(--line))}
+.art.coche.ecart{border-color:var(--bad)}
+.lien{color:var(--muted);text-decoration:underline;font-size:13.5px;padding:6px 0 0}
+.avance{display:flex;align-items:center;gap:10px;margin-top:10px;font-weight:700;font-size:14.5px}
+.avance .barre{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.avance .barre i{display:block;height:100%;background:var(--ok);border-radius:4px}
+.vg.ok{outline:3px solid var(--ok);outline-offset:-3px}
 
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px, env(safe-area-inset-bottom));z-index:20;background:#1C2321;color:#fff;border-radius:14px;padding:12px 14px 12px 18px;display:flex;align-items:center;gap:14px;max-width:calc(100% - 28px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 #toast button{color:#7FE0D6;font-weight:800;padding:6px 8px}
@@ -129,7 +144,7 @@ const m = location.hash.match(/t=([0-9a-f]{64})/);
 if(m){ LS.set('depot_jeton', m[1]); history.replaceState(null, '', location.pathname); }
 const JETON = LS.get('depot_jeton');
 
-const S = { moi:null, onglet:LS.get('depot_onglet') || 'Réservé', ouverte:null, attente:new Map() };
+const S = { moi:null, onglet:LS.get('depot_onglet') || 'Réservé', ouverte:null, attente:new Map(), saisie:new Map(), envoi:0 };
 const CHAISE = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>';
 const numero = c => 'C-' + String(c.numero).padStart(4, '0');
 const jour = s => { const [y, mo, d] = s.split('-').map(Number); return new Date(y, mo - 1, d); };
@@ -171,21 +186,29 @@ async function charger(){
 // ---------- liste
 const parOnglet = o => S.moi.commandes.filter(c => c.statut === o)
   .sort((a, b) => o === 'Retourné' ? b.fin.localeCompare(a.fin) : o === 'Sorti' ? a.fin.localeCompare(b.fin) : a.debut.localeCompare(b.debut));
+// Avancement du pointage : à la sortie (Réservé) les lignes sorties, ensuite les lignes rentrées
+const etape = c => c.statut === 'Réservé' ? 'sortie' : 'retour';
+const faites = c => c.lignes.filter(l => etape(c) === 'sortie' ? l.sortie_ok : l.retour_ok).length;
 function chipDate(c){
   const t = today(), d = jour(c.statut === 'Réservé' ? c.debut : c.fin);
   const cls = c.statut === 'Retourné' ? '' : d < t ? ' retard' : +d === +t ? ' auj' : '';
-  const lib = c.statut === 'Réservé' ? 'Sortie ' : c.statut === 'Sorti' ? 'Retour ' : 'Retour ';
+  const lib = c.statut === 'Réservé' ? 'Sortie ' : 'Retour ';
   return `<span class="date${cls}">${lib}${+d === +t ? 'aujourd’hui' : esc(fj(c.statut === 'Réservé' ? c.debut : c.fin))}${cls === ' retard' ? ' · en retard' : ''}</span>`;
 }
 function vignettes(c, max){
   const ls = [...c.lignes].sort((a, b) => b.quantite - a.quantite);
-  return `<div class="vignettes">${ls.slice(0, max).map(l => `<span class="vg">${l.photo ? `<img src="${esc(l.photo)}" alt="" loading="lazy">` : CHAISE}<b>${l.quantite}</b></span>`).join('')}${ls.length > max ? `<span class="vg plus">+${ls.length - max}</span>` : ''}</div>`;
+  return `<div class="vignettes">${ls.slice(0, max).map(l => `<span class="vg${(etape(c) === 'sortie' ? l.sortie_ok : l.retour_ok) ? ' ok' : ''}">${l.photo ? `<img src="${esc(l.photo)}" alt="" loading="lazy">` : CHAISE}<b>${l.quantite}</b></span>`).join('')}${ls.length > max ? `<span class="vg plus">+${ls.length - max}</span>` : ''}</div>`;
+}
+function avancement(c){
+  if(c.statut === 'Retourné') return '';
+  const n = faites(c), t = c.lignes.length;
+  return `<div class="avance"><div class="barre"><i style="width:${t ? Math.round(n / t * 100) : 0}%"></i></div><span>${n}/${t} ${etape(c) === 'sortie' ? 'sorti' : 'rentré'}${n > 1 ? 's' : ''}</span></div>`;
 }
 function carte(c){
   const p = c.projet || {}, mq = manquants(c);
-  const action = c.statut === 'Réservé' ? `<button class="agir sortir" type="button" data-etat="${esc(c.id)}|Sorti">⬆ Marquer sorti</button>`
-    : c.statut === 'Sorti' ? `<button class="agir rentrer" type="button" data-etat="${esc(c.id)}|Retourné">⬇ Marquer rentré</button>`
-    : `<div class="fait${mq ? ' manq' : ''}">Rentré ${c.retour_le ? esc(fdt(c.retour_le)) : ''}${mq ? ` · ${pl(mq, 'pièce')} manquante${mq > 1 ? 's' : ''}` : ' · complet'}</div>`;
+  const bas = c.statut === 'Retourné'
+    ? `<div class="fait${mq ? ' manq' : ''}">Rentré ${c.retour_le ? esc(fdt(c.retour_le)) : ''}${mq ? ` · ${pl(mq, 'pièce')} manquante${mq > 1 ? 's' : ''}` : ' · complet'}</div>`
+    : `<button class="agir ${etape(c) === 'sortie' ? 'sortir' : 'rentrer'}" type="button" data-ouvrir="${esc(c.id)}">${etape(c) === 'sortie' ? '⬆ Pointer la sortie' : '⬇ Pointer le retour'}</button>`;
   return `<article class="cmd"><button class="haut" type="button" data-ouvrir="${esc(c.id)}">
       <div class="ligne1"><span class="num">${esc(numero(c))}</span>${chipDate(c)}</div>
       <div class="projet">${esc(p.nom || 'Projet')}</div>
@@ -193,8 +216,9 @@ function carte(c){
       <div class="sous">Du ${esc(fj(c.debut))} au ${esc(fj(c.fin))}</div>
       ${vignettes(c, 6)}
       <div class="pieces">${pl(pieces(c), 'pièce')} · ${pl(c.lignes.length, 'article')}</div>
+      ${avancement(c)}
       ${c.notes ? `<div class="note">${esc(c.notes)}</div>` : ''}
-    </button>${action}</article>`;
+    </button>${bas}</article>`;
 }
 function afficher(){
   if(!S.moi) return;
@@ -207,80 +231,108 @@ function afficher(){
     : `<p class="vide"><b>${S.onglet === 'Réservé' ? 'Rien à sortir' : S.onglet === 'Sorti' ? 'Rien à rentrer' : 'Aucun retour récent'}</b>${S.onglet === 'Retourné' ? 'Les commandes rentrées depuis 14 jours apparaissent ici.' : 'Les nouvelles commandes arriveront ici.'}</p>`;
 }
 
-// ---------- détail
-function pas(id, champ, v, max, actif){
+// ---------- détail : pointage ligne par ligne
+// Quantité affichée : celle en cours de saisie, sinon celle enregistrée, sinon le maximum permis
+const cle = (id, et) => id + '|' + et;
+function qteLigne(l, et){
+  const s = S.saisie.get(cle(l.id, et)); if(s != null) return s;
+  return et === 'sortie' ? (l.qte_sortie ?? l.quantite) : (l.qte_retour ?? l.qte_sortie ?? l.quantite);
+}
+function pas(id, et, v, max, actif){
   if(!actif) return `<span class="pas fixe mono">${v}</span>`;
-  return `<span class="pas"><button type="button" data-pas="${esc(id)}|${champ}|-1" aria-label="Un de moins"${v <= (champ === 'quantite' ? 1 : 0) ? ' disabled' : ''}>−</button><input type="number" inputmode="numeric" class="mono" data-val="${esc(id)}|${champ}" value="${v}" min="${champ === 'quantite' ? 1 : 0}"${max != null ? ` max="${max}"` : ''} aria-label="${champ === 'quantite' ? 'Quantité sortie' : 'Quantité rentrée'}"><button type="button" data-pas="${esc(id)}|${champ}|1" aria-label="Un de plus"${max != null && v >= max ? ' disabled' : ''}>+</button></span>`;
+  return `<span class="pas"><button type="button" data-pas="${esc(id)}|${et}|-1" aria-label="Un de moins"${v <= 0 ? ' disabled' : ''}>−</button><input type="number" inputmode="numeric" class="mono" data-val="${esc(id)}|${et}" value="${v}" min="0" max="${max}" aria-label="${et === 'sortie' ? 'Quantité sortie' : 'Quantité rentrée'}"><button type="button" data-pas="${esc(id)}|${et}|1" aria-label="Un de plus"${v >= max ? ' disabled' : ''}>+</button></span>`;
+}
+function ligneHtml(c, l){
+  const enSortie = c.statut === 'Réservé';
+  const media = `<span class="ph">${l.photo ? `<img src="${esc(l.photo)}" alt="" loading="lazy">` : CHAISE}</span>`;
+  const titre = `<div class="nom">${esc(l.nom)}</div><div class="ref">${[l.ref, l.categorie, l.emplacement].filter(Boolean).map(esc).join(' · ')}</div>`;
+  if(enSortie || !l.sortie_ok){
+    // étape sortie : quantité à sortir (au plus la quantité commandée), bouton « Sortir »
+    const q = qteLigne(l, 'sortie'), moins = q < l.quantite;
+    return `<div class="art${l.sortie_ok ? ' coche' : ''}">${media}<div class="info">${titre}
+        <div class="cmdq">Commandé : <b class="mono">${l.quantite}</b></div><div class="compteurs">
+        <label class="cpt"><span>Sorti</span>${pas(l.id, 'sortie', q, l.quantite, true)}</label></div>
+        ${moins ? `<div class="ecartt">${l.quantite - q} de moins que commandé</div>` : ''}</div>
+      <button class="coche-btn${l.sortie_ok ? ' on' : ''}" type="button" data-pointer="${esc(l.id)}|sortie" aria-pressed="${l.sortie_ok}">${l.sortie_ok ? '✓<small>Sorti</small>' : '<small>Sortir</small>'}</button></div>`;
+  }
+  // étape retour : quantité rentrée (au plus la quantité sortie), bouton « Rentrer »
+  const max = l.qte_sortie ?? l.quantite, q = qteLigne(l, 'retour'), ec = l.retour_ok && q < max;
+  return `<div class="art${l.retour_ok ? ' coche' : ''}${ec ? ' ecart' : ''}">${media}<div class="info">${titre}
+      <div class="cmdq">Sorti : <b class="mono">${max}</b></div><div class="compteurs">
+      <label class="cpt"><span>Rentré</span>${pas(l.id, 'retour', q, max, true)}</label></div>
+      ${q < max ? `<div class="ecartt">${max - q} manquant${max - q > 1 ? 's' : ''} ou cassé${max - q > 1 ? 's' : ''}</div>` : ''}
+      ${!l.retour_ok && c.statut === 'Sorti' ? `<button class="lien" type="button" data-pointer="${esc(l.id)}|sortie|annuler">Annuler la sortie de cette ligne</button>` : ''}</div>
+    <button class="coche-btn bleu${l.retour_ok ? ' on' : ''}" type="button" data-pointer="${esc(l.id)}|retour" aria-pressed="${l.retour_ok}">${l.retour_ok ? '✓<small>Rentré</small>' : '<small>Rentrer</small>'}</button></div>`;
 }
 function detail(c){
   const p = c.projet || {}, mq = manquants(c);
   $('#liste').hidden = true; $('#detail').hidden = false;
-  const qteModif = c.statut !== 'Retourné', retour = c.statut !== 'Réservé';
+  const n = faites(c), t = c.lignes.length;
   $('#detail').innerHTML = `<button class="retour" type="button" data-fermer>‹ Toutes les commandes</button>
     <div class="tete"><div class="ligne1"><span class="num">${esc(numero(c))}</span><span class="etat ${esc(c.statut)}">${esc(c.statut === 'Retourné' ? 'Rentré' : c.statut)}</span></div>
       <div class="projet">${esc(p.nom || 'Projet')}</div>
       <div class="sous">${[p.code, p.client, c.tache].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="sous">Sortie ${esc(fj(c.debut))} · Retour ${esc(fj(c.fin))}</div>
       ${c.sortie_le ? `<div class="sous">Sorti ${esc(fdt(c.sortie_le))}</div>` : ''}${c.retour_le ? `<div class="sous">Rentré ${esc(fdt(c.retour_le))}</div>` : ''}
-      <div class="pieces">${pl(pieces(c), 'pièce')}${mq ? ` · <span class="manq">${pl(mq, 'manquant')}</span>` : ''}</div>
+      <div class="pieces">${pl(pieces(c), 'pièce')} commandée${pieces(c) > 1 ? 's' : ''}${mq ? ` · <span class="manq">${pl(mq, 'manquant')}</span>` : ''}</div>
+      ${avancement(c)}
       ${c.notes ? `<div class="note">${esc(c.notes)}</div>` : ''}</div>
-    ${c.lignes.map(l => { const rt = l.qte_retour ?? l.quantite, ec = retour && l.qte_retour != null && l.qte_retour < l.quantite;
-      return `<div class="art${ec ? ' ecart' : ''}"><span class="ph">${l.photo ? `<img src="${esc(l.photo)}" alt="" loading="lazy">` : CHAISE}</span>
-        <div class="info"><div class="nom">${esc(l.nom)}</div><div class="ref">${[l.ref, l.categorie, l.emplacement].filter(Boolean).map(esc).join(' · ')}</div>
-          <div class="compteurs"><label class="cpt"><span>${c.statut === 'Réservé' ? 'À sortir' : 'Sorti'}</span>${pas(l.id, 'quantite', l.quantite, null, qteModif)}</label>
-          ${retour ? `<label class="cpt"><span>Rentré</span>${pas(l.id, 'qte_retour', rt, l.quantite, true)}</label>` : ''}</div>
-          ${ec ? `<div class="ecartt">${l.quantite - l.qte_retour} manquant${l.quantite - l.qte_retour > 1 ? 's' : ''} ou cassé${l.quantite - l.qte_retour > 1 ? 's' : ''}</div>` : ''}</div></div>`; }).join('')}`;
-  const b = $('#bas');
-  b.hidden = c.statut === 'Retourné';
-  b.innerHTML = c.statut === 'Réservé' ? `<button class="agir sortir" type="button" data-etat="${esc(c.id)}|Sorti">⬆ Marquer sorti · ${pl(pieces(c), 'pièce')}</button>`
-    : c.statut === 'Sorti' ? `<button class="agir rentrer" type="button" data-etat="${esc(c.id)}|Retourné">⬇ Marquer rentré</button>` : '';
+    <p class="aide">${c.statut === 'Réservé' ? 'Pour chaque article : ajuste la quantité si tu en trouves moins, puis touche « Sortir ».' : c.statut === 'Sorti' ? 'Au retour, pour chaque article : compte ce qui rentre, puis touche « Rentrer ».' : 'Commande rentrée. Touche un article pour corriger.'}</p>
+    ${c.lignes.map(l => ligneHtml(c, l)).join('')}`;
+  $('#bas').hidden = true;
 }
 
 // ---------- actions
-async function changerEtat(id, etat, sansAnnuler){
-  const c = S.moi.commandes.find(x => x.id === id); if(!c) return;
-  const avant = c.statut;
-  document.querySelectorAll(`[data-etat^="${id}|"]`).forEach(b => b.disabled = true);
-  try {
-    await api('statut', {id, statut:etat});
-    await charger();
-    if(!sansAnnuler) toast(`${numero(c)} : ${etat === 'Sorti' ? 'sortie enregistrée' : etat === 'Retourné' ? 'retour enregistré' : 'remis à « ' + etat + ' »'}`, () => changerEtat(id, avant, true));
-  } catch(e){ erreur(e); afficher(); }
-}
-function valeur(id, champ, v){
+async function pointer(id, et, ok, qte){
   const c = S.moi.commandes.find(x => x.lignes.some(l => l.id === id)); if(!c) return;
   const l = c.lignes.find(x => x.id === id);
-  v = Math.floor(Number(v));
-  if(!(v >= (champ === 'quantite' ? 1 : 0))) { detail(c); return; }
-  if(champ === 'qte_retour' && v > l.quantite) v = l.quantite;
-  if(champ === 'qte_retour'){ l.qte_retour = v; l.manquant = Math.max(l.quantite - v, 0); }
-  else { l.quantite = v; if(l.qte_retour != null && l.qte_retour > v) l.qte_retour = v; }
+  // affichage immédiat, l'enregistrement suit
+  if(et === 'sortie'){ l.sortie_ok = ok; l.qte_sortie = ok ? qte : null; if(!ok){ l.retour_ok = false; l.qte_retour = null; } }
+  else { l.retour_ok = ok; l.qte_retour = ok ? qte : null; }
+  S.saisie.delete(cle(id, et));
   detail(c);
-  // envoi groupé : on attend que le doigt s'arrête
-  const k = id + '|' + champ; clearTimeout(S.attente.get(k));
-  S.attente.set(k, setTimeout(async () => {
-    S.attente.delete(k);
-    try { await api(champ === 'quantite' ? 'quantite' : 'retour', champ === 'quantite' ? {ligne:id, quantite:v} : {ligne:id, qte_retour:v}); toast('Enregistré'); }
-    catch(e){ erreur(e); }
-    await charger();
-  }, 700));
+  S.envoi++;
+  try {
+    const r = await api('pointer', {ligne:id, etape:et, ok, qte});
+    if(r.statut && r.statut !== c.statut){
+      if(r.statut === 'Sorti') toast(`${numero(c)} : tout est sorti`);
+      if(r.statut === 'Retourné') toast(`${numero(c)} : tout est rentré`);
+    }
+  } catch(e){ erreur(e); }
+  S.envoi--;
+  if(!S.envoi) await charger();
+}
+function saisir(id, et, v){
+  const c = S.moi.commandes.find(x => x.lignes.some(l => l.id === id)); if(!c) return;
+  const l = c.lignes.find(x => x.id === id);
+  const max = et === 'sortie' ? l.quantite : (l.qte_sortie ?? l.quantite);
+  v = Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
+  const pointee = et === 'sortie' ? l.sortie_ok : l.retour_ok;
+  S.saisie.set(cle(id, et), v);
+  detail(c);
+  // ligne déjà pointée : la nouvelle quantité s'enregistre quand le doigt s'arrête
+  if(pointee){ const k = cle(id, et); clearTimeout(S.attente.get(k)); S.attente.set(k, setTimeout(() => { S.attente.delete(k); pointer(id, et, true, v); }, 700)); }
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-onglet]');
   if(t){ S.onglet = t.dataset.onglet; LS.set('depot_onglet', S.onglet); S.ouverte = null; afficher(); scrollTo(0, 0); return; }
-  const et = e.target.closest('[data-etat]');
-  if(et){ const [id, etat] = et.dataset.etat.split('|'); changerEtat(id, etat); return; }
   const o = e.target.closest('[data-ouvrir]');
-  if(o){ S.ouverte = o.dataset.ouvrir; afficher(); scrollTo(0, 0); return; }
+  if(o){ S.ouverte = o.dataset.ouvrir; S.saisie.clear(); afficher(); scrollTo(0, 0); return; }
   if(e.target.closest('[data-fermer]')){ S.ouverte = null; afficher(); return; }
+  const po = e.target.closest('[data-pointer]');
+  if(po){ const [id, et, annuler] = po.dataset.pointer.split('|');
+    const c = S.moi.commandes.find(x => x.lignes.some(l => l.id === id)), l = c && c.lignes.find(x => x.id === id); if(!l) return;
+    if(annuler){ pointer(id, 'sortie', false, null); return; }
+    const on = et === 'sortie' ? l.sortie_ok : l.retour_ok;
+    pointer(id, et, !on, qteLigne(l, et)); return; }
   const p = e.target.closest('[data-pas]');
-  if(p){ const [id, champ, d] = p.dataset.pas.split('|'); const i = document.querySelector(`[data-val="${id}|${champ}"]`); valeur(id, champ, Number(i ? i.value : 0) + Number(d)); }
+  if(p){ const [id, et, d] = p.dataset.pas.split('|'); const i = document.querySelector(`[data-val="${id}|${et}"]`); saisir(id, et, Number(i ? i.value : 0) + Number(d)); }
 });
-document.addEventListener('change', e => { const v = e.target.dataset && e.target.dataset.val; if(v){ const [id, champ] = v.split('|'); valeur(id, champ, e.target.value); } });
+document.addEventListener('change', e => { const v = e.target.dataset && e.target.dataset.val; if(v){ const [id, et] = v.split('|'); saisir(id, et, e.target.value); } });
 document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.dataset && e.target.dataset.val){ e.preventDefault(); e.target.blur(); } });
 $('#maj').addEventListener('click', charger);
-document.addEventListener('visibilitychange', () => { if(!document.hidden && S.moi && !S.attente.size) charger(); });
-setInterval(() => { if(!document.hidden && S.moi && !S.attente.size) charger(); }, 60000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); });
+setInterval(() => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); }, 60000);
 window.addEventListener('popstate', () => { if(S.ouverte){ S.ouverte = null; afficher(); } });
 charger();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('depot-sw.js', {scope:'./depot'}).catch(() => {});

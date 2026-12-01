@@ -5,11 +5,13 @@
 // un nouveau lien créé par le super admin désactive l'ancien.
 // Les prix ne sont jamais envoyés à l'application.
 //
+// Le dépôt pointe chaque ligne : à la sortie (quantité réellement sortie, au plus la quantité commandée),
+// puis au retour (quantité rentrée, au plus la quantité sortie). La commande passe « Sorti » quand toutes
+// ses lignes sont sorties, « Retourné » quand toutes sont rentrées ; dépointer une ligne la fait reculer.
+//
 // Actions (POST ?action=…) :
-//   moi      → nom + commandes « Réservé », « Sorti » et « Retourné » depuis 14 jours (sans prix)
-//   statut   → { id, statut } : Réservé → Sorti → Retourné (ou retour arrière d'une étape)
-//   quantite → { ligne, quantite } : corrige la quantité d'une ligne (commande Réservé ou Sorti)
-//   retour   → { ligne, qte_retour } : quantité réellement rentrée (commande Sorti ou Retourné)
+//   moi     → nom + commandes « Réservé », « Sorti » et « Retourné » depuis 14 jours (sans prix)
+//   pointer → { ligne, etape: "sortie" | "retour", ok: boolean, qte } : pointe ou dépointe une ligne
 //
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
 // Déployer avec verify_jwt = false : l'authentification se fait par le jeton du lien.
@@ -32,7 +34,6 @@ const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 type Depot = { id: string; nom: string };
-const ETATS = ["Réservé", "Sorti", "Retourné"];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -45,9 +46,7 @@ Deno.serve(async (req) => {
   try {
     if (action === "moi") return json(await moi(dep));
     const body = await req.json().catch(() => ({}));
-    if (action === "statut") return json(await changerStatut(dep, body));
-    if (action === "quantite") return json(await changerQuantite(body));
-    if (action === "retour") return json(await changerRetour(body));
+    if (action === "pointer") return json(await pointer(dep, body));
     return json({ erreur: "action" }, 400);
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
@@ -75,7 +74,7 @@ const err = (m: string) => { throw new Error(m); };
 async function moi(dep: Depot) {
   const depuis = new Date(Date.now() - 14 * 864e5).toISOString();
   const { data: cmds, error } = await sb.from("mobilier_commandes")
-    .select("id, numero, statut, debut, fin, notes, sortie_le, sortie_par, retour_le, retour_par, project_id, task_id")
+    .select("id, numero, statut, debut, fin, notes, sortie_le, retour_le, project_id, task_id")
     .or(`statut.in.("Réservé","Sorti"),retour_le.gte.${depuis}`)
     .order("debut");
   if (error) err(error.message);
@@ -83,7 +82,7 @@ async function moi(dep: Depot) {
   const pids = [...new Set((cmds ?? []).map((c) => c.project_id))];
   const tids = [...new Set((cmds ?? []).map((c) => c.task_id).filter(Boolean))];
   const [lig, proj, tach] = await Promise.all([
-    ids.length ? sb.from("mobilier_reservations").select("id, commande_id, article_id, quantite, qte_retour, manquant").in("commande_id", ids) : { data: [] },
+    ids.length ? sb.from("mobilier_reservations").select("id, commande_id, article_id, quantite, qte_sortie, sortie_ok_le, qte_retour, retour_ok_le, manquant").in("commande_id", ids) : { data: [] },
     pids.length ? sb.from("projects").select("id, code, name, client").in("id", pids) : { data: [] },
     tids.length ? sb.from("tasks").select("id, name").in("id", tids) : { data: [] },
   ]);
@@ -103,7 +102,7 @@ async function moi(dep: Depot) {
         tache: c.task_id && T.get(c.task_id) ? T.get(c.task_id)!.name : null,
         lignes: (lig.data ?? []).filter((l) => l.commande_id === c.id).map((l) => {
           const a = A.get(l.article_id);
-          return { id: l.id, quantite: l.quantite, qte_retour: l.qte_retour, manquant: l.manquant,
+          return { id: l.id, quantite: l.quantite, qte_sortie: l.qte_sortie, sortie_ok: !!l.sortie_ok_le, qte_retour: l.qte_retour, retour_ok: !!l.retour_ok_le, manquant: l.manquant,
             nom: a?.nom ?? "Article supprimé", ref: a?.ref ?? null, categorie: a?.categorie ?? null, emplacement: a?.emplacement ?? null, photo: photo(a?.photo_path ?? null) };
         }).sort((x, y) => String(x.categorie ?? "").localeCompare(String(y.categorie ?? ""), "fr") || x.nom.localeCompare(y.nom, "fr")),
       };
@@ -111,59 +110,43 @@ async function moi(dep: Depot) {
   };
 }
 
-// ---------------------------------------------------------------- écritures
+// ---------------------------------------------------------------- pointer une ligne
 
-async function commande(id: string) {
-  const { data } = await sb.from("mobilier_commandes").select("id, statut").eq("id", id).maybeSingle();
-  return data;
-}
-
-async function changerStatut(dep: Depot, b: { id?: string; statut?: string }) {
-  const c = b.id ? await commande(b.id) : null;
-  if (!c || !ETATS.includes(String(b.statut))) return { erreur: "parametres" };
-  const de = ETATS.indexOf(c.statut), vers = ETATS.indexOf(String(b.statut));
-  if (Math.abs(vers - de) !== 1) return { erreur: "etape" };
-  const maj: Record<string, unknown> = { statut: b.statut };
-  if (b.statut === "Sorti" && c.statut === "Réservé") maj.sortie_par = dep.nom;
-  if (b.statut === "Retourné") {
-    maj.retour_par = dep.nom;
-    // une ligne sans quantité rentrée saisie : tout est rentré
-    const { data: ls } = await sb.from("mobilier_reservations").select("id, quantite").eq("commande_id", c.id).is("qte_retour", null);
-    for (const l of ls ?? []) {
-      const { error } = await sb.from("mobilier_reservations").update({ qte_retour: l.quantite }).eq("id", l.id);
-      if (error) err(error.message);
-    }
+async function pointer(dep: Depot, b: { ligne?: string; etape?: string; ok?: boolean; qte?: number }) {
+  if (!b.ligne || (b.etape !== "sortie" && b.etape !== "retour")) return { erreur: "parametres" };
+  const { data: l } = await sb.from("mobilier_reservations")
+    .select("id, commande_id, quantite, qte_sortie, sortie_ok_le, qte_retour, retour_ok_le").eq("id", b.ligne).maybeSingle();
+  if (!l) return { erreur: "parametres" };
+  const { data: c } = await sb.from("mobilier_commandes").select("id, statut").eq("id", l.commande_id).maybeSingle();
+  if (!c) return { erreur: "parametres" };
+  const ok = b.ok !== false;
+  let maj: Record<string, unknown>;
+  if (b.etape === "sortie") {
+    if (l.retour_ok_le) return { erreur: "etape" };                       // déjà rentrée : dépointer le retour d'abord
+    const q = Math.floor(Number(b.qte ?? l.qte_sortie ?? l.quantite));
+    if (!(q >= 0) || q > l.quantite) return { erreur: "quantite" };       // jamais plus que commandé
+    maj = ok ? { qte_sortie: q, sortie_ok_le: new Date().toISOString(), qte_retour: null, retour_ok_le: null }
+             : { qte_sortie: null, sortie_ok_le: null, qte_retour: null, retour_ok_le: null };
+  } else {
+    if (!l.sortie_ok_le) return { erreur: "etape" };                      // pas encore sortie
+    const max = l.qte_sortie ?? l.quantite;
+    const q = Math.floor(Number(b.qte ?? l.qte_retour ?? max));
+    if (!(q >= 0) || q > max) return { erreur: "quantite" };              // jamais plus que sorti
+    maj = ok ? { qte_retour: q, retour_ok_le: new Date().toISOString() } : { qte_retour: null, retour_ok_le: null };
   }
-  const { error } = await sb.from("mobilier_commandes").update(maj).eq("id", c.id);
-  if (error) err(error.message);
-  return { ok: true };
-}
-
-async function ligne(id: string) {
-  const { data } = await sb.from("mobilier_reservations").select("id, commande_id, quantite, qte_retour").eq("id", id).maybeSingle();
-  if (!data) return null;
-  const c = await commande(data.commande_id);
-  return c ? { ...data, statut: c.statut } : null;
-}
-
-async function changerQuantite(b: { ligne?: string; quantite?: number }) {
-  const l = b.ligne ? await ligne(b.ligne) : null;
-  const q = Math.floor(Number(b.quantite));
-  if (!l || !(q >= 1)) return { erreur: "parametres" };
-  if (l.statut === "Retourné") return { erreur: "etape" };
-  const maj: Record<string, unknown> = { quantite: q };
-  if (l.qte_retour != null && l.qte_retour > q) maj.qte_retour = q;
   const { error } = await sb.from("mobilier_reservations").update(maj).eq("id", l.id);
   if (error) err(error.message);
-  return { ok: true };
-}
 
-async function changerRetour(b: { ligne?: string; qte_retour?: number }) {
-  const l = b.ligne ? await ligne(b.ligne) : null;
-  const q = Math.floor(Number(b.qte_retour));
-  if (!l || !(q >= 0) || q > l.quantite) return { erreur: "parametres" };
-  if (l.statut === "Réservé") return { erreur: "etape" };
-  const { error } = await sb.from("mobilier_reservations").update({ qte_retour: q }).eq("id", l.id);
-  if (error) err(error.message);
-  return { ok: true };
+  // État de la commande : toutes rentrées → Retourné ; toutes sorties → Sorti ; sinon Réservé.
+  const { data: ls } = await sb.from("mobilier_reservations").select("sortie_ok_le, retour_ok_le").eq("commande_id", c.id);
+  const toutes = (k: "sortie_ok_le" | "retour_ok_le") => (ls ?? []).length > 0 && (ls ?? []).every((x) => !!x[k]);
+  const statut = toutes("retour_ok_le") ? "Retourné" : toutes("sortie_ok_le") ? "Sorti" : "Réservé";
+  if (statut !== c.statut) {
+    const m: Record<string, unknown> = { statut };
+    if (statut === "Sorti" && c.statut === "Réservé") m.sortie_par = dep.nom;
+    if (statut === "Retourné") m.retour_par = dep.nom;
+    const { error: e2 } = await sb.from("mobilier_commandes").update(m).eq("id", c.id);
+    if (e2) err(e2.message);
+  }
+  return { ok: true, statut };
 }

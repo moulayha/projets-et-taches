@@ -2163,6 +2163,8 @@ S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') :
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
 S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false;
 const canEditM = () => !!(S.db && S.sb && canEdit());
+// Le catalogue (articles, prix, photos) : admins et super admins seulement
+const canAdminM = () => !!(S.db && S.sb && isAdmin());
 const mByName = (a, b) => String(a.categorie||'').localeCompare(String(b.categorie||''), 'fr') || String(a.nom||'').localeCompare(String(b.nom||''), 'fr');
 const mArts = arch => [...S.mArt.values()].filter(a => arch ? !!a.archived_at : !a.archived_at).sort(mByName);
 const mUsable = a => Math.max(0, (a.quantite||0) - (a.hors_service||0));
@@ -2174,7 +2176,7 @@ const mPhoto = a => a && a.photo_path && S.sb ? S.sb.storage.from(MBUCKET).getPu
 // Prix : nombre de jours = sortie → retour inclus ; montant = quantité × prix/jour × jours
 const mJours = (d1, d2) => d1 && d2 && d2 >= d1 ? diffDays(parseD(d1), parseD(d2)) + 1 : 0;
 const mPrix = v => v == null || v === '' || isNaN(Number(v)) ? null : Number(v);
-const mAmt = r => (Number(r.quantite) || 0) * (mPrix(r.prix_jour) || 0) * mJours(r.debut, r.fin);
+const mAmt = r => (Number(r.qte_sortie ?? r.quantite) || 0) * (mPrix(r.prix_jour) || 0) * mJours(r.debut, r.fin);
 // Commandes : une réservation validée = une commande (lignes = mobilier_reservations)
 const mNum = c => 'C-' + String(c.numero || 0).padStart(4, '0');
 const mLines = cid => [...S.mRes.values()].filter(r => r.commande_id === cid);
@@ -2186,7 +2188,7 @@ const fmtNum = new Intl.NumberFormat('fr-FR', {maximumFractionDigits:2});
 const fmtDH = n => fmtNum.format(n) + ' DH';
 const plJ = n => n + ' jour' + (n > 1 ? 's' : '');
 const MCHAIR = '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>';
-function mUsed(aid, day, except){ let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.id !== except && mActive(r) && r.debut <= day && day <= r.fin) n += r.quantite; return n; }
+function mUsed(aid, day, except){ let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.id !== except && mActive(r) && r.debut <= day && day <= r.fin) n += (r.qte_sortie ?? r.quantite); return n; }
 const mDispo = (a, day, except) => mUsable(a) - mUsed(a.id, day, except);
 function mDispoRange(a, d1, d2, except){
   if(!a || !d1 || !d2 || d2 < d1) return null;
@@ -2275,7 +2277,7 @@ function mPlanList(){
   const act = [...S.mRes.values()].filter(r => mActive(r) && r.fin >= days[0] && r.debut <= days[N - 1]);
   const rows = as.map(a => { const u = mUsable(a), mine = act.filter(r => r.article_id === a.id);
     return `<tr><td class="a"><button type="button" class="link" data-mopen="a:${esc(a.id)}">${esc(a.nom)}</button><div class="muted small">${u} utilisable${u > 1 ? 's' : ''}</div></td>${days.map(k => {
-      const rs = mine.filter(r => r.debut <= k && k <= r.fin), used = rs.reduce((s, r) => s + r.quantite, 0), v = u - used;
+      const rs = mine.filter(r => r.debut <= k && k <= r.fin), used = rs.reduce((s, r) => s + (r.qte_sortie ?? r.quantite), 0), v = u - used;
       const cls = !used ? '' : v <= 0 ? 'none' : v <= u / 4 ? 'low' : 'used';
       const tip = fmtL.format(parseD(k)) + ' : ' + Math.max(v, 0) + ' disponible(s)' + (rs.length ? '\n' + rs.map(r => `${mProj(r.project_id)} : ${r.quantite} (${r.statut})`).join('\n') : '');
       return `<td class="c ${cls}${we(k) ? ' we' : ''}" title="${esc(tip)}">${v}</td>`; }).join('')}</tr>`; }).join('');
@@ -2286,7 +2288,7 @@ function mPlanList(){
 function renderMobilier(){
   const box = $('#mview'); if(!box) return;
   const n = mArts(false).length; $('#nm').textContent = n || ''; $('#mcM').textContent = n || '';
-  $('#addM').hidden = !canEditM(); $('#shopM').hidden = !canEditM(); $('#depotM').hidden = !(S.sb && isSuper());
+  $('#addM').hidden = !canAdminM(); $('#shopM').hidden = !canEditM(); $('#depotM').hidden = !(S.sb && isSuper());
   const ae = document.activeElement, fid = ae && box.contains(ae) ? ae.id : null;
   let sel = null; try { if(fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(_){}
   const sc = box.querySelector('.mscroll'), sx = sc ? sc.scrollLeft : 0;
@@ -2308,7 +2310,7 @@ function mSubscribe(){
 
 /* écritures */
 async function mSave(table, id, d){
-  const map = table === 'mobilier_articles' ? S.mArt : table === 'mobilier_commandes' ? S.mCmd : S.mRes, prev = map.get(id); if(!prev || !canEditM()) return false;
+  const map = table === 'mobilier_articles' ? S.mArt : table === 'mobilier_commandes' ? S.mCmd : S.mRes, prev = map.get(id); if(!prev || !(table === 'mobilier_articles' ? canAdminM() : canEditM())) return false;
   map.set(id, {...prev, ...d}); S.mMsg = null; renderMobilier();
   const r = await S.sb.from(table).update(d).eq('id', id).select().maybeSingle();
   if(r.error || !r.data){ map.set(id, prev); S.mMsg = {err:true, t:mErrText(r.error)}; renderMobilier(); if(S.open) renderPanel(); return false; }
@@ -2320,7 +2322,7 @@ async function mSave(table, id, d){
   return true;
 }
 async function mNewArticle(){
-  if(!canEditM()) return;
+  if(!canAdminM()) return;
   const r = await S.sb.from('mobilier_articles').insert({nom:'Nouvel article', quantite:1}).select().single();
   if(r.error){ setSync(mErrText(r.error), true); return; }
   S.mArt.set(r.data.id, r.data); S.mArch = false; renderMobilier();
@@ -2358,7 +2360,7 @@ function mShrink(file){
   });
 }
 async function mUploadPhoto(file){
-  const a = S.mArt.get(S.open.id); if(!a || !file || !canEditM()) return;
+  const a = S.mArt.get(S.open.id); if(!a || !file || !canAdminM()) return;
   S.mMsg = {t:'Envoi de la photo…'}; renderPanel();
   let blob = file, ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
   try { blob = await mShrink(file); ext = 'jpg'; } catch(_){}
@@ -2419,7 +2421,7 @@ function mRenderPanel(){
 }
 function mRenderArticle(){
   const a = S.mArt.get(S.open.id); if(!a){ closePanel(); return; }
-  const ro = !canEditM(), ph = mPhoto(a), day = iso(today());
+  const ro = !canAdminM(), ph = mPhoto(a), day = iso(today());
   const rs = [...S.mRes.values()].filter(r => r.article_id === a.id);
   const fut = rs.filter(r => r.fin >= day && mActive(r)).sort((x, y) => x.debut.localeCompare(y.debut));
   const past = rs.filter(r => !(r.fin >= day && mActive(r))).sort((x, y) => y.debut.localeCompare(x.debut));
@@ -2427,6 +2429,7 @@ function mRenderArticle(){
   const txt = (id, f, ph2) => `<input type="text" id="${id}" data-mf="${f}" value="${esc(a[f] || '')}" placeholder="${esc(ph2)}" autocomplete="off">`;
   panel.innerHTML = mHead('Article de mobilier') + `<div class="pbody ${ro ? 'ro' : ''}">
     ${a.archived_at ? `<p class="archnote">Article archivé : il n’apparaît plus dans le catalogue ni dans le planning.</p>` : ''}
+    ${ro && S.db ? '<p class="muted lock">Seuls les administrateurs et super admins modifient le catalogue (articles, prix, photos).</p>' : ''}
     <input class="ptitle" id="m-nom" data-mf="nom" value="${esc(a.nom || '')}" placeholder="Nom de l’article" aria-label="Nom de l’article" autocomplete="off">
     <div class="props">
       <label for="m-ref">Référence</label><div>${txt('m-ref', 'ref', 'ex. CH-NAP-01')}</div>
@@ -2445,7 +2448,7 @@ function mRenderArticle(){
       ${ro ? '' : `<div class="pacts"><label class="btn" for="m-photo">${ph ? 'Changer la photo' : 'Ajouter une photo'}</label><input type="file" id="m-photo" accept="image/*" hidden>${ph ? '<button class="btn" type="button" data-mact="rmphoto">Retirer la photo</button>' : ''}</div>`}</div>
     <div class="sect"><h3>Réservations en cours et à venir</h3><div class="linked">${fut.map(r => mResItem(r, 'p')).join('') || '<span class="muted">Aucune.</span>'}</div>
       ${past.length ? `<details class="mpast"><summary class="muted">Passées et retournées (${past.length})</summary><div class="linked">${past.map(r => mResItem(r, 'p')).join('')}</div></details>` : ''}
-      ${ro || a.archived_at ? '' : `<div><button class="btn mbtn" type="button" data-mact="newres">+ Réserver cet article</button></div>`}</div>
+      ${!canEditM() || a.archived_at ? '' : `<div><button class="btn mbtn" type="button" data-mact="newres">+ Réserver cet article</button></div>`}</div>
     <div class="sect"><h3><label for="m-notes">Notes</label></h3><textarea id="m-notes" data-mf="notes" placeholder="Fournisseur d’origine, prix d’achat, entretien…">${esc(a.notes || '')}</textarea></div>
     ${ro ? '' : S.mConfirm
       ? `<div class="confirm"><span>Supprimer définitivement cet article${rs.length ? ` et ${rs.length > 1 ? 'ses ' + rs.length + ' réservations' : 'sa réservation'}` : ''} ? Cette action ne peut pas être annulée.${rs.length ? ' Pour le garder dans l’historique, archive-le plutôt.' : ''}</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
@@ -2479,7 +2482,8 @@ function mRenderCmd(){
     <div class="sect"><h3>Articles · ${plural(mCmdPcs(c.id), 'pièce')}</h3><div class="mlines">${ls.map(r => { const a = S.mArt.get(r.article_id) || {}, ph = mPhoto(a);
       return `<div class="mline${r.manquant ? ' bad' : ''}"><span class="thumb">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>
         <div class="ci">${a.id ? `<button type="button" class="link" data-mopen="a:${esc(a.id)}"><strong>${esc(a.nom)}</strong></button>` : '<strong>Article supprimé</strong>'}<div class="muted small">${[a.ref, a.categorie].filter(Boolean).map(esc).join(' · ')}</div>
-          <div class="mlf"><label>Qté<input type="number" min="1" step="1" data-lq="${esc(r.id)}" value="${r.quantite}"></label><label>Prix / jour<input type="number" min="0" step="0.01" data-lp="${esc(r.id)}" value="${mPrix(r.prix_jour) ?? ''}" placeholder="0"></label>${apres ? `<label>Rentré<input type="number" min="0" step="1" data-lr="${esc(r.id)}" value="${r.qte_retour ?? ''}" placeholder="—"></label>` : ''}</div>
+          <div class="mlf"><label>Commandé<input type="number" min="${r.qte_sortie ?? 1}" step="1" data-lq="${esc(r.id)}" value="${r.quantite}"${r.sortie_ok_le ? ' disabled title="Déjà pointé par le dépôt"' : ''}></label><span>Sorti <b class="mono">${r.sortie_ok_le ? r.qte_sortie : '—'}</b></span><span>Rentré <b class="mono">${r.retour_ok_le ? r.qte_retour : '—'}</b></span><span>${mPrix(r.prix_jour) != null ? esc(fmtDH(mPrix(r.prix_jour))) + ' / jour' : 'Prix à définir'}</span></div>
+          ${r.sortie_ok_le && r.qte_sortie < r.quantite ? `<div class="small" style="color:var(--p-orange-fg)">${r.quantite - r.qte_sortie} de moins sorti${r.quantite - r.qte_sortie > 1 ? 's' : ''} que commandé : le montant compte ${r.qte_sortie}</div>` : ''}
           ${r.manquant ? `<div class="small errt">${r.manquant} manquant${r.manquant > 1 ? 's' : ''} au retour</div>` : ''}</div>
         <div class="mlr"><strong class="mono">${esc(fmtDH(mAmt(r)))}</strong>${ro ? '' : `<button type="button" class="iconbtn" data-mact="rmline" data-lid="${esc(r.id)}" aria-label="Retirer ${esc(a.nom || 'cet article')}" title="Retirer de la commande">×</button>`}</div></div>`; }).join('')}</div>
       <div class="ctotal"><span>Total · ${plJ(j)}</span><strong>${esc(fmtDH(mCmdAmt(c.id)))}</strong></div>
