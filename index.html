@@ -627,7 +627,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
   <div class="page-head">
     <div class="page-logo"><img src="logo-clic-events.png" alt="CLIC Events — Communication & Événementiel" width="640" height="283"></div>
     <div class="titlebar"><h1>Projets et tâches</h1>
-      <div class="tactions"><a class="btn" id="caisseBtn" href="caisse.html" hidden>Caisse</a><button class="btn" id="mineBtn" type="button" aria-pressed="false" hidden>Tous les projets</button>
+      <div class="tactions"><button class="btn" id="notifBtn" type="button" hidden aria-label="Alertes mobilier">🔔<span class="malbadge" id="notifN" hidden></span></button><a class="btn" id="caisseBtn" href="caisse.html" hidden>Caisse</a><button class="btn" id="mineBtn" type="button" aria-pressed="false" hidden>Tous les projets</button>
       <span class="who" id="who" hidden><span><strong id="whoName"></strong> <span id="whoEmail"></span></span><button class="btn" id="mypwdBtn" type="button">Mon mot de passe</button><button class="btn" id="logout" type="button">Déconnexion</button></span>
       <button class="btn" id="settingsBtn" type="button" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="10.5" cy="4" r="1.8" stroke="currentColor" stroke-width="1.6"/><circle cx="5.5" cy="12" r="1.8" stroke="currentColor" stroke-width="1.6"/></svg>Paramètres</button></div></div>
     <p class="sync" id="sync" role="status">Chargement des données…</p>
@@ -1282,7 +1282,7 @@ function renderPanel(){
   if(!S.open){ closePanel(); return; }
   if(S.open.kind === 's'){ renderSettings(); return; }
   if(S.open.kind === 'me'){ renderMyPassword(); return; }
-  if(['ma','mc','md','mp'].includes(S.open.kind)){ mRenderPanel(); return; }
+  if(['ma','mc','md','mp','mn'].includes(S.open.kind)){ mRenderPanel(); return; }
   panel.classList.remove('wide');
   const {kind, id} = S.open; const map = kind === 'p' ? S.projects : S.tasks; const it = map.get(id);
   if(!it){ closePanel(); return; }
@@ -2046,7 +2046,7 @@ panel.addEventListener('click', async e => {
   if(!S.open) return;
   if(S.open.kind === 's'){ settingsClick(e); return; }
   if(S.open.kind === 'me'){ if(e.target.closest('[data-act="close"]')) closePanel(); return; }
-  if(['ma','mc','md','mp'].includes(S.open.kind)){ mClick(e); return; }
+  if(['ma','mc','md','mp','mn'].includes(S.open.kind)){ mClick(e); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   if(e.target.closest('[data-mact="newres"]')){ openShop({project_id: kind === 'p' ? id : it.project, task_id: kind === 't' ? id : null, back:{kind, id}}); return; }
   const act = e.target.closest('[data-act]');
@@ -2089,7 +2089,7 @@ panel.addEventListener('change', async e => {
   if(S.open.kind === 'me') return;
   if(S.open.kind === 'ma'){ if(e.target.id === 'm-photo'){ const f = e.target.files && e.target.files[0]; e.target.value = ''; mUploadPhoto(f); } else mArtChange(e.target); return; }
   if(S.open.kind === 'mc'){ mCmdChange(e.target); return; }
-  if(S.open.kind === 'md') return;
+  if(S.open.kind === 'md' || S.open.kind === 'mn') return;
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   const el = e.target;
   if(el.id === 'f-billing' && kind === 'p' && isBilling()){
@@ -2198,7 +2198,7 @@ const MSTAT = [{n:'Réservé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:
 const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning'],['inventaire','Inventaire'],['alertes','Alertes'],['tarifs','Tarifs']];
 const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées'],['toutes','Toutes']];
 const MBUCKET = 'mobilier-photos';
-S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mProp = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
+S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mProp = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null; S.mNotif = new Map(); S.mNotifOk = false; S.mPush = 'off'; S.mAOuvrir = null;
 S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
 S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false; S.mSansPrix = false;
@@ -2490,6 +2490,7 @@ function renderMobilier(){
   if(fid){ const el = document.getElementById(fid); if(el){ el.focus(); if(sel) try { el.setSelectionRange(sel[0], sel[1]); } catch(_){} } }
 }
 function onMData(){
+  if(S.mAOuvrir) setTimeout(mOuvrirAttente, 0);
   renderMobilier();
   if(S.shop) renderShop();
   if(S.open && S.open.kind !== 's' && S.open.kind !== 'me'){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
@@ -2674,7 +2675,7 @@ function mSection(kind, it){
 function mRenderPanel(){
   panel.classList.remove('wide'); S.panelDirty = false;
   const k = S.open.kind;
-  if(k === 'ma') mRenderArticle(); else if(k === 'mc') mRenderCmd(); else if(k === 'md') mRenderDepot(); else if(k === 'mp') mRenderProps(); else { closePanel(); return; }
+  if(k === 'ma') mRenderArticle(); else if(k === 'mc') mRenderCmd(); else if(k === 'md') mRenderDepot(); else if(k === 'mp') mRenderProps(); else if(k === 'mn') mRenderNotifs(); else { closePanel(); return; }
   if(!S.open) return;
   panel.hidden = false; scrim.hidden = false;
 }
@@ -2832,6 +2833,101 @@ async function mDepotAct(a, did){
   else if(a === 'dcopy'){ const i = $('#d-link'); if(i){ i.select(); try { await navigator.clipboard.writeText(i.value); S.mMsg = {t:'Lien copié : envoie-le au responsable (WhatsApp, SMS).'}; } catch(_){ document.execCommand('copy'); } } renderPanel(); return; }
   await mLoadDepot();
 }
+/* Alertes du mobilier (cloche 🔔) : le dépôt a sorti moins de pièces que commandé sur un de mes projets.
+   Chacun ne voit que les siennes ; une notification peut aussi arriver sur ses appareils (Web Push). */
+const mNotifs = () => [...S.mNotif.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+function mNotifBadge(){
+  const b = $('#notifBtn'); if(!b) return;
+  const n = mNotifs().filter(x => !x.lu_le).length;
+  b.hidden = !S.mNotifOk; $('#notifN').textContent = n || ''; $('#notifN').hidden = !n;
+  b.setAttribute('aria-label', n ? `Alertes mobilier : ${n} non lue${n > 1 ? 's' : ''}` : 'Alertes mobilier');
+}
+function mNotifSubscribe(){
+  S.db.collection('mobilier_notifs').onSnapshot(snap => {
+    const avant = new Set(S.mNotif.keys()), premier = !S.mNotifOk;
+    S.mNotif.clear(); snap.docs.forEach(d => S.mNotif.set(d.id, {id:d.id, ...d.data()}));
+    S.mNotifOk = true; mNotifBadge();
+    // nouvelle alerte pendant que la page est ouverte : un mot dans la barre d'état
+    const neuve = premier ? null : mNotifs().find(x => !avant.has(x.id) && !x.lu_le);
+    if(neuve) setSync('🔔 ' + neuve.titre + ' — ' + neuve.texte);
+    if(S.open && S.open.kind === 'mn' && !panel.contains(document.activeElement)) renderPanel();
+  }, () => {});
+}
+function mOpenNotifs(){ S.mMsg = null; S.mConfirm = false; S.open = {kind:'mn'}; renderPanel(); mPushEtat(); }
+const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function mPushEtat(){
+  // abonné sur ce navigateur ? (pour afficher « Activer » ou « Activées »)
+  S.mPush = !pushPossible() ? 'non' : Notification.permission === 'denied' ? 'bloque' : 'off';
+  if(S.mPush === 'off'){ try { const reg = await navigator.serviceWorker.getRegistration('./'); const sub = reg && await reg.pushManager.getSubscription(); if(sub && Notification.permission === 'granted') S.mPush = 'on'; } catch(_){} }
+  if(S.open && S.open.kind === 'mn') renderPanel();
+}
+const cleOctets = b64 => { const p = '='.repeat((4 - b64.length % 4) % 4), s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function mPushActiver(){
+  S.mMsg = null; S.mPush = 'encours'; renderPanel();
+  try {
+    if(await Notification.requestPermission() !== 'granted'){ S.mPush = 'bloque'; renderPanel(); return; }
+    const reg = await navigator.serviceWorker.register('bureau-sw.js', {scope:'./'});
+    await navigator.serviceWorker.ready;
+    const cle = await S.sb.rpc('mobilier_push_bureau_cle'); if(cle.error || !cle.data) throw cle.error || new Error('clé');
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:cleOctets(cle.data)});
+    const j = sub.toJSON();
+    const r = await S.sb.rpc('mobilier_push_bureau_abonner', {p_endpoint:j.endpoint, p_p256dh:j.keys.p256dh, p_auth:j.keys.auth}); if(r.error) throw r.error;
+    S.mPush = 'on'; S.mMsg = {t:'Notifications activées sur cet appareil.'};
+  } catch(e){ S.mPush = 'off'; S.mMsg = {err:true, t:'Les notifications n’ont pas pu être activées sur ce navigateur.'}; }
+  renderPanel();
+}
+async function mPushCouper(){
+  try { const reg = await navigator.serviceWorker.getRegistration('./'); const sub = reg && await reg.pushManager.getSubscription();
+    if(sub){ await S.sb.rpc('mobilier_push_bureau_desabonner', {p_endpoint:sub.endpoint}); await sub.unsubscribe(); } } catch(_){}
+  S.mPush = 'off'; S.mMsg = {t:'Notifications coupées sur cet appareil.'}; renderPanel();
+}
+function mRenderNotifs(){
+  const ns = mNotifs(), nl = ns.filter(x => !x.lu_le).length, P = S.mPush;
+  const quand = d => new Date(d).toLocaleString('fr-FR', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  panel.innerHTML = mHead('Alertes mobilier') + `<div class="pbody">
+    <h2 class="mrt">Alertes${nl ? ` · ${nl} non lue${nl > 1 ? 's' : ''}` : ''}</h2>
+    <p class="muted small" style="margin:0">Tu es prévenu quand le dépôt sort moins de pièces que commandé sur un projet que tu as créé.</p>
+    ${mMsgBox()}
+    <div class="mmsg">${P === 'on' ? '🔔 Notifications activées sur cet appareil, même page fermée. <button class="btn" type="button" data-mact="npoff">Couper</button>'
+      : P === 'bloque' ? '🔕 Les notifications sont bloquées pour ce site dans le navigateur : autorise-les dans les réglages du site pour les recevoir.'
+      : P === 'non' ? 'Ce navigateur ne peut pas recevoir de notifications. Les alertes restent visibles ici.'
+      : `🔔 Recevoir ces alertes sur cet appareil, même page fermée. <button class="btn primary" type="button" data-mact="npon"${P === 'encours' ? ' disabled' : ''}>${P === 'encours' ? 'Activation…' : 'Activer'}</button>`}</div>
+    <div class="linked">${ns.map(x => `<button type="button" class="item" data-mact="nopen" data-nid="${esc(x.id)}" style="text-align:left;width:100%;display:block${x.lu_le ? ';opacity:.7' : ''}">
+      <span style="display:block">${x.lu_le ? '' : '<span class="malbadge" style="margin:0 6px 0 0">•</span>'}<strong>${esc(x.titre)}</strong></span>
+      <span style="display:block">${esc(x.texte)}</span><span class="muted small">${esc(quand(x.created_at))}</span></button>`).join('') || '<span class="muted">Aucune alerte.</span>'}</div>
+    ${ns.length ? `<div class="pacts">${nl ? '<button class="btn" type="button" data-mact="nread">Tout marquer comme lu</button>' : ''}${ns.some(x => x.lu_le) ? '<button class="btn" type="button" data-mact="nclear">Effacer les alertes lues</button>' : ''}</div>` : ''}
+  </div>`;
+}
+async function mNotifAct(a, nid){
+  const sb = S.sb, now = new Date().toISOString();
+  if(a === 'nopen'){
+    const x = S.mNotif.get(nid); if(!x) return;
+    if(!x.lu_le){ S.mNotif.set(nid, {...x, lu_le:now}); mNotifBadge(); sb.from('mobilier_notifs').update({lu_le:now}).eq('id', nid).then(() => {}); }
+    if(x.commande_id && S.mCmd.has(x.commande_id)) mOpen('mc', x.commande_id); else { S.mMsg = {err:true, t:'Cette commande n’existe plus.'}; renderPanel(); }
+    return;
+  }
+  if(a === 'nread'){ mNotifs().filter(x => !x.lu_le).forEach(x => S.mNotif.set(x.id, {...x, lu_le:now})); mNotifBadge(); renderPanel();
+    await sb.from('mobilier_notifs').update({lu_le:now}).is('lu_le', null); return; }
+  if(a === 'nclear'){ mNotifs().filter(x => x.lu_le).forEach(x => S.mNotif.delete(x.id)); mNotifBadge(); renderPanel();
+    await sb.from('mobilier_notifs').delete().not('lu_le', 'is', null); return; }
+  if(a === 'npon') mPushActiver();
+  if(a === 'npoff') mPushCouper();
+}
+// lien d'une notification (index.html#mc=<commande>) : ouvre la commande dès que les données sont là
+function mOuvrirLien(url){
+  const m = /#mc=([0-9a-f-]{36})/.exec(url || location.hash); if(!m) return;
+  history.replaceState(null, '', location.pathname); S.mAOuvrir = m[1]; mOuvrirAttente();
+}
+function mOuvrirAttente(){
+  const id = S.mAOuvrir; if(!id || !S.mLoaded) return;
+  S.mAOuvrir = null; if(!S.mCmd.has(id)) return;
+  const now = new Date().toISOString(), lues = mNotifs().filter(x => x.commande_id === id && !x.lu_le);
+  lues.forEach(x => S.mNotif.set(x.id, {...x, lu_le:now})); mNotifBadge();
+  if(lues.length) S.sb.from('mobilier_notifs').update({lu_le:now}).in('id', lues.map(x => x.id)).then(() => {});
+  mOpen('mc', id);
+}
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.type === 'ouvrir') mOuvrirLien(e.data.url); });
 function mClick(e){
   const b = e.target.closest('[data-mact]'); if(!b) return;
   const a = b.dataset.mact, o = S.open;
@@ -2847,6 +2943,7 @@ function mClick(e){
   else if(a === 'rmphoto') mRemovePhoto();
   else if(a === 'cropphoto') mOpenCrop();
   else if(/^d(add|link|cut|del|copy)$/.test(a)) mDepotAct(a, b.dataset.did);
+  else if(/^n(open|read|clear|pon|poff)$/.test(a)) mNotifAct(a, b.dataset.nid);
   else if(a === 'pval') mPropValider(b.dataset.pid);
   else if(a === 'pref') mPropRefuser(b.dataset.pid);
 }
@@ -3384,7 +3481,8 @@ renderTabs(); renderMain();
   subscribe('tasks', S.tasks, 't');
   subscribe('people', S.people, 'u');
   if(isAdmin()) subscribe('app_users', S.users, 'a');
-  mSubscribe();
+  mSubscribe(); mNotifSubscribe(); mOuvrirLien();
+  $("#notifBtn").addEventListener("click", mOpenNotifs);
   S.db.doc('meta/options').onSnapshot(d => {
     S.meta = d.exists ? {...(d.data()||{})} : {};
     S.clients = Array.isArray(S.meta.clients) ? S.meta.clients : [];

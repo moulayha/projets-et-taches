@@ -11,7 +11,8 @@
 //
 // Actions (POST ?action=…) :
 //   moi     → nom + commandes « Réservé », « Sorti » et « Retourné » depuis 14 jours (sans prix)
-//   pointer → { ligne, etape: "sortie" | "retour", ok: boolean, qte } : pointe ou dépointe une ligne
+//   pointer → { ligne, etape: "sortie" | "retour", ok: boolean, qte } : pointe ou dépointe une ligne ;
+//             une sortie inférieure à la quantité commandée prévient le créateur du projet (alerteQuantite)
 //   inventaire        → l'inventaire en cours (ou null) + tous les articles avec leur stock théorique au dépôt
 //                       (stock total − pièces sorties sur une commande « Sorti ») et la quantité comptée
 //   inv_demarrer      → ouvre un inventaire (un seul « En cours » à la fois)
@@ -143,7 +144,7 @@ async function moi(dep: Depot) {
 async function pointer(dep: Depot, b: { ligne?: string; etape?: string; ok?: boolean; qte?: number }) {
   if (!b.ligne || (b.etape !== "sortie" && b.etape !== "retour")) return { erreur: "parametres" };
   const { data: l } = await sb.from("mobilier_reservations")
-    .select("id, commande_id, quantite, qte_sortie, sortie_ok_le, qte_retour, retour_ok_le").eq("id", b.ligne).maybeSingle();
+    .select("id, commande_id, article_id, quantite, qte_sortie, sortie_ok_le, qte_retour, retour_ok_le").eq("id", b.ligne).maybeSingle();
   if (!l) return { erreur: "parametres" };
   const { data: c } = await sb.from("mobilier_commandes").select("id, statut").eq("id", l.commande_id).maybeSingle();
   if (!c) return { erreur: "parametres" };
@@ -176,7 +177,45 @@ async function pointer(dep: Depot, b: { ligne?: string; etape?: string; ok?: boo
     const { error: e2 } = await sb.from("mobilier_commandes").update(m).eq("id", c.id);
     if (e2) err(e2.message);
   }
+  // moins de pièces sorties que commandé : le créateur du projet est prévenu (sans retarder le dépôt)
+  if (b.etape === "sortie") {
+    const job = alerteQuantite(dep, l as Ligne, ok ? (maj.qte_sortie as number) : null)
+      .catch((e) => console.error("alerte", String((e as Error)?.message ?? e)));
+    const rt = (globalThis as { EdgeRuntime?: { waitUntil: (p: Promise<unknown>) => void } }).EdgeRuntime;
+    if (rt) rt.waitUntil(job); else await job;
+  }
   return { ok: true, statut };
+}
+
+// ---------------------------------------------------------------- moins de pièces sorties que commandé
+// Prévient la personne qui a créé le projet (à défaut, celle qui a passé la commande) : alerte dans
+// l'application (mobilier_notifs) + notification sur ses appareils abonnés (mobilier_bureau_push).
+// Une ligne repointée remplace son alerte ; sortie complète ou dépointée → l'alerte disparaît.
+
+type Ligne = { id: string; commande_id: string; article_id: string; quantite: number; qte_sortie: number | null; sortie_ok_le: string | null };
+
+async function alerteQuantite(dep: Depot, l: Ligne, q: number | null) {
+  const avant = l.sortie_ok_le ? (l.qte_sortie ?? l.quantite) : null;
+  const reduit = q != null && q < l.quantite;
+  if (!reduit) { await sb.from("mobilier_notifs").delete().eq("reservation_id", l.id); return; }
+  if (avant === q) return;                                                // rien de nouveau
+  const { data: c } = await sb.from("mobilier_commandes").select("id, numero, project_id, created_by").eq("id", l.commande_id).maybeSingle();
+  if (!c) return;
+  const [{ data: p }, { data: a }] = await Promise.all([
+    c.project_id ? sb.from("projects").select("name, created_by").eq("id", c.project_id).maybeSingle() : Promise.resolve({ data: null }),
+    sb.from("mobilier_articles").select("nom").eq("id", l.article_id).maybeSingle(),
+  ]);
+  const pour = (p as { created_by?: string | null } | null)?.created_by || c.created_by;
+  if (!pour) return;
+  const num = `C-${String(c.numero).padStart(4, "0")}`;
+  const titre = `${num} : moins de pièces sorties`;
+  const texte = `${a?.nom ?? "Article"} : ${q} sortie${q! > 1 ? "s" : ""} sur ${l.quantite} commandée${l.quantite > 1 ? "s" : ""}`
+    + ` · ${(p as { name?: string } | null)?.name ?? "sans projet"} (dépôt : ${dep.nom})`;
+  await sb.from("mobilier_notifs").delete().eq("reservation_id", l.id);
+  const { error } = await sb.from("mobilier_notifs").insert({ person_id: pour, commande_id: c.id, reservation_id: l.id, titre, texte });
+  if (error) err(error.message);
+  const { data: subs } = await sb.from("mobilier_bureau_push").select("id, endpoint, p256dh, auth").eq("person_id", pour);
+  if (subs?.length) await envoyer(subs as Abonnement[], { titre, texte, url: `index.html#mc=${c.id}`, tag: "red-" + l.id }, "mobilier_bureau_push");
 }
 
 // ---------------------------------------------------------------- inventaire du stock physique
@@ -298,7 +337,7 @@ async function vapid(): Promise<Cfg> {
 }
 
 type Abonnement = { id: string; endpoint: string; p256dh: string; auth: string };
-async function envoyer(subs: Abonnement[], message: Record<string, unknown>) {
+async function envoyer(subs: Abonnement[], message: Record<string, unknown>, table = "mobilier_depot_push") {
   const v = await vapid();
   webpush.setVapidDetails("https://status.clicevent.ma", v.vapid_public, v.vapid_private);
   const payload = JSON.stringify(message);
@@ -309,7 +348,7 @@ async function envoyer(subs: Abonnement[], message: Record<string, unknown>) {
       ok++;
     } catch (e) {
       const st = (e as { statusCode?: number }).statusCode;
-      if (st === 404 || st === 410) await sb.from("mobilier_depot_push").delete().eq("id", s.id);   // abonnement expiré
+      if (st === 404 || st === 410) await sb.from(table).delete().eq("id", s.id);   // abonnement expiré
       else console.error("push", st, String((e as { body?: string }).body ?? e));
     }
   }
