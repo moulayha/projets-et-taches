@@ -587,6 +587,22 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mpropb .mthumbs{margin:0;flex:none}
 .mpropb > span:nth-child(2){flex:1}
 .mprop{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
+.malbadge{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--danger);color:#fff;font:700 11px/18px var(--mono);text-align:center}
+.malsec{display:flex;flex-direction:column;gap:10px;margin-bottom:22px}
+.malconf{display:flex;flex-direction:column;gap:6px;margin:-2px 0 6px 14px;padding-left:12px;border-left:3px solid var(--danger);font-size:13.5px}
+.malconf > div{display:flex;align-items:center;gap:8px}
+.malbtns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.malbtns .btn{padding:4px 10px;font-size:13px}
+.mlink{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:var(--accent);font-weight:600;text-align:left}
+.mtar-h{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.avance2{display:flex;align-items:center;gap:10px;flex:1 1 260px;font-size:14px}
+.avance2 .barre{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.avance2 .barre i{display:block;height:100%;background:var(--s-green)}
+.mtar-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--accent-soft)}
+.mtar-bulk input{width:110px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:var(--surface)}
+.mtar-in{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mtar-in input{width:96px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font-family:var(--mono);font-size:14px}
+.mtar-in input:focus{border-color:var(--accent);background:var(--surface)}
 .mcrop{position:fixed;inset:0;z-index:80;background:rgba(10,16,15,.88);display:flex;align-items:center;justify-content:center;padding:14px}
 .mcrop-in{display:flex;flex-direction:column;gap:12px;max-width:100%;max-height:100%}
 .mcrop-t{margin:0;color:#fff;font-size:14px;text-align:center}
@@ -1199,7 +1215,7 @@ function chartCharge(ts){
 function renderTabs(){
   $('#ptabs').innerHTML = PVIEWS.map(([k,l]) => `<button class="tab" role="tab" type="button" data-pv="${k}" aria-selected="${S.pView===k}">${esc(l)}</button>`).join('');
   $('#ttabs').innerHTML = TVIEWS.map(([k,l]) => `<button class="tab" role="tab" type="button" data-tv="${k}" aria-selected="${S.tView===k}">${esc(l)}</button>`).join('');
-  $('#mtabs').innerHTML = MVIEWS.map(([k,l]) => `<button class="tab" role="tab" type="button" data-mv="${k}" aria-selected="${S.mView===k}">${esc(l)}</button>`).join('');
+  $('#mtabs').innerHTML = MVIEWS.filter(([k]) => k !== 'tarifs' || canAdminM()).map(([k,l]) => `<button class="tab" role="tab" type="button" data-mv="${k}" aria-selected="${S.mView===k}">${esc(l)}${k === 'alertes' && S.mLoaded && mAlertes().n ? ` <span class="malbadge">${mAlertes().n}</span>` : ''}</button>`).join('');
 }
 function renderMain(){
   const np = projects().length, nt = tasks().length;
@@ -2178,13 +2194,13 @@ document.addEventListener('drop', e => {
 // Stock du mobilier Clic Event (mobilier_articles) et réservations par projet / tâche (mobilier_reservations).
 // La base refuse une réservation qui dépasse le stock (trigger mobilier_controle_stock) : l'interface prévient avant.
 const MSTAT = [{n:'Réservé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:'green'}];
-const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning'],['inventaire','Inventaire']];
+const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning'],['inventaire','Inventaire'],['alertes','Alertes'],['tarifs','Tarifs']];
 const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées'],['toutes','Toutes']];
 const MBUCKET = 'mobilier-photos';
 S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mProp = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null;
 S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
-S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false;
+S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false; S.mSansPrix = false;
 const canEditM = () => !!(S.db && S.sb && canEdit());
 // Le catalogue (articles, prix, photos) : admins et super admins seulement
 const canAdminM = () => !!(S.db && S.sb && isAdmin());
@@ -2245,12 +2261,12 @@ function mErrText(e){
 function mBar(){
   const cats = mCats(), v = S.mView;
   return `<div class="sortbar"><input type="search" id="mQ" placeholder="${v === 'reservations' ? 'Rechercher un article ou un projet' : 'Rechercher (nom, réf., couleur…)'}" value="${esc(S.mQ)}" aria-label="Rechercher dans le mobilier" autocomplete="off">
-    ${v !== 'planning' ? '' : `<label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
+    ${v !== 'planning' && v !== 'tarifs' ? '' : `<label for="mCat">Catégorie</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
     ${v === 'catalogue' ? `<label for="mDay">Disponibilité le</label><input type="date" id="mDay" value="${esc(S.mDay)}">
       <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>` : ''}
     ${v === 'reservations' ? `<label for="mResF">Afficher</label><select id="mResF">${MRESF.map(([k, l]) => `<option value="${k}"${k === S.mResF ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>`;
 }
-function mList(){ return S.mView === 'reservations' ? mResList() : S.mView === 'planning' ? mPlanList() : S.mView === 'inventaire' ? mInvList() : mCatList(); }
+function mList(){ return S.mView === 'reservations' ? mResList() : S.mView === 'planning' ? mPlanList() : S.mView === 'inventaire' ? mInvList() : S.mView === 'alertes' ? mAlertList() : S.mView === 'tarifs' && canAdminM() ? mTarifList() : mCatList(); }
 function viewMobilier(){
   if(S.noDb) return emptyBox('Base non configurée', 'Le mobilier s’affichera quand la connexion à Supabase sera réglée.');
   if(S.mErr) return emptyBox('Le mobilier ne peut pas être lu pour le moment.', 'Recharge la page plus tard.');
@@ -2293,6 +2309,111 @@ function mResList(){
 }
 // Vue Inventaire : comptages saisis par le dépôt, écarts, et « Appliquer au stock » (admins)
 const mEnSortie = aid => { let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.statut === 'Sorti') n += (r.qte_sortie ?? r.quantite); return n; };
+// ---------- Conflits de stock : une réservation à venir qui dépasse le stock utilisable un jour donné
+// (le stock a baissé après la réservation : inventaire, casse, pièces hors service…)
+function mConflitLigne(r){
+  const a = S.mArt.get(r.article_id); if(!a || !mActive(r)) return null;
+  const t = iso(today()); if(r.fin < t) return null;
+  const u = mUsable(a), d0 = r.debut > t ? r.debut : t, jours = [d0];
+  // le pic d'occupation tombe toujours sur le premier jour d'une réservation : on ne teste que ceux-là
+  for(const x of S.mRes.values()) if(x.article_id === r.article_id && mActive(x) && x.debut > d0 && x.debut <= r.fin) jours.push(x.debut);
+  let pire = null;
+  for(const d of jours){ const v = mUsed(a.id, d); if(v > u && (!pire || v > pire.v)) pire = {d, v, u}; }
+  return pire;
+}
+const mCmdConflits = cid => mLines(cid).map(r => ({r, c:mConflitLigne(r)})).filter(x => x.c);
+function mAlertes(){
+  const manq = [...S.mRes.values()].filter(r => (r.manquant || 0) > 0 && !r.manquant_traite).sort((a, b) => String(b.retour_ok_le || '').localeCompare(String(a.retour_ok_le || '')));
+  const rep = mArts(false).filter(a => (a.hors_service || 0) > 0).sort(mByName);
+  const conf = [...S.mCmd.values()].filter(c => c.statut !== 'Retourné').map(c => ({c, l:mCmdConflits(c.id)})).filter(x => x.l.length).sort((x, y) => x.c.debut.localeCompare(y.c.debut));
+  return {manq, rep, conf, n:manq.length + conf.length};
+}
+const mThumb = a => { const ph = mPhoto(a); return `<span class="mth">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>`; };
+function mAlertList(){
+  const {manq, rep, conf} = mAlertes(), adm = canAdminM();
+  const msg = S.mMsgAl ? `<p class="mmsg${S.mMsgAl.err ? ' err' : ''}">${esc(S.mMsgAl.t)}</p>` : '';
+  if(!manq.length && !conf.length && !rep.length) return msg + emptyBox('Tout est en ordre.', 'Aucun conflit de stock, aucun manquant à traiter, aucune pièce en réparation.');
+  let h = msg;
+  h += `<div class="malsec"><h4>Conflits de stock · ${conf.length}</h4>${conf.length ? `<p class="muted small" style="margin:0">Ces commandes à venir demandent plus de pièces qu’il n’y en a d’utilisables (le stock a baissé depuis la réservation). Baisse une quantité dans la commande, change ses dates, ou remets des pièces en service.</p>
+    <div class="mcmds">${conf.map(({c, l}) => mCmdRow(c, true) + `<div class="malconf">${l.map(({r, c:k}) => { const a = S.mArt.get(r.article_id) || {};
+      return `<div>${mThumb(a)}<span><strong>${esc(a.nom || '')}</strong> : ${k.v} réservées le ${esc(fd(k.d))} pour ${k.u} utilisable${k.u > 1 ? 's' : ''} <span class="errt">(${k.v - k.u} de trop)</span></span></div>`; }).join('')}</div>`).join('')}</div>` : '<p class="muted">Aucun conflit.</p>'}</div>`;
+  h += `<div class="malsec"><h4>Manquants au retour à traiter · ${manq.length}</h4>${manq.length ? `${adm ? '' : '<p class="muted small" style="margin:0">Un administrateur décide pour chaque manquant : déduire du stock, mettre en réparation, ou retrouvé.</p>'}
+    <div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Commande</th><th>Manquant</th><th></th></tr></thead><tbody>${manq.map(r => { const a = S.mArt.get(r.article_id) || {}, c = S.mCmd.get(r.commande_id);
+      return `<tr><td><span class="minvl">${mThumb(a)}<span><span class="title-cell">${esc(a.nom || 'Article supprimé')}</span><br><span class="muted small">sorti ${r.qte_sortie ?? r.quantite} · rentré ${r.qte_retour}</span></span></span></td>
+        <td>${c ? `<button type="button" class="link mlink" data-mopen="c:${esc(c.id)}">${esc(mNum(c))}</button><br><span class="muted small">${esc(mProj(c.project_id))}</span>` : '—'}</td>
+        <td class="mono errt">${r.manquant}</td>
+        <td>${adm ? `<div class="malbtns"><button class="btn" type="button" data-malert="Déduit|${esc(r.id)}" title="Perdues ou détruites : le stock baisse de ${r.manquant}">Déduire du stock</button><button class="btn" type="button" data-malert="Réparation|${esc(r.id)}" title="Cassées : passent hors service">En réparation</button><button class="btn" type="button" data-malert="Retrouvé|${esc(r.id)}" title="Finalement rentrées">Retrouvé</button></div>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Aucun manquant à traiter.</p>'}</div>`;
+  h += `<div class="malsec"><h4>En réparation (hors service) · ${rep.reduce((s, a) => s + a.hors_service, 0)} pièce${rep.reduce((s, a) => s + a.hors_service, 0) > 1 ? 's' : ''}</h4>${rep.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Hors service</th><th>Utilisables</th><th></th></tr></thead><tbody>${rep.map(a => `<tr>
+      <td><span class="minvl">${mThumb(a)}<button type="button" class="link mlink" data-mopen="a:${esc(a.id)}"><span class="title-cell">${esc(a.nom)}</span></button></span></td>
+      <td class="mono">${a.hors_service} / ${a.quantite}</td><td class="mono">${mUsable(a)}</td>
+      <td>${adm ? `<div class="malbtns"><button class="btn" type="button" data-malert="repare1|${esc(a.id)}">1 réparé</button>${a.hors_service > 1 ? `<button class="btn" type="button" data-malert="repareTout|${esc(a.id)}">Tout réparé</button>` : ''}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Aucune pièce en réparation.</p>'}</div>`;
+  return h;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-malert]'); if(!b || !canAdminM()) return;
+  const [act, id] = b.dataset.malert.split('|'); b.disabled = true;
+  if(act === 'repare1' || act === 'repareTout'){
+    const a = S.mArt.get(id); if(!a) return;
+    const ok = await mSave('mobilier_articles', id, {hors_service: act === 'repare1' ? Math.max(0, a.hors_service - 1) : 0});
+    S.mMsgAl = ok ? {t:`${a.nom} : ${act === 'repare1' ? '1 pièce remise' : 'toutes les pièces remises'} en service.`} : {err:true, t:'La modification n’a pas pu être enregistrée.'};
+    renderMobilier(); return;
+  }
+  const r0 = S.mRes.get(id), a = r0 && S.mArt.get(r0.article_id);
+  const r = await S.sb.rpc('mobilier_manquant_traiter', {p_ligne:id, p_action:act});
+  if(r.error){ S.mMsgAl = {err:true, t:mErrText(r.error)}; renderMobilier(); return; }
+  const [l, ar] = await Promise.all([S.sb.from('mobilier_reservations').select().eq('id', id).single(), a ? S.sb.from('mobilier_articles').select().eq('id', a.id).single() : Promise.resolve({})]);
+  if(l.data) S.mRes.set(id, l.data); if(ar && ar.data) S.mArt.set(ar.data.id, ar.data);
+  S.mMsgAl = {t:`${a ? a.nom : 'Article'} : ${act === 'Déduit' ? `${r0.manquant} pièce${r0.manquant > 1 ? 's' : ''} déduite${r0.manquant > 1 ? 's' : ''} du stock` : act === 'Réparation' ? `${r0.manquant} pièce${r0.manquant > 1 ? 's' : ''} mise${r0.manquant > 1 ? 's' : ''} en réparation` : 'manquant retrouvé'}.`};
+  setSync(S.mMsgAl.t); renderMobilier();
+});
+
+// ---------- Tarifs : saisir les prix à la suite, famille par famille (admins)
+function mTarifList(){
+  const all = mArts(false), avec = all.filter(a => mPrix(a.prix_jour) != null).length;
+  const cur = S.mCat && S.mCat !== '*' ? S.mCat : '';
+  const q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
+  const as = all.filter(a => (!cur || (a.categorie || '').trim() === cur) && (!S.mSansPrix || mPrix(a.prix_jour) == null) && w.every(x => norm([a.nom, a.ref, a.categorie, a.couleur].join(' ')).includes(x)));
+  const sansFam = cur ? all.filter(a => (a.categorie || '').trim() === cur && mPrix(a.prix_jour) == null).length : 0;
+  return `<div class="mtar-h"><div class="avance2"><div class="barre"><i style="width:${all.length ? Math.round(avec / all.length * 100) : 0}%"></i></div><span><strong>${avec}</strong>/${all.length} articles ont un prix</span></div>
+      <label class="mchk"><input type="checkbox" id="mSansPrix"${S.mSansPrix ? ' checked' : ''}> Sans prix seulement</label></div>
+    ${cur && sansFam ? `<div class="mtar-bulk"><span>Même prix pour les <strong>${sansFam}</strong> article${sansFam > 1 ? 's' : ''} sans prix de « ${esc(cur)} » :</span><input type="text" inputmode="decimal" autocomplete="off" id="mTarBulk" placeholder="DH / jour"><button class="btn primary" type="button" data-tbulk>Appliquer</button></div>` : ''}
+    <p class="muted small" style="margin:6px 0 8px">Tape le prix de location par jour (DH, par pièce) puis Entrée pour passer à l’article suivant. Chaque prix s’enregistre aussitôt et met à jour les commandes pas encore retournées.</p>
+    ${as.length ? `<div class="tscroll"><table class="grid mtar"><thead><tr><th>Article</th><th>Famille</th><th>Stock</th><th>Prix / jour</th></tr></thead><tbody>${as.map(a => `<tr>
+      <td><span class="minvl">${mThumb(a)}<span><span class="title-cell">${esc(a.nom)}</span>${a.ref ? `<br><span class="muted small mono">${esc(a.ref)}</span>` : ''}</span></span></td>
+      <td class="muted small">${esc(a.categorie || '—')}</td><td class="mono">${a.quantite}</td>
+      <td><span class="mtar-in"><input type="text" inputmode="decimal" autocomplete="off" id="tp-${esc(a.id)}" data-tprix="${esc(a.id)}" value="${mPrix(a.prix_jour) ?? ''}" placeholder="—" aria-label="Prix par jour de ${esc(a.nom)}"> DH</span></td></tr>`).join('')}</tbody></table></div>` : emptyBox('Aucun article.', S.mSansPrix ? 'Tous les articles de cette sélection ont un prix.' : 'Change la recherche ou la famille.')}`;
+}
+// Lit un prix tapé « 17,5 », « 17.50 » ou « 1 200 » ; vide = pas de prix ; illisible = null (on ne touche à rien)
+function mLirePrix(s){
+  const t = String(s ?? '').trim().replace(/[\s ]/g, '').replace(',', '.');
+  if(t === '') return {v:null};
+  return /^\d+(\.\d{1,2})?$/.test(t) ? {v:Math.round(Number(t) * 100) / 100} : null;
+}
+async function mTarifChange(el){
+  const id = el.dataset.tprix, a = S.mArt.get(id); if(!a) return;
+  const p = mLirePrix(el.value);
+  if(!p){ setSync(`Prix illisible pour ${a.nom} : tape un nombre, par exemple 17,5.`, true); el.value = mPrix(a.prix_jour) ?? ''; return; }
+  const v = p.v;
+  if(mPrix(a.prix_jour) === v) return;
+  if(!(await mSave('mobilier_articles', id, {prix_jour:v}))) setSync('Le prix de ' + a.nom + ' n’a pas pu être enregistré.', true);
+}
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Enter' || !e.target.dataset || !e.target.dataset.tprix) return;
+  e.preventDefault();
+  const ins = [...document.querySelectorAll('[data-tprix]')], i = ins.indexOf(e.target);
+  if(ins[i + 1]){ ins[i + 1].focus(); ins[i + 1].select(); } else e.target.blur();
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-tbulk]'); if(!b || !canAdminM()) return;
+  const cur = S.mCat && S.mCat !== '*' ? S.mCat : ''; if(!cur) return;
+  const p = mLirePrix(($('#mTarBulk') || {}).value), v = p && p.v;
+  if(v == null){ setSync('Indique un prix valide, par exemple 17,5.', true); return; }
+  const as = mArts(false).filter(a => (a.categorie || '').trim() === cur && mPrix(a.prix_jour) == null);
+  if(!confirm(`Mettre ${fmtDH(v)} / jour aux ${as.length} article${as.length > 1 ? 's' : ''} sans prix de « ${cur} » ?`)) return;
+  b.disabled = true; let n = 0;
+  for(const a of as){ if(await mSave('mobilier_articles', a.id, {prix_jour:v})) n++; setSync(`Prix enregistrés : ${n}/${as.length}…`); }
+  setSync(`${n} prix enregistré${n > 1 ? 's' : ''} pour « ${cur} ».`); renderMobilier();
+});
 function mInvList(){
   const invs = [...S.mInv.values()].sort((a, b) => b.numero - a.numero);
   const cur = invs.find(i => i.statut !== 'Appliqué');
@@ -2358,6 +2479,7 @@ function renderMobilier(){
   const box = $('#mview'); if(!box) return;
   const n = mArts(false).length; $('#nm').textContent = n || ''; $('#mcM').textContent = n || '';
   $('#addM').hidden = !canAdminM(); $('#shopM').hidden = !canEditM(); $('#depotM').hidden = !(S.sb && isSuper());
+  renderTabs();
   const ae = document.activeElement, fid = ae && box.contains(ae) ? ae.id : null;
   let sel = null; try { if(fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(_){}
   const sc = box.querySelector('.mscroll'), sx = sc ? sc.scrollLeft : 0;
@@ -2571,7 +2693,7 @@ function mRenderArticle(){
       <label for="m-cat">Catégorie</label><div class="inline"><input type="text" class="combo" id="m-cat" data-mf="categorie" list="dl-mcat" value="${esc(a.categorie || '')}" placeholder="ex. Chaises, Mange-debout, Salons…" autocomplete="off"><datalist id="dl-mcat">${mCats().map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
       <label for="m-dim">Dimensions</label><div>${txt('m-dim', 'dimensions', 'ex. 45 × 50 × 80 cm')}</div>
       <label for="m-col">Couleur / finition</label><div>${txt('m-col', 'couleur', 'ex. Blanc laqué')}</div>
-      <label for="m-prix">Prix location / jour</label><div class="inline"><input type="number" min="0" step="0.01" id="m-prix" data-mf="prix_jour" value="${mPrix(a.prix_jour) ?? ''}" placeholder="0"><span class="muted small">DH par pièce et par jour</span></div>
+      <label for="m-prix">Prix location / jour</label><div class="inline"><input type="text" inputmode="decimal" autocomplete="off" id="m-prix" data-mf="prix_jour" value="${mPrix(a.prix_jour) ?? ''}" placeholder="0"><span class="muted small">DH par pièce et par jour</span></div>
       <label for="m-qte">Quantité en stock</label><div class="inline"><input type="number" min="0" step="1" id="m-qte" data-mf="quantite" value="${a.quantite}"></div>
       <label for="m-hs">Hors service</label><div class="inline"><input type="number" min="0" max="${a.quantite}" step="1" id="m-hs" data-mf="hors_service" value="${a.hors_service || 0}"><span class="muted small">cassé, en réparation…</span></div>
       <label for="m-empl">Emplacement</label><div>${txt('m-empl', 'emplacement', 'Dépôt, allée, étagère…')}</div>
@@ -2607,6 +2729,7 @@ function mRenderCmd(){
     <div class="msteps" role="group" aria-label="État de la commande">${MSTAT.map(s => `<button type="button" class="mstep${s.n === c.statut ? ' on' : ''}" data-mact="cstat" data-v="${esc(s.n)}"${ro ? ' disabled' : ''}>${esc(s.n)}</button>`).join('<span class="msep">›</span>')}</div>
     ${etapes ? `<p class="muted small" style="margin:0">${esc(etapes)}</p>` : ''}
     ${late ? '<p class="mmsg err" role="alert">Retour en retard : la date de retour est passée.</p>' : ''}
+    ${(cf => cf.length ? `<p class="mmsg err" role="alert"><strong>Stock insuffisant</strong> pour cette commande : ${cf.map(({r, c:k}) => `${esc((S.mArt.get(r.article_id) || {}).nom || '')} (${k.v} réservées le ${esc(fd(k.d))} pour ${k.u} utilisable${k.u > 1 ? 's' : ''})`).join(' · ')}. Baisse la quantité, change les dates ou remets des pièces en service.</p>` : '')(mCmdConflits(c.id))}
     ${manq ? `<p class="mmsg err" role="alert">${manq} pièce${manq > 1 ? 's' : ''} manquante${manq > 1 ? 's' : ''} ou cassée${manq > 1 ? 's' : ''} au retour (voir les lignes en rouge).</p>` : ''}
     <div class="props">
       <label for="c-proj">Projet</label><div class="inline"><select id="c-proj" data-cf="project_id">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), c.project_id)}</select>${S.projects.has(c.project_id) ? `<button class="btn" type="button" data-open="p:${esc(c.project_id)}">Ouvrir</button>` : ''}</div>
@@ -2729,7 +2852,7 @@ async function mArtChange(el){
   const f = el.dataset.mf, a = S.open && S.mArt.get(S.open.id); if(!f || !a) return;
   let v = el.value;
   if(f === 'quantite' || f === 'hors_service') v = Math.max(0, parseInt(v, 10) || 0);
-  else if(f === 'prix_jour'){ v = v.trim() === '' ? null : Math.max(0, Math.round(Number(String(v).replace(',', '.')) * 100) / 100); if(v != null && isNaN(v)){ el.value = mPrix(a.prix_jour) ?? ''; return; } if(mPrix(a.prix_jour) === v) return; }
+  else if(f === 'prix_jour'){ const p = mLirePrix(v); if(!p){ el.value = mPrix(a.prix_jour) ?? ''; S.mMsg = {err:true, t:'Prix illisible : tape un nombre, par exemple 17,5.'}; renderPanel(); return; } v = p.v; if(mPrix(a.prix_jour) === v) return; }
   else { v = v.trim(); if(f !== 'nom') v = v || null; }
   if(f === 'nom' && !v){ el.value = a.nom; return; }
   if((a[f] ?? null) === v) return;
@@ -2780,6 +2903,8 @@ document.addEventListener('change', e => {
   else if(id === 'mDay'){ S.mDay = e.target.value || iso(today()); renderMobilier(); }
   else if(id === 'mResF'){ S.mResF = e.target.value; LS.set('pt.mresf', S.mResF); renderMobilier(); }
   else if(id === 'mArch'){ S.mArch = e.target.checked; renderMobilier(); }
+  else if(id === 'mSansPrix'){ S.mSansPrix = e.target.checked; renderMobilier(); }
+  else if(e.target.dataset && e.target.dataset.tprix) mTarifChange(e.target);
 });
 document.addEventListener('input', e => {
   if(e.target.id !== 'mQ') return;
