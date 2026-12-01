@@ -622,6 +622,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mfam-art:hover{background:var(--accent-soft)}
 .mfam-art input{flex:0 0 auto;width:18px;height:18px}
 .mfam-go{position:sticky;bottom:0;background:var(--surface);padding:8px 0}
+.mfam > *{flex-shrink:0}
 .mcrop{position:fixed;inset:0;z-index:80;background:rgba(10,16,15,.88);display:flex;align-items:center;justify-content:center;padding:14px}
 .mcrop-in{display:flex;flex-direction:column;gap:12px;max-width:100%;max-height:100%}
 .mcrop-t{margin:0;color:#fff;font-size:14px;text-align:center}
@@ -2883,7 +2884,7 @@ function mFamListe(){
 function mFamBtn(){ const n = S.mFam.sel.size; return n ? `Déplacer ${plural(n, 'article')}` : 'Coche des articles'; }
 function mRenderFam(){
   const F = S.mFam, cats = mCats(), all = [...S.mArt.values()], sans = mArts(false).filter(a => !famDe(a)).length;
-  panel.innerHTML = mHead('Familles') + `<div class="pbody">
+  panel.innerHTML = mHead('Familles') + `<div class="pbody mfam">
     ${mMsgBox()}
     <h2 class="mrt">Les familles</h2>
     <p class="muted small" style="margin:0">Les flèches changent l’ordre d’affichage (catalogue, réservation, dépôt). Change un nom puis Entrée pour renommer la famille sur tous ses articles ; le nom d’une autre famille les fusionne.</p>
