@@ -10,6 +10,7 @@
   "background_color": "#F6F8F7",
   "theme_color": "#0F6B66",
   "icons": [
-    { "src": "depot-icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "depot-icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "depot-icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

@@ -1,7 +1,7 @@
 // Service de l'application dépôt (depot.html) : la rend installable et l'ouvre même avec un réseau faible.
 // Il ne s'occupe que des fichiers de l'application ; les appels au serveur passent sans lui.
-const CACHE = 'depot-app-v6';
-const FICHIERS = ['depot.html', 'depot.webmanifest', 'depot-icone.svg', 'config.js'];
+const CACHE = 'depot-app-v7';
+const FICHIERS = ['depot.html', 'depot.webmanifest', 'depot-icone-192.png', 'depot-icone-512.png', 'config.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
@@ -31,7 +31,7 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { texte: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(d.titre || 'Dépôt Clic Event', {
-    body: d.texte || 'Nouvelle commande de mobilier', icon: 'depot-icone.svg', badge: 'depot-icone.svg',
+    body: d.texte || 'Nouvelle commande de mobilier', icon: 'depot-icone-192.png', badge: 'depot-icone-192.png',
     tag: d.tag || 'commande', renotify: true, vibrate: [200, 100, 200], data: { url: d.url || 'depot.html' },
   }));
 });
