@@ -5,7 +5,7 @@
 // et affiche les notifications envoyées par le serveur.
 importScripts('app-file.js');
 
-const CACHE = 'caisse-app-v7';
+const CACHE = 'caisse-app-v8';
 const FICHIERS = ['app.html', 'app.webmanifest', 'app-icone-192.png', 'app-icone-512.png', 'config.js', 'app-file.js'];
 
 self.addEventListener('install', (e) => {

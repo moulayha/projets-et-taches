@@ -61,7 +61,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .gros.facture .e{font-size:36px}
 .modes{display:flex;flex-direction:column;gap:12px}
 .modes .gros{min-height:104px;flex-direction:row;gap:14px;font-size:24px}
-.gros.cash{background:var(--ok);color:#fff} .gros.cheque{background:#1D5889;color:#fff} .gros.virement{background:#5B3E8C;color:#fff}
+.gros.cash{background:var(--ok);color:#fff} .gros.cheque{background:#1D5889;color:#fff} .gros.virement{background:#5B3E8C;color:#fff} .gros.nonpayee{background:var(--warn-bg);color:var(--warn);border:2px solid #E9B98F}
 
 /* transfert reçu à confirmer */
 .recu{background:var(--warn-bg);border:2px solid #E9B98F;border-radius:20px;padding:14px;margin-bottom:12px}
@@ -204,6 +204,7 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
     <button class="gros cash" type="button" data-mode="especes"><span class="e">💵</span>كاش</button>
     <button class="gros cheque" type="button" data-mode="cheque"><span class="e">📝</span>شيك</button>
     <button class="gros virement" type="button" data-mode="virement"><span class="e">🏦</span>تحويل</button>
+    <button class="gros nonpayee" type="button" data-mode="non_payee"><span class="e">⏳</span>مازال ما تخلصات</button>
   </div>
   <button class="grand-btn gris" type="button" data-fermer>✖ رجوع</button>
 </div></div>
@@ -635,7 +636,7 @@ $('#fichierPhoto').onchange = async e => {
 };
 
 // ---------- facture fournisseur : comment elle a été payée, puis la photo
-const MODE_AR = {especes:'💵 كاش', cheque:'📝 شيك', virement:'🏦 تحويل'};
+const MODE_AR = {especes:'💵 كاش', cheque:'📝 شيك', virement:'🏦 تحويل', non_payee:'⏳ مازال ما تخلصات'};
 $('#btnFacture').onclick = () => { if(!S.projet) return ouvrirProjets(() => montrer('pMode')); montrer('pMode'); };
 $('#pMode').onclick = e => { const b = e.target.closest('[data-mode]'); if(b) ouvrirPhoto({mode:b.dataset.mode}); };
 async function envoyerFacture(blob){

@@ -461,6 +461,8 @@ function alertes(){
   const ech = echeances();
   if(ech.retard.length) out.push({n:'rouge', t:`${ech.retard.length} facture${ech.retard.length > 1 ? 's' : ''} fournisseur${ech.retard.length > 1 ? 's' : ''} en retard : ${dh(ech.retard.reduce((a, f) => a + f.reste, 0))} restent à payer.`, go:'factures-retard'});
   if(ech.bientot.length) out.push({n:'orange', t:`${ech.bientot.length} facture${ech.bientot.length > 1 ? 's arrivent' : ' arrive'} à échéance dans les ${JOURS_ECHEANCE} jours : ${dh(ech.bientot.reduce((a, f) => a + f.reste, 0))}.`});
+  // Factures validées pas encore (entièrement) payées : rappel, en plus du retard et des échéances proches.
+  if(ech.aPayer.length) out.push({n:'orange', t:`${ech.aPayer.length} facture${ech.aPayer.length > 1 ? 's' : ''} fournisseur${ech.aPayer.length > 1 ? 's' : ''} pas encore payée${ech.aPayer.length > 1 ? 's' : ''} : ${dh(ech.total)} restent à payer.`, go:'factures-impayees'});
   const ch = chequesSansNumero();
   if(ch.length) out.push({n:'orange', t:`${ch.length} chèque${ch.length > 1 ? 's' : ''} sans numéro (${dh(ch.reduce((a, x) => a + Number(x.montant || 0), 0))}) : à compléter par la facturation ou la gestion.`, go:'cheques'});
   // Mois précédent pas encore arrêté (à partir du 3 du mois), s'il a eu des mouvements de caisse.
@@ -482,7 +484,7 @@ function echeances(){
 }
 function viewAlertes(){
   const a = alertes(); if(!a.length) return '';
-  const lien = {projets:'Voir les projets', valider:'Ouvrir la file', ouvriers:'Voir les intervenants', 'factures-retard':'Voir les factures en retard', cheques:'Voir les chèques', arretes:'Faire l’arrêté'};
+  const lien = {projets:'Voir les projets', valider:'Ouvrir la file', ouvriers:'Voir les intervenants', 'factures-retard':'Voir les factures en retard', 'factures-impayees':'Voir les factures à payer', cheques:'Voir les chèques', arretes:'Faire l’arrêté'};
   return `<div class="alertes" role="status">${a.map(x => `<div class="alerte ${x.n}"><span aria-hidden="true">${x.n === 'rouge' ? '⚠️' : x.n === 'orange' ? '⏳' : 'ℹ️'}</span><span>${x.t}${x.go ? ` <button class="linkbtn" type="button" data-goto="${x.go}">${lien[x.go]}</button>` : ''}</span></div>`).join('')}</div>`;
 }
 
@@ -598,7 +600,7 @@ function viewValider(){
     return `<article class="vcard${f.justificatif ? ' media' : ''}" data-fa="${esc(f.id)}">
       ${f.justificatif ? vmedia(f.justificatif) : ''}
       <div class="vtop"><strong>🧾 ${esc(ouvName(f.ouvrier_id))}</strong><span class="date muted">reçue le ${fmtDate((f.created_at || '').slice(0, 10))}</span>
-        <span class="pill ${f.mode_demande === 'especes' ? 'p-warn' : 'p-info'}">${MODES[f.mode_demande] || '—'}${f.mode_demande === 'especes' ? ' · payée par l’intervenant' : ''}</span>
+        <span class="pill ${f.mode_demande === 'especes' ? 'p-warn' : f.mode_demande === 'non_payee' ? 'p-bad' : 'p-info'}">${f.mode_demande === 'non_payee' ? 'Pas encore payée' : MODES[f.mode_demande] || '—'}${f.mode_demande === 'especes' ? ' · payée par l’intervenant' : ''}</span>
         ${f.justificatif ? `<button class="linkbtn small" type="button" data-justif="${esc(f.justificatif)}">Voir la facture</button>` : ''}</div>
       ${nouveau ? `<div class="vmsg">${f.fournisseur_nom ? `Fournisseur lu sur la facture : <b dir="auto">${esc(f.fournisseur_nom)}</b>${f.fournisseur_ice ? ' · ICE ' + esc(f.fournisseur_ice) : ''} — il sera créé à la validation, sauf si tu choisis un fournisseur existant.` : 'Fournisseur non lu : choisis-le ou écris son nom.'}</div>` : ''}
       <div class="vfields">
@@ -609,9 +611,9 @@ function viewValider(){
         <label>Montant TTC (DH)<input type="number" min="0.01" step="0.01" inputmode="decimal" data-k="montant" value="${f.montant ?? ''}" ${ro}></label>
         <label>Projet<select data-k="project_id" ${ro}>${projOptions(f.project_id)}</select></label>
         <label>Catégorie<select data-k="categorie_id" ${ro}>${catOptions(f.categorie_id)}</select></label>
-        <label>Payée par<select data-k="mode" ${ro}>${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${f.mode_demande === k ? 'selected' : ''}>${l}${k === 'especes' ? ' (par l’intervenant)' : ''}</option>`).join('')}</select></label>
+        <label>Payée par<select data-k="mode" ${ro}>${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${f.mode_demande === k ? 'selected' : ''}>${l}${k === 'especes' ? ' (par l’intervenant)' : ''}</option>`).join('')}<option value="non_payee" ${f.mode_demande === 'non_payee' ? 'selected' : ''}>Pas encore payée (reste à payer)</option></select></label>
       </div>
-      ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-faact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-faact="valider">Valider la facture et son paiement</button></div>` : ''}
+      ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-faact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-faact="valider">Valider la facture</button></div>` : ''}
     </article>`; }).join('') + '</div>' : '';
   // Transferts entre intervenants en attente : celui qui reçoit peut confirmer dans l'application, ou on valide ici.
   const trHtml = trs.length ? `<h3 style="margin:4px 0 10px">Transferts entre intervenants <span class="muted small">${trs.length}</span></h3><div class="cards" style="margin-bottom:22px">` + trs.map(t =>
@@ -840,14 +842,14 @@ function viewFournisseurs(){
 function viewFactures(){
   const et = etatFactures(), f = S.ff;
   const list = S.factures.filter(x => (!f.fournisseur || x.fournisseur_id === f.fournisseur) && (!f.projet || x.project_id === f.projet)
-    && (!f.etat || (x.statut === 'validee' && et.get(x.id).etat === f.etat)));
+    && (!f.etat || (x.statut === 'validee' && (f.etat === 'impayee' ? et.get(x.id).reste > 0 : et.get(x.id).etat === f.etat))));
   const usedProj = [...new Set(S.factures.map(x => x.project_id).filter(Boolean))].map(id => ({id, name:projName(id)})).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const val = list.filter(x => x.statut === 'validee'), tm = val.reduce((a, x) => a + Number(x.montant), 0), tr = val.reduce((a, x) => a + et.get(x.id).reste, 0);
   return `<div class="head"><h2>Factures fournisseurs <span class="muted small">${list.length}</span></h2><div class="acts">${canWrite() ? '<button class="btn" type="button" data-new="paiement">+ Paiement</button><button class="btn primary" type="button" data-new="facture">🧾 Facture</button>' : ''}</div></div>
   <div class="filters">
     <select data-ff="fournisseur" aria-label="Fournisseur">${fourOptions(f.fournisseur, {empty:'Tous les fournisseurs'})}</select>
     <select data-ff="projet" aria-label="Projet"><option value="">Tous les projets</option>${usedProj.map(p => `<option value="${esc(p.id)}" ${f.projet === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-    <select data-ff="etat" aria-label="État"><option value="">Tous les états</option>${Object.entries(ETAT).map(([k, [l]]) => `<option value="${k}" ${f.etat === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select data-ff="etat" aria-label="État"><option value="">Tous les états</option><option value="impayee" ${f.etat === 'impayee' ? 'selected' : ''}>Pas encore payées</option>${Object.entries(ETAT).map(([k, [l]]) => `<option value="${k}" ${f.etat === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
   </div>
   ${list.length ? lignesFactures(list, et, true) + `<p class="muted small">Factures validées : ${dh(tm)} · reste à payer ${dh(tr)}</p>` : '<div class="empty">Aucune facture pour ces filtres.</div>'}`;
 }
@@ -1162,6 +1164,8 @@ async function traiterFacture(btn){
     const r1 = await S.sb.from('caisse_factures').update({fournisseur_id:four, numero:vals.numero, date_facture:vals.date_facture, montant,
       project_id:vals.project_id, categorie_id:vals.categorie_id, mode_demande:vals.mode, statut:'validee'}).eq('id', id);
     if(r1.error) throw r1.error;
+    // Pas encore payée : la facture est enregistrée sans paiement (elle reste « à payer »).
+    if(vals.mode === 'non_payee'){ await refresh(); setSync(`Facture validée, pas encore payée : ${dh(montant)} à payer à ${fourName(four)}.`); return; }
     const especes = vals.mode === 'especes';
     const r2 = await S.sb.from('caisse_paiements').insert({facture_id:id, montant, date_op:vals.date_facture, mode:vals.mode,
       payeur:especes && fa.ouvrier_id ? 'ouvrier' : 'caisse', ouvrier_id:especes && fa.ouvrier_id ? fa.ouvrier_id : null, statut:'validee', source:'app_photo'});
@@ -1176,6 +1180,7 @@ function bindView(){
     const go = t.closest('[data-goto]');
     if(go){
       if(go.dataset.goto === 'factures-retard'){ S.ff = {fournisseur:'', projet:'', etat:'retard'}; setTab('factures'); }
+      else if(go.dataset.goto === 'factures-impayees'){ S.ff = {fournisseur:'', projet:'', etat:'impayee'}; setTab('factures'); }
       else if(go.dataset.goto === 'cheques'){ S.f = {du:'', au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'validee', mode:'cheque', ref:'manquant'}; setTab('mvt'); }
       else setTab(go.dataset.goto);
       return;

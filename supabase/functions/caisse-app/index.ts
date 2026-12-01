@@ -12,7 +12,7 @@
 //   transferer → { vers, montant } : « j'ai donné de l'argent à un collègue » (à confirmer)
 //   repondre   → { id, ok } : le collègue confirme (ou refuse) qu'il a bien reçu l'argent
 //   retirer    → { id } : celui qui donne supprime un transfert pas encore confirmé
-//   facture    → (multipart) photo d'une facture + mode (especes/cheque/virement) + projet → facture « à valider »
+//   facture    → (multipart) photo d'une facture + mode (especes/cheque/virement/non_payee) + projet → facture « à valider »
 //   annuler_facture → { id } : supprime une facture encore à valider, envoyée il y a moins de 3 h
 //   releve     → { mois: "AAAA-MM" } : relevé du mois (solde au début, entrées, sorties, solde à la fin)
 //   push_cle / push_abonner { sub } / push_desabonner { endpoint } : notifications du téléphone
@@ -395,7 +395,8 @@ async function retirer(ouv: Ouvrier, corps: any) {
 
 // ---------------------------------------------------------------- Factures fournisseurs
 
-const MODES_PAIEMENT = ["especes", "cheque", "virement"];
+// « non_payee » : facture pas encore payée (enregistrée sans paiement, reste à payer).
+const MODES_PAIEMENT = ["especes", "cheque", "virement", "non_payee"];
 
 // Photo d'une facture + mode de paiement + projet → facture « à valider » dans la caisse.
 // Le fournisseur est reconnu parmi ceux enregistrés (ICE, puis nom) ; sinon le nom lu est gardé
