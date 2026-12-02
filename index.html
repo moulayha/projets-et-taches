@@ -607,6 +607,11 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mtar-in input{width:96px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font-family:var(--mono);font-size:14px}
 .mtar-in input:focus,.mtar-ref:focus{border-color:var(--accent);background:var(--surface)}
 .mtar-ref{width:110px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font-family:var(--mono);font-size:13px}
+.mstock td{vertical-align:middle}.mstk{width:76px;border:1px solid var(--line);border-radius:7px;padding:5px 7px;background:var(--bg);font-family:var(--mono);font-size:13px}
+.mtrf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font-size:13px}
+.mtrf input{width:64px;border:1px solid var(--line);border-radius:7px;padding:5px 7px;background:var(--bg);font-family:var(--mono)}
+.mtrf select,.mdlieu{border:1px solid var(--line);border-radius:7px;padding:4px 6px;background:var(--bg);font-size:13px;margin-top:4px}
+.mlnom{border:1px solid transparent;border-radius:7px;padding:4px 6px;background:transparent;font-weight:600;font-size:14px;max-width:60%}.mlnom:hover,.mlnom:focus{border-color:var(--line);background:var(--bg)}
 .mfam-row{display:flex;align-items:center;gap:10px;padding:4px 0}
 .mfam-pic{flex:0 0 34px;height:34px;border-radius:9px;background:#EEF2FA;display:grid;place-items:center;color:var(--accent)}
 .mfam-pic svg{width:22px;height:22px}
@@ -2109,7 +2114,8 @@ panel.addEventListener('change', async e => {
   if(S.open.kind === 'me') return;
   if(S.open.kind === 'ma'){ if(e.target.id === 'm-photo'){ const f = e.target.files && e.target.files[0]; e.target.value = ''; mUploadPhoto(f); } else mArtChange(e.target); return; }
   if(S.open.kind === 'mc'){ mCmdChange(e.target); return; }
-  if(S.open.kind === 'md' || S.open.kind === 'mn') return;
+  if(S.open.kind === 'md'){ if(e.target.dataset.dlieu) mDepotLieu(e.target); else if(e.target.dataset.lnom) mLieuRenommer(e.target); return; }
+  if(S.open.kind === 'mn') return;
   if(S.open.kind === 'mf'){ mFamChange(e.target); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   const el = e.target;
@@ -2220,6 +2226,8 @@ const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['pla
 const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées'],['toutes','Toutes']];
 const MBUCKET = 'mobilier-photos';
 S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mProp = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null; S.mNotif = new Map(); S.mNotifOk = false; S.mPush = 'off'; S.mAOuvrir = null; S.mFamO = new Map();
+// Plusieurs dépôts : mobilier_lieux (liste), mobilier_stock (quantité par article et par dépôt), mobilier_transferts
+S.mLieux = new Map(); S.mStock = new Map(); S.mStIdx = new Map(); S.mTransf = new Map(); S.mLieu = LS.get('pt.mlieu', '');
 S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
 S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false; S.mSansPrix = false;
@@ -2228,7 +2236,16 @@ const canEditM = () => !!(S.db && S.sb && canEdit());
 const canAdminM = () => !!(S.db && S.sb && isAdmin());
 const mByName = (a, b) => String(a.categorie||'').localeCompare(String(b.categorie||''), 'fr') || String(a.nom||'').localeCompare(String(b.nom||''), 'fr');
 const mArts = arch => [...S.mArt.values()].filter(a => arch ? !!a.archived_at : !a.archived_at).sort(mByName);
-const mUsable = a => Math.max(0, (a.quantite||0) - (a.hors_service||0));
+// Dépôts : liste ordonnée, nom, dépôt par défaut (le premier), dépôt choisi dans la barre ('' = tous)
+const mLieuxL = () => [...S.mLieux.values()].sort((a, b) => (a.ordre || 0) - (b.ordre || 0) || String(a.nom).localeCompare(String(b.nom), 'fr'));
+const mLieuNom = id => (S.mLieux.get(id) || {}).nom || 'Dépôt ?';
+const mLieuDef = () => (mLieuxL()[0] || {}).id || '';
+const mLieuCur = () => S.mLieu && S.mLieux.has(S.mLieu) ? S.mLieu : '';
+const mMulti = () => S.mLieux.size > 1;
+function mStReindex(){ S.mStIdx = new Map([...S.mStock.values()].map(s => [s.article_id + '|' + s.lieu_id, s])); }
+// Stock d'un article dans un dépôt (sans dépôt : le total de l'article)
+const mSt = (a, lieu) => !lieu ? {quantite:a.quantite || 0, hors_service:a.hors_service || 0} : S.mStIdx.get(a.id + '|' + lieu) || {quantite:0, hors_service:0};
+const mUsable = (a, lieu) => { const s = mSt(a, lieu); return Math.max(0, (s.quantite || 0) - (s.hors_service || 0)); };
 const mActive = r => r.statut !== 'Retourné';
 const mProj = id => { const p = S.projects.get(id); return p ? (p.name || 'Sans titre') : 'Projet inconnu'; };
 const mPer = r => r.debut === r.fin ? fd(r.debut) : fd(r.debut) + ' → ' + fd(r.fin);
@@ -2249,20 +2266,20 @@ const fmtNum = new Intl.NumberFormat('fr-FR', {maximumFractionDigits:2});
 const fmtDH = n => fmtNum.format(n) + ' DH';
 const plJ = n => n + ' jour' + (n > 1 ? 's' : '');
 const MCHAIR = '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>';
-function mUsed(aid, day, except){ let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.id !== except && mActive(r) && r.debut <= day && day <= r.fin) n += (r.qte_sortie ?? r.quantite); return n; }
-const mDispo = (a, day, except) => mUsable(a) - mUsed(a.id, day, except);
-function mDispoRange(a, d1, d2, except){
+function mUsed(aid, day, except, lieu){ let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.id !== except && mActive(r) && (!lieu || r.lieu_id === lieu) && r.debut <= day && day <= r.fin) n += (r.qte_sortie ?? r.quantite); return n; }
+const mDispo = (a, day, except, lieu) => mUsable(a, lieu) - mUsed(a.id, day, except, lieu);
+function mDispoRange(a, d1, d2, except, lieu){
   if(!a || !d1 || !d2 || d2 < d1) return null;
   let min = Infinity, at = d1;
-  for(let k = d1; k <= d2; k = mNext(k, 1)){ const v = mDispo(a, k, except); if(v < min){ min = v; at = k; } }
+  for(let k = d1; k <= d2; k = mNext(k, 1)){ const v = mDispo(a, k, except, lieu); if(v < min){ min = v; at = k; } }
   return {min, at};
 }
-// Le pic de réservation tombe toujours sur le premier jour d'une réservation : on ne teste que ceux-là.
+// Le pic de réservation tombe toujours sur le premier jour d'une réservation : on ne teste que ceux-là (dépôt par dépôt).
 function mPeak(a){
   const t = iso(today()); let worst = null;
   for(const r of S.mRes.values()){ if(r.article_id !== a.id || !mActive(r) || r.fin < t) continue;
-    const k = r.debut > t ? r.debut : t, v = mUsed(a.id, k);
-    if(v > mUsable(a) && (!worst || v > worst.v)) worst = {d:k, v}; }
+    const k = r.debut > t ? r.debut : t, v = mUsed(a.id, k, null, r.lieu_id), u = mUsable(a, r.lieu_id);
+    if(v > u && (!worst || v - u > worst.v - worst.u)) worst = {d:k, v, u, lieu:r.lieu_id}; }
   return worst;
 }
 function dispoBadge(v, tot, suffix){ const c = v <= 0 ? 'none' : v <= tot / 4 ? 'low' : 'ok'; return `<span class="dispo ${c}">${Math.max(v, 0)} dispo${suffix || ''}</span>`; }
@@ -2276,6 +2293,8 @@ function mFiltered(){
 function mErrText(e){
   const m = (e && e.message) || '', k = m.indexOf('MOBILIER_STOCK:');
   if(k >= 0) return 'Stock insuffisant : ' + m.slice(k + 15).trim() + '.';
+  // messages écrits pour l'utilisateur par la base (dépôts, transferts…)
+  if(e && (e.code === 'P0001' || e.code === '22023') && m) return m;
   if(!e || e.code === '42501') return 'Ton compte n’a pas le droit de faire cette modification.';
   if(e.code === '23505') return 'Cette référence est déjà utilisée par un autre article.';
   return 'La modification n’a pas pu être enregistrée. Vérifie ta connexion puis recommence.';
@@ -2285,6 +2304,7 @@ function mErrText(e){
 function mBar(){
   const cats = mCats(), v = S.mView;
   return `<div class="sortbar"><input type="search" id="mQ" placeholder="${v === 'reservations' ? 'Rechercher un article ou un projet' : 'Rechercher (nom, réf., couleur…)'}" value="${esc(S.mQ)}" aria-label="Rechercher dans le mobilier" autocomplete="off">
+    ${mMulti() && v !== 'tarifs' ? `<label for="mLieuSel">Dépôt</label><select id="mLieuSel"><option value="">Tous</option>${mLieuxL().map(l => `<option value="${esc(l.id)}"${l.id === mLieuCur() ? ' selected' : ''}>${esc(l.nom)}</option>`).join('')}</select>` : ''}
     ${v !== 'planning' && v !== 'tarifs' ? '' : `<label for="mCat">Famille</label><select id="mCat"><option value="">Toutes</option>${cats.map(c => `<option${c === S.mCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
     ${v === 'catalogue' ? `<label for="mDay">Disponibilité le</label><input type="date" id="mDay" value="${esc(S.mDay)}">
       <label class="mchk"><input type="checkbox" id="mArch"${S.mArch ? ' checked' : ''}> Articles archivés</label>
@@ -2299,7 +2319,7 @@ function viewMobilier(){
   return mBar() + (S.mView === 'catalogue' ? mPropBanner() : '') + `<div id="mlist">${mList()}</div>`;
 }
 function mCatList(){
-  const as = mFiltered(), day = S.mDay || iso(today());
+  const as = mFiltered(), day = S.mDay || iso(today()), L = mLieuCur();
   if(!as.length && (!S.mArt.size || S.mArch || !(S.mQ || S.mCat || S.mSansPhoto))) return S.mArt.size && S.mArch
     ? emptyBox('Aucun article archivé.', 'Les articles archivés apparaissent ici.')
     : emptyBox('Aucun mobilier pour l’instant.', canEditM() ? 'Ajoute le premier article avec « Nouvel article ».' : 'Le stock apparaîtra ici quand il sera saisi.');
@@ -2312,16 +2332,17 @@ function mCatList(){
   const strip = S.mArch ? '' : `<div class="cstrip" role="group" aria-label="Familles"><button type="button" class="cchip" data-mcat="*" aria-pressed="${!cur}"><span class="cimg">${MGRIDI}</span><span class="cn">Tout</span></button>${shopCatList().map(({c}) => `<button type="button" class="cchip" data-mcat="${esc(c)}" aria-pressed="${cur === c}"><span class="cimg">${shopCatImg(c)}</span><span class="cn">${esc(c)}</span></button>`).join('')}</div>`;
   if(!as.length) return strip + `<div class="shead"><strong>0 article</strong><button type="button" class="btn" data-mcat="">← Familles</button></div>` + emptyBox('Aucun article ne correspond.', cur ? `Rien dans « ${cur} » : touche « Tout » pour chercher dans tout le mobilier.` : 'Change la recherche.');
   return strip + `<div class="shead"><strong>${plural(as.length, 'article')}</strong><button type="button" class="btn" data-mcat="">← Familles</button></div>
-    <div class="pgrid">${as.map(a => { const ph = mPhoto(a), pj = mPrix(a.prix_jour), u = mUsable(a), v = mDispo(a, day);
+    <div class="pgrid">${as.map(a => { const ph = mPhoto(a), pj = mPrix(a.prix_jour), u = mUsable(a, L), v = mDispo(a, day, null, L), st = mSt(a, L);
     return `<button type="button" class="prod mprod" data-mopen="a:${esc(a.id)}"><span class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>
       <span class="pb"><span class="pn" title="${esc([a.nom, a.ref, a.dimensions, a.couleur].filter(Boolean).join(' · '))}">${esc(a.nom)}</span>
       ${pj != null ? `<span class="pprice">${esc(fmtDH(pj))} <small>/ jour</small></span>` : '<span class="pprice none">Prix à définir</span>'}
-      <span class="pdispo${v <= 0 ? ' none' : v <= u / 4 ? ' low' : ''}">${v > 0 ? `${v} dispo` : 'Indisponible'} <span class="muted">· stock ${a.quantite}${a.hors_service ? `, ${a.hors_service} HS` : ''}</span></span></span></button>`; }).join('')}</div>`;
+      <span class="pdispo${v <= 0 ? ' none' : v <= u / 4 ? ' low' : ''}">${v > 0 ? `${v} dispo` : 'Indisponible'} <span class="muted">· stock ${st.quantite}${st.hors_service ? `, ${st.hors_service} HS` : ''}</span></span></span></button>`; }).join('')}</div>`;
 }
 // Vue Réservations : une ligne par commande (projet, dates, pièces, miniatures, montant, état)
 function mResList(){
-  const t = iso(today()), f = S.mResF, q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
+  const t = iso(today()), f = S.mResF, q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [], L = mLieuCur();
   const cs = [...S.mCmd.values()].filter(c => {
+    if(L && c.lieu_id !== L) return false;
     if(f === 'avenir' && c.statut === 'Retourné') return false;
     if(f === 'reserve' && c.statut !== 'Réservé') return false;
     if(f === 'sortis' && c.statut !== 'Sorti') return false;
@@ -2333,24 +2354,27 @@ function mResList(){
   return `<div class="mcmds">${cs.map(c => mCmdRow(c, true)).join('')}</div>`;
 }
 // Vue Inventaire : comptages saisis par le dépôt, écarts, et « Appliquer au stock » (admins)
-const mEnSortie = aid => { let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.statut === 'Sorti') n += (r.qte_sortie ?? r.quantite); return n; };
+const mEnSortie = (aid, lieu) => { let n = 0; for(const r of S.mRes.values()) if(r.article_id === aid && r.statut === 'Sorti' && (!lieu || r.lieu_id === lieu)) n += (r.qte_sortie ?? r.quantite); return n; };
 // ---------- Conflits de stock : une réservation à venir qui dépasse le stock utilisable un jour donné
 // (le stock a baissé après la réservation : inventaire, casse, pièces hors service…)
 function mConflitLigne(r){
   const a = S.mArt.get(r.article_id); if(!a || !mActive(r)) return null;
   const t = iso(today()); if(r.fin < t) return null;
-  const u = mUsable(a), d0 = r.debut > t ? r.debut : t, jours = [d0];
-  // le pic d'occupation tombe toujours sur le premier jour d'une réservation : on ne teste que ceux-là
-  for(const x of S.mRes.values()) if(x.article_id === r.article_id && mActive(x) && x.debut > d0 && x.debut <= r.fin) jours.push(x.debut);
+  const L = r.lieu_id, u = mUsable(a, L), d0 = r.debut > t ? r.debut : t, jours = [d0];
+  // le pic d'occupation tombe toujours sur le premier jour d'une réservation : on ne teste que ceux-là (dans le dépôt de la ligne)
+  for(const x of S.mRes.values()) if(x.article_id === r.article_id && x.lieu_id === L && mActive(x) && x.debut > d0 && x.debut <= r.fin) jours.push(x.debut);
   let pire = null;
-  for(const d of jours){ const v = mUsed(a.id, d); if(v > u && (!pire || v > pire.v)) pire = {d, v, u}; }
+  for(const d of jours){ const v = mUsed(a.id, d, null, L); if(v > u && (!pire || v > pire.v)) pire = {d, v, u}; }
   return pire;
 }
 const mCmdConflits = cid => mLines(cid).map(r => ({r, c:mConflitLigne(r)})).filter(x => x.c);
 function mAlertes(){
   const manq = [...S.mRes.values()].filter(r => (r.manquant || 0) > 0 && !r.manquant_traite).sort((a, b) => String(b.retour_ok_le || '').localeCompare(String(a.retour_ok_le || '')));
-  const rep = mArts(false).filter(a => (a.hors_service || 0) > 0).sort(mByName);
-  const conf = [...S.mCmd.values()].filter(c => c.statut !== 'Retourné').map(c => ({c, l:mCmdConflits(c.id)})).filter(x => x.l.length).sort((x, y) => x.c.debut.localeCompare(y.c.debut));
+  // pièces hors service : une ligne par article et par dépôt
+  const L = mLieuCur();
+  const rep = [...S.mStock.values()].filter(s => (s.hors_service || 0) > 0 && (!L || s.lieu_id === L) && S.mArt.has(s.article_id) && !S.mArt.get(s.article_id).archived_at)
+    .sort((x, y) => mByName(S.mArt.get(x.article_id), S.mArt.get(y.article_id)) || mLieuNom(x.lieu_id).localeCompare(mLieuNom(y.lieu_id), 'fr'));
+  const conf = [...S.mCmd.values()].filter(c => c.statut !== 'Retourné' && (!L || c.lieu_id === L)).map(c => ({c, l:mCmdConflits(c.id)})).filter(x => x.l.length).sort((x, y) => x.c.debut.localeCompare(y.c.debut));
   return {manq, rep, conf, n:manq.length + conf.length};
 }
 const mThumb = a => { const ph = mPhoto(a); return `<span class="mth">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>`; };
@@ -2368,18 +2392,18 @@ function mAlertList(){
         <td>${c ? `<button type="button" class="link mlink" data-mopen="c:${esc(c.id)}">${esc(mNum(c))}</button><br><span class="muted small">${esc(mProj(c.project_id))}</span>` : '—'}</td>
         <td class="mono errt">${r.manquant}</td>
         <td>${adm ? `<div class="malbtns"><button class="btn" type="button" data-malert="Déduit|${esc(r.id)}" title="Perdues ou détruites : le stock baisse de ${r.manquant}">Déduire du stock</button><button class="btn" type="button" data-malert="Réparation|${esc(r.id)}" title="Cassées : passent hors service">En réparation</button><button class="btn" type="button" data-malert="Retrouvé|${esc(r.id)}" title="Finalement rentrées">Retrouvé</button></div>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Aucun manquant à traiter.</p>'}</div>`;
-  h += `<div class="malsec"><h4>En réparation (hors service) · ${rep.reduce((s, a) => s + a.hors_service, 0)} pièce${rep.reduce((s, a) => s + a.hors_service, 0) > 1 ? 's' : ''}</h4>${rep.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Hors service</th><th>Utilisables</th><th></th></tr></thead><tbody>${rep.map(a => `<tr>
+  h += `<div class="malsec"><h4>En réparation (hors service) · ${rep.reduce((s, a) => s + a.hors_service, 0)} pièce${rep.reduce((s, a) => s + a.hors_service, 0) > 1 ? 's' : ''}</h4>${rep.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Article</th>${mMulti() ? '<th>Dépôt</th>' : ''}<th>Hors service</th><th>Utilisables</th><th></th></tr></thead><tbody>${rep.map(s => { const a = S.mArt.get(s.article_id); return `<tr>
       <td><span class="minvl">${mThumb(a)}<button type="button" class="link mlink" data-mopen="a:${esc(a.id)}"><span class="title-cell">${esc(a.nom)}</span></button></span></td>
-      <td class="mono">${a.hors_service} / ${a.quantite}</td><td class="mono">${mUsable(a)}</td>
-      <td>${adm ? `<div class="malbtns"><button class="btn" type="button" data-malert="repare1|${esc(a.id)}">1 réparé</button>${a.hors_service > 1 ? `<button class="btn" type="button" data-malert="repareTout|${esc(a.id)}">Tout réparé</button>` : ''}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Aucune pièce en réparation.</p>'}</div>`;
+      ${mMulti() ? `<td>${esc(mLieuNom(s.lieu_id))}</td>` : ''}<td class="mono">${s.hors_service} / ${s.quantite}</td><td class="mono">${Math.max(0, s.quantite - s.hors_service)}</td>
+      <td>${adm ? `<div class="malbtns"><button class="btn" type="button" data-malert="repare1|${esc(s.id)}">1 réparé</button>${s.hors_service > 1 ? `<button class="btn" type="button" data-malert="repareTout|${esc(s.id)}">Tout réparé</button>` : ''}</div>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Aucune pièce en réparation.</p>'}</div>`;
   return h;
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-malert]'); if(!b || !canAdminM()) return;
   const [act, id] = b.dataset.malert.split('|'); b.disabled = true;
   if(act === 'repare1' || act === 'repareTout'){
-    const a = S.mArt.get(id); if(!a) return;
-    const ok = await mSave('mobilier_articles', id, {hors_service: act === 'repare1' ? Math.max(0, a.hors_service - 1) : 0});
+    const s = S.mStock.get(id), a = s && S.mArt.get(s.article_id); if(!a) return;
+    const ok = await mStockSave(s, {hors_service: act === 'repare1' ? Math.max(0, s.hors_service - 1) : 0});
     S.mMsgAl = ok ? {t:`${a.nom} : ${act === 'repare1' ? '1 pièce remise' : 'toutes les pièces remises'} en service.`} : {err:true, t:'La modification n’a pas pu être enregistrée.'};
     renderMobilier(); return;
   }
@@ -2388,6 +2412,7 @@ document.addEventListener('click', async e => {
   if(r.error){ S.mMsgAl = {err:true, t:mErrText(r.error)}; renderMobilier(); return; }
   const [l, ar] = await Promise.all([S.sb.from('mobilier_reservations').select().eq('id', id).single(), a ? S.sb.from('mobilier_articles').select().eq('id', a.id).single() : Promise.resolve({})]);
   if(l.data) S.mRes.set(id, l.data); if(ar && ar.data) S.mArt.set(ar.data.id, ar.data);
+  if(a) await mStockReload(a.id);
   S.mMsgAl = {t:`${a ? a.nom : 'Article'} : ${act === 'Déduit' ? `${r0.manquant} pièce${r0.manquant > 1 ? 's' : ''} déduite${r0.manquant > 1 ? 's' : ''} du stock` : act === 'Réparation' ? `${r0.manquant} pièce${r0.manquant > 1 ? 's' : ''} mise${r0.manquant > 1 ? 's' : ''} en réparation` : 'manquant retrouvé'}.`};
   setSync(S.mMsgAl.t); renderMobilier();
 });
@@ -2450,34 +2475,36 @@ document.addEventListener('click', async e => {
   setSync(`${n} prix enregistré${n > 1 ? 's' : ''} pour « ${cur} ».`); renderMobilier();
 });
 function mInvList(){
-  const invs = [...S.mInv.values()].sort((a, b) => b.numero - a.numero);
-  const cur = invs.find(i => i.statut !== 'Appliqué');
+  const L = mLieuCur();
+  const invs = [...S.mInv.values()].filter(i => !L || i.lieu_id === L).sort((a, b) => b.numero - a.numero);
+  const curs = invs.filter(i => i.statut !== 'Appliqué');
   const hist = invs.filter(i => i.statut === 'Appliqué');
   const q = norm(S.mQ.trim()), w = q ? q.split(/\s+/) : [];
-  let html = '';
-  if(!cur) html += emptyBox('Aucun inventaire en cours.', 'Le responsable dépôt démarre un inventaire depuis son application (bouton « Inventaire ») : il compte chaque article, puis l’inventaire arrive ici pour validation.');
-  else {
+  let html = S.mMsgInv && !S.mMsgInv.id ? `<p class="mmsg${S.mMsgInv.err ? ' err' : ''}">${esc(S.mMsgInv.t)}</p>` : '';
+  if(!curs.length) html += emptyBox('Aucun inventaire en cours.', 'Le responsable dépôt démarre un inventaire depuis son application (bouton « Inventaire ») : il compte chaque article de son dépôt, puis l’inventaire arrive ici pour validation.');
+  for(const cur of curs){
+    const LI = cur.lieu_id;
     const ls = [...S.mInvL.values()].filter(l => l.inventaire_id === cur.id);
     const tot = mArts(false).length, ecarts = ls.filter(l => l.qte_comptee !== l.qte_theorique);
     const vis = l => { const a = S.mArt.get(l.article_id) || {}; return w.every(x => norm([a.nom, a.ref, a.categorie].join(' ')).includes(x)); };
-    const row = l => { const a = S.mArt.get(l.article_id) || {}, ph = mPhoto(a), d = l.qte_comptee - l.qte_theorique, s = mEnSortie(l.article_id), nv = l.qte_comptee + s;
+    const row = l => { const a = S.mArt.get(l.article_id) || {}, ph = mPhoto(a), d = l.qte_comptee - l.qte_theorique, s = mEnSortie(l.article_id, LI), nv = l.qte_comptee + s;
       return `<tr class="row" tabindex="0" data-mopen="a:${esc(l.article_id)}"><td><span class="minvl"><span class="mth">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span><span><span class="title-cell">${esc(a.nom || 'Article supprimé')}</span><br><span class="muted small">${[a.ref, a.categorie].filter(Boolean).map(esc).join(' · ')}</span></span></span></td>
         <td class="mono">${l.qte_theorique}</td><td class="mono"><strong>${l.qte_comptee}</strong></td><td class="mono ${d < 0 ? 'errt' : d > 0 ? 'mplus' : 'muted'}">${d > 0 ? '+' : ''}${d}</td>
-        <td class="mono">${a.quantite ?? '—'} → <strong>${nv}</strong>${s ? ` <span class="muted small">(dont ${s} sorti${s > 1 ? 's' : ''})</span>` : ''}</td><td class="muted small">${esc(l.compte_par || '')}</td></tr>`; };
-    const table = ls => `<div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Théorique</th><th>Compté</th><th>Écart</th><th>Stock catalogue</th><th>Compté par</th></tr></thead><tbody>${ls.map(row).join('')}</tbody></table></div>`;
+        <td class="mono">${a.id ? mSt(a, LI).quantite : '—'} → <strong>${nv}</strong>${s ? ` <span class="muted small">(dont ${s} sorti${s > 1 ? 's' : ''})</span>` : ''}</td><td class="muted small">${esc(l.compte_par || '')}</td></tr>`; };
+    const table = ls => `<div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Théorique</th><th>Compté</th><th>Écart</th><th>Stock du dépôt</th><th>Compté par</th></tr></thead><tbody>${ls.map(row).join('')}</tbody></table></div>`;
     const tri = (x, y) => Math.abs(y.qte_comptee - y.qte_theorique) - Math.abs(x.qte_comptee - x.qte_theorique) || String((S.mArt.get(x.article_id) || {}).nom || '').localeCompare(String((S.mArt.get(y.article_id) || {}).nom || ''), 'fr');
     const sansEcart = ls.filter(l => l.qte_comptee === l.qte_theorique && vis(l));
-    html += `<div class="minv"><div class="minvh"><div><h3>Inventaire n° ${cur.numero} ${statusPill([{n:'En cours', c:'yellow'}, {n:'Terminé', c:'blue'}], cur.statut)}</h3>
+    html += `<div class="minv"><div class="minvh"><div><h3>Inventaire n° ${cur.numero}${mMulti() ? ' · ' + esc(mLieuNom(LI)) : ''} ${statusPill([{n:'En cours', c:'yellow'}, {n:'Terminé', c:'blue'}], cur.statut)}</h3>
         <span class="muted small">Ouvert${cur.ouvert_par ? ' par ' + esc(cur.ouvert_par) : ''} le ${esc(new Date(cur.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long'}))}${cur.termine_le ? ' · terminé le ' + esc(new Date(cur.termine_le).toLocaleDateString('fr-FR', {day:'numeric', month:'long'})) : ' · le dépôt compte encore'}</span></div>
         <div class="minvs"><span><strong>${ls.length}</strong>/${tot} comptés</span><span class="${ecarts.length ? 'errt' : ''}"><strong>${ecarts.length}</strong> écart${ecarts.length > 1 ? 's' : ''}</span></div>
         ${canAdminM() ? `<button class="btn primary" type="button" data-minvapply="${esc(cur.id)}"${ls.length ? '' : ' disabled'}>Appliquer au stock</button>` : '<span class="muted small">Seul un admin applique l’inventaire au stock.</span>'}</div>
-      <p class="muted small" style="margin:0">Appliquer remplace le stock de chaque article compté par : quantité comptée au dépôt + pièces actuellement sorties sur un événement. Les articles non comptés ne changent pas.</p>
-      ${S.mMsgInv ? `<p class="mmsg${S.mMsgInv.err ? ' err' : ''}">${esc(S.mMsgInv.t)}</p>` : ''}
+      <p class="muted small" style="margin:0">Appliquer remplace le stock ${mMulti() ? 'de ce dépôt ' : ''}pour chaque article compté par : quantité comptée + pièces de ce dépôt actuellement sorties sur un événement. Les articles non comptés ne changent pas.</p>
+      ${S.mMsgInv && S.mMsgInv.id === cur.id ? `<p class="mmsg${S.mMsgInv.err ? ' err' : ''}">${esc(S.mMsgInv.t)}</p>` : ''}
       <h4>Écarts (${ecarts.filter(vis).length})</h4>${ecarts.filter(vis).length ? table(ecarts.filter(vis).sort(tri)) : '<p class="muted">Aucun écart.</p>'}
       ${sansEcart.length ? `<details class="mpast"><summary class="muted">Comptés sans écart (${sansEcart.length})</summary>${table(sansEcart.sort(tri))}</details>` : ''}</div>`;
   }
   if(hist.length) html += `<h4 style="margin-top:22px">Inventaires appliqués</h4><div class="linked">${hist.map(i => { const n = [...S.mInvL.values()].filter(l => l.inventaire_id === i.id).length;
-    return `<div class="item" style="cursor:default"><span><strong>N° ${i.numero}</strong> <span class="muted small">· ${plural(n, 'article')} compté${n > 1 ? 's' : ''} · appliqué le ${esc(new Date(i.applique_le).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}${i.applique_par ? ' par ' + esc(mWho(i.applique_par)) : ''}</span></span></div>`; }).join('')}</div>`;
+    return `<div class="item" style="cursor:default"><span><strong>N° ${i.numero}</strong>${mMulti() ? ' · ' + esc(mLieuNom(i.lieu_id)) : ''} <span class="muted small">· ${plural(n, 'article')} compté${n > 1 ? 's' : ''} · appliqué le ${esc(new Date(i.applique_le).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}${i.applique_par ? ' par ' + esc(mWho(i.applique_par)) : ''}</span></span></div>`; }).join('')}</div>`;
   return html;
 }
 document.addEventListener('click', async e => {
@@ -2487,9 +2514,10 @@ document.addEventListener('click', async e => {
   if(!confirm(`Appliquer l’inventaire n° ${cur.numero} : le stock de ${plural(n, 'article')} sera remplacé par la quantité comptée (+ les pièces sorties). Continuer ?`)) return;
   b.disabled = true;
   const r = await S.sb.rpc('mobilier_inventaire_appliquer', {p_id:cur.id});
-  S.mMsgInv = r.error ? {err:true, t:mErrText(r.error)} : {t:`Inventaire n° ${cur.numero} appliqué : ${plural(r.data, 'article')} mis à jour.`};
-  if(!r.error){ const [a, i] = await Promise.all([S.sb.from('mobilier_articles').select(), S.sb.from('mobilier_inventaires').select()]);
-    if(!a.error) a.data.forEach(x => S.mArt.set(x.id, x)); if(!i.error) i.data.forEach(x => S.mInv.set(x.id, x)); setSync(S.mMsgInv.t); }
+  S.mMsgInv = r.error ? {id:cur.id, err:true, t:mErrText(r.error)} : {t:`Inventaire n° ${cur.numero} appliqué : ${plural(r.data, 'article')} mis à jour.`};
+  if(!r.error){ const [a, i, s] = await Promise.all([S.sb.from('mobilier_articles').select(), S.sb.from('mobilier_inventaires').select(), S.sb.from('mobilier_stock').select()]);
+    if(!a.error) a.data.forEach(x => S.mArt.set(x.id, x)); if(!i.error) i.data.forEach(x => S.mInv.set(x.id, x));
+    if(!s.error){ S.mStock.clear(); s.data.forEach(x => S.mStock.set(x.id, x)); mStReindex(); } setSync(S.mMsgInv.t); }
   renderMobilier();
 });
 function mPlanList(){
@@ -2499,8 +2527,9 @@ function mPlanList(){
   if(!as.length) return emptyBox('Aucun article à afficher.', 'Change la recherche ou la catégorie.');
   const we = k => [0, 6].includes(parseD(k).getDay());
   const head = days.map(k => { const d = parseD(k); return `<th class="${we(k) ? 'we' : ''}${k === td ? ' td' : ''}" title="${esc(fmtL.format(d))}">${esc(fmtWd.format(d).slice(0, 2))}<br>${d.getDate()}</th>`; }).join('');
-  const act = [...S.mRes.values()].filter(r => mActive(r) && r.fin >= days[0] && r.debut <= days[N - 1]);
-  const rows = as.map(a => { const u = mUsable(a), mine = act.filter(r => r.article_id === a.id);
+  const L = mLieuCur();
+  const act = [...S.mRes.values()].filter(r => mActive(r) && (!L || r.lieu_id === L) && r.fin >= days[0] && r.debut <= days[N - 1]);
+  const rows = as.map(a => { const u = mUsable(a, L), mine = act.filter(r => r.article_id === a.id);
     return `<tr><td class="a"><button type="button" class="link" data-mopen="a:${esc(a.id)}">${esc(a.nom)}</button><div class="muted small">${u} utilisable${u > 1 ? 's' : ''}</div></td>${days.map(k => {
       const rs = mine.filter(r => r.debut <= k && k <= r.fin), used = rs.reduce((s, r) => s + (r.qte_sortie ?? r.quantite), 0), v = u - used;
       const cls = !used ? '' : v <= 0 ? 'none' : v <= u / 4 ? 'low' : 'used';
@@ -2529,11 +2558,13 @@ function onMData(){
   if(S.open && S.open.kind !== 's' && S.open.kind !== 'me'){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
 }
 function mSubscribe(){
-  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2], ['mobilier_commandes', S.mCmd, 4], ['mobilier_inventaires', S.mInv, 8], ['mobilier_inventaire_lignes', S.mInvL, 16], ['mobilier_propositions', S.mProp, 32]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
+  [['mobilier_articles', S.mArt, 1], ['mobilier_reservations', S.mRes, 2], ['mobilier_commandes', S.mCmd, 4], ['mobilier_inventaires', S.mInv, 8], ['mobilier_inventaire_lignes', S.mInvL, 16], ['mobilier_propositions', S.mProp, 32], ['mobilier_lieux', S.mLieux, 64], ['mobilier_stock', S.mStock, 128]].forEach(([name, map, bit]) => S.db.collection(name).onSnapshot(snap => {
     map.clear(); snap.docs.forEach(d => map.set(d.id, {id:d.id, ...d.data()}));
-    S.mLd |= bit; S.mLoaded = S.mLd === 63; onMData();
+    if(map === S.mStock) mStReindex();
+    S.mLd |= bit; S.mLoaded = S.mLd === 255; onMData();
   }, err => { S.mErr = err; S.mLoaded = true; onMData(); }));
   S.db.collection('mobilier_familles').onSnapshot(snap => { S.mFamO.clear(); snap.docs.forEach(d => S.mFamO.set(d.id, {id:d.id, ...d.data()})); onMData(); }, () => {});
+  S.db.collection('mobilier_transferts').onSnapshot(snap => { S.mTransf.clear(); snap.docs.forEach(d => S.mTransf.set(d.id, {id:d.id, ...d.data()})); onMData(); }, () => {});
 }
 
 /* écritures */
@@ -2549,11 +2580,26 @@ async function mSave(table, id, d){
   if(S.open){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
   return true;
 }
+// Stock d'un article dans un dépôt (admins) : la base recalcule le total de l'article
+async function mStockReload(aid){
+  const [s, a] = await Promise.all([S.sb.from('mobilier_stock').select().eq('article_id', aid), S.sb.from('mobilier_articles').select().eq('id', aid).maybeSingle()]);
+  if(!s.error){ [...S.mStock.values()].filter(x => x.article_id === aid).forEach(x => S.mStock.delete(x.id)); s.data.forEach(x => S.mStock.set(x.id, x)); mStReindex(); }
+  if(a.data) S.mArt.set(aid, a.data);
+}
+async function mStockSave(s, d){
+  if(!canAdminM()) return false;
+  const r = s.id ? await S.sb.from('mobilier_stock').update(d).eq('id', s.id).select().maybeSingle()
+    : await S.sb.from('mobilier_stock').insert({article_id:s.article_id, lieu_id:s.lieu_id, quantite:0, hors_service:0, ...d}).select().maybeSingle();
+  if(r.error || !r.data){ S.mMsg = {err:true, t:mErrText(r.error)}; renderMobilier(); if(S.open) renderPanel(); return false; }
+  await mStockReload(r.data.article_id); S.mMsg = null;
+  renderMobilier(); if(S.open && !panel.contains(document.activeElement)) renderPanel(); else if(S.open) S.panelDirty = true;
+  return true;
+}
 async function mNewArticle(){
   if(!canAdminM()) return;
   const r = await S.sb.from('mobilier_articles').insert({nom:'Nouvel article', quantite:1}).select().single();
   if(r.error){ setSync(mErrText(r.error), true); return; }
-  S.mArt.set(r.data.id, r.data); S.mArch = false; renderMobilier();
+  S.mArt.set(r.data.id, r.data); await mStockReload(r.data.id); S.mArch = false; renderMobilier();
   mOpen('ma', r.data.id); const t = $('#m-nom'); if(t){ t.focus(); t.select(); }
 }
 function mOpen(kind, id){ S.mMsg = null; S.mConfirm = false; S.open = {kind, id}; S.confirmDel = false; renderPanel(); }
@@ -2691,7 +2737,7 @@ function mCmdRow(c, showProj){
   const manq = mCmdManq(c.id), tk = c.task_id && S.tasks.get(c.task_id), late = c.statut === 'Sorti' && c.fin < iso(today());
   return `<button type="button" class="mcmd" data-mopen="c:${esc(c.id)}">
     <span class="mct"><strong>${esc(mNum(c))}</strong>${showProj ? ` · ${esc(mProj(c.project_id))}` : ''}${tk ? ` <span class="muted">· ${esc(tk.name || 'Sans titre')}</span>` : ''}</span>
-    <span class="mcm muted small">${plural(mCmdPcs(c.id), 'pièce')} · ${esc(mCmdPer(c))} · ${plJ(mJours(c.debut, c.fin))}${late ? ' · <span class="errt">retour en retard</span>' : ''}${manq ? ` · <span class="errt">${manq} manquant${manq > 1 ? 's' : ''}</span>` : ''}</span>
+    <span class="mcm muted small">${mMulti() ? esc(mLieuNom(c.lieu_id)) + ' · ' : ''}${plural(mCmdPcs(c.id), 'pièce')} · ${esc(mCmdPer(c))} · ${plJ(mJours(c.debut, c.fin))}${late ? ' · <span class="errt">retour en retard</span>' : ''}${manq ? ` · <span class="errt">${manq} manquant${manq > 1 ? 's' : ''}</span>` : ''}</span>
     ${mThumbs(c.id, 6)}
     <span class="mcr"><span class="mono">${esc(fmtDH(mCmdAmt(c.id)))}</span>${statusPill(MSTAT, c.statut)}</span></button>`;
 }
@@ -2731,13 +2777,13 @@ function mRenderArticle(){
       <label for="m-dim">Dimensions</label><div>${txt('m-dim', 'dimensions', 'ex. 45 × 50 × 80 cm')}</div>
       <label for="m-col">Couleur / finition</label><div>${txt('m-col', 'couleur', 'ex. Blanc laqué')}</div>
       <label for="m-prix">Prix location / jour</label><div class="inline"><input type="text" inputmode="decimal" autocomplete="off" id="m-prix" data-mf="prix_jour" value="${mPrix(a.prix_jour) ?? ''}" placeholder="0"><span class="muted small">DH par pièce et par jour</span></div>
-      <label for="m-qte">Quantité en stock</label><div class="inline"><input type="number" min="0" step="1" id="m-qte" data-mf="quantite" value="${a.quantite}"></div>
-      <label for="m-hs">Hors service</label><div class="inline"><input type="number" min="0" max="${a.quantite}" step="1" id="m-hs" data-mf="hors_service" value="${a.hors_service || 0}"><span class="muted small">cassé, en réparation…</span></div>
-      <label for="m-empl">Emplacement</label><div>${txt('m-empl', 'emplacement', 'Dépôt, allée, étagère…')}</div>
-      <span class="lab">Aujourd’hui</span><div>${dispoBadge(mDispo(a, day), mUsable(a))} <span class="muted small">sur ${mUsable(a)} utilisable${mUsable(a) > 1 ? 's' : ''}</span></div>
+      <label for="m-empl">Emplacement</label><div>${txt('m-empl', 'emplacement', 'Allée, étagère…')}</div>
+      <span class="lab">Stock total</span><div><strong>${a.quantite}</strong> pièce${a.quantite > 1 ? 's' : ''}${a.hors_service ? ` <span class="muted small">dont ${a.hors_service} hors service</span>` : ''}</div>
+      <span class="lab">Aujourd’hui</span><div>${dispoBadge(mDispo(a, day), mUsable(a))} <span class="muted small">sur ${mUsable(a)} utilisable${mUsable(a) > 1 ? 's' : ''}${mMulti() ? ' (tous dépôts)' : ''}</span></div>
     </div>
-    ${pk ? `<p class="mmsg err" role="alert">Attention : ${pk.v} pièces sont réservées le ${esc(fd(pk.d))} pour ${mUsable(a)} utilisable${mUsable(a) > 1 ? 's' : ''}. Réduis une réservation ou corrige le stock.</p>` : ''}
+    ${pk ? `<p class="mmsg err" role="alert">Attention : ${pk.v} pièces sont réservées le ${esc(fd(pk.d))}${mMulti() ? ' au dépôt ' + esc(mLieuNom(pk.lieu)) : ''} pour ${pk.u} utilisable${pk.u > 1 ? 's' : ''}. Réduis une réservation, transfère des pièces ou corrige le stock.</p>` : ''}
     ${mMsgBox()}
+    ${mStockSect(a, ro, day)}
     <div class="sect"><h3>Photo</h3><div class="mphoto">${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="Voir la photo en grand"><img src="${esc(ph)}" alt="Photo : ${esc(a.nom)}"></a>` : '<span class="muted">Aucune photo.</span>'}</div>
       ${ro ? '' : `<div class="pacts"><label class="btn" for="m-photo">${ph ? 'Changer la photo' : 'Ajouter une photo'}</label><input type="file" id="m-photo" accept="image/*" hidden>${ph ? '<button class="btn" type="button" data-mact="cropphoto">Recadrer la photo</button><button class="btn" type="button" data-mact="rmphoto">Retirer la photo</button>' : ''}</div>`}</div>
     <div class="sect"><h3>Réservations en cours et à venir</h3><div class="linked">${fut.map(r => mResItem(r, 'p')).join('') || '<span class="muted">Aucune.</span>'}</div>
@@ -2749,6 +2795,46 @@ function mRenderArticle(){
       : `<div class="pacts"><button class="btn march" type="button" data-mact="${a.archived_at ? 'unarch' : 'arch'}">${a.archived_at ? 'Désarchiver l’article' : 'Archiver l’article'}</button><button class="btn danger" type="button" data-mact="del">Supprimer l’article</button></div>`}
   </div>`;
   if(ro) panel.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
+}
+// Fiche article : stock dépôt par dépôt (quantité, hors service, dispo du jour), transfert et historique des transferts
+function mStockSect(a, ro, day){
+  const ls = mLieuxL(); if(!ls.length) return '';
+  const rows = ls.map(l => { const s = mSt(a, l.id), v = mDispo(a, day, null, l.id), u = mUsable(a, l.id);
+    return `<tr><td>${esc(l.nom)}</td>
+      <td>${ro ? `<span class="mono">${s.quantite}</span>` : `<input type="number" min="0" step="1" class="mstk" data-sq="${esc(l.id)}" value="${s.quantite}" aria-label="Quantité au dépôt ${esc(l.nom)}">`}</td>
+      <td>${ro ? `<span class="mono">${s.hors_service}</span>` : `<input type="number" min="0" max="${s.quantite}" step="1" class="mstk" data-sh="${esc(l.id)}" value="${s.hors_service}" aria-label="Hors service au dépôt ${esc(l.nom)}">`}</td>
+      <td>${u || v < 0 ? dispoBadge(v, u) : '<span class="muted">—</span>'}</td></tr>`; }).join('');
+  const tr = [...S.mTransf.values()].filter(t => t.article_id === a.id).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+  const avec = ls.filter(l => mSt(a, l.id).quantite > 0);
+  const form = ro || ls.length < 2 || !avec.length ? '' : `<div class="mtrf"><span>Transférer</span><input type="number" min="1" step="1" id="t-qte" value="1" aria-label="Nombre de pièces à transférer">
+      <label for="t-de">de</label><select id="t-de">${avec.map(l => `<option value="${esc(l.id)}">${esc(l.nom)}</option>`).join('')}</select>
+      <label for="t-vers">vers</label><select id="t-vers">${ls.map(l => `<option value="${esc(l.id)}"${l.id === (ls.find(x => x.id !== avec[0].id) || {}).id ? ' selected' : ''}>${esc(l.nom)}</option>`).join('')}</select>
+      <button class="btn primary" type="button" data-mact="transf">Transférer</button></div>`;
+  return `<div class="sect"><h3>Stock par dépôt</h3>
+    <div class="tscroll"><table class="grid mstock"><thead><tr><th>Dépôt</th><th>Quantité</th><th>Hors service</th><th>Aujourd’hui</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${ro ? '' : '<p class="muted small" style="margin:0">Hors service : cassé, en réparation… Pour déplacer des pièces d’un dépôt à l’autre, utilise « Transférer » (le stock total ne change pas).</p>'}
+    ${form}
+    ${tr.length ? `<details class="mpast"><summary class="muted">Transferts (${tr.length})</summary><div class="linked">${tr.map(t => `<div class="item" style="cursor:default"><span><strong>${t.quantite}</strong> · ${esc(mLieuNom(t.de_lieu))} → ${esc(mLieuNom(t.vers_lieu))} <span class="muted small">· ${esc(fdt(t.created_at))}${t.par ? ' · ' + esc(mWho(t.par)) : ''}${t.note ? ' · ' + esc(t.note) : ''}</span></span></div>`).join('')}</div></details>` : ''}</div>`;
+}
+async function mStockChange(el){
+  const a = S.open && S.mArt.get(S.open.id), lieu = el.dataset.sq || el.dataset.sh; if(!a || !lieu) return;
+  const cur = S.mStIdx.get(a.id + '|' + lieu) || {article_id:a.id, lieu_id:lieu, quantite:0, hors_service:0};
+  const v = Math.max(0, parseInt(el.value, 10) || 0), d = {};
+  if(el.dataset.sq){ if(v === cur.quantite){ el.value = v; return; } d.quantite = v; if(cur.hors_service > v) d.hors_service = v; }
+  else { const h = Math.min(v, cur.quantite); if(h === cur.hors_service){ el.value = h; return; } d.hors_service = h; }
+  await mStockSave(cur, d); renderPanel();
+}
+async function mTransferer(){
+  const a = S.open && S.mArt.get(S.open.id); if(!a || !canAdminM()) return;
+  const de = ($('#t-de') || {}).value, vers = ($('#t-vers') || {}).value, q = parseInt(($('#t-qte') || {}).value, 10) || 0;
+  if(!de || !vers || de === vers){ S.mMsg = {err:true, t:'Choisis deux dépôts différents.'}; renderPanel(); return; }
+  if(q < 1){ S.mMsg = {err:true, t:'Indique un nombre de pièces.'}; renderPanel(); return; }
+  const r = await S.sb.rpc('mobilier_transferer', {p_article:a.id, p_de:de, p_vers:vers, p_qte:q, p_note:null});
+  if(r.error){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
+  await mStockReload(a.id);
+  const t = await S.sb.from('mobilier_transferts').select().eq('article_id', a.id); if(!t.error) t.data.forEach(x => S.mTransf.set(x.id, x));
+  S.mMsg = {t:`${q} pièce${q > 1 ? 's' : ''} transférée${q > 1 ? 's' : ''} de ${mLieuNom(de)} vers ${mLieuNom(vers)}.`}; setSync(S.mMsg.t);
+  renderMobilier(); renderPanel();
 }
 // Fiche d'une commande : la liste des articles avec miniatures, quantités, prix, retour
 const mWho = x => !x ? '' : S.people.has(x) ? personName(x) : x;
@@ -2771,6 +2857,7 @@ function mRenderCmd(){
     <div class="props">
       <label for="c-proj">Projet</label><div class="inline"><select id="c-proj" data-cf="project_id">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), c.project_id)}</select>${S.projects.has(c.project_id) ? `<button class="btn" type="button" data-open="p:${esc(c.project_id)}">Ouvrir</button>` : ''}</div>
       <label for="c-task">Tâche</label><div><select id="c-task" data-cf="task_id">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), c.task_id || '', '—')}</select></div>
+      ${mMulti() || !S.mLieux.has(c.lieu_id) ? `<label for="c-lieu">Dépôt</label><div class="inline"><select id="c-lieu" data-cf="lieu_id"${apres ? ' disabled title="Le dépôt ne se change que tant que la commande est « Réservé »"' : ''}>${opts(mLieuxL().map(l => ({v:l.id, l:l.nom})), c.lieu_id)}</select>${apres ? '' : '<span class="muted small">le stock est vérifié dans ce dépôt</span>'}</div>` : ''}
       <label for="c-deb">Période</label><div class="inline"><input type="date" id="c-deb" data-cf="debut" value="${esc(c.debut)}" aria-label="Sortie du dépôt"><span class="muted">→</span><input type="date" id="c-fin" data-cf="fin" value="${esc(c.fin)}" aria-label="Retour au dépôt"><span class="sdays">${plJ(j)}</span></div>
     </div>
     ${mMsgBox()}
@@ -2841,7 +2928,7 @@ async function mPropRefuser(pid){
 document.addEventListener('click', e => { if(e.target.closest('[data-mprops]')){ S.mMsg = null; S.mConfirm = false; S.open = {kind:'mp'}; renderPanel(); } });
 async function mOpenDepot(){ S.open = {kind:'md'}; S.mMsg = null; S.mDepot = null; S.mDepotLink = null; renderPanel(); await mLoadDepot(); }
 async function mLoadDepot(){
-  const r = await S.sb.from('mobilier_depot').select('id,nom,actif,app_lien_cree,created_at').order('created_at');
+  const r = await S.sb.from('mobilier_depot').select('id,nom,actif,app_lien_cree,created_at,lieu_id').order('created_at');
   S.mDepot = r.error ? [] : r.data; if(r.error) S.mMsg = {err:true, t:mErrText(r.error)};
   if(S.open && S.open.kind === 'md') renderPanel();
 }
@@ -2852,14 +2939,47 @@ function mRenderDepot(){
     <p class="muted small" style="margin:0">Chaque responsable ouvre l’application dépôt avec son lien personnel : il voit les commandes à sortir et à rentrer, sans les prix, et marque « Sorti » puis « Retourné ». Un nouveau lien remplace l’ancien ; « Couper » le désactive.</p>
     ${mMsgBox()}
     ${L ? `<div class="mmsg"><strong>Lien de ${esc(L.nom)}</strong> (il ne sera plus affiché) :<div class="inline" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="d-link" value="${esc(L.url)}" readonly style="flex:1 1 220px;min-width:0;border:1px solid var(--line);border-radius:7px;padding:5px 8px"><button class="btn" type="button" data-mact="dcopy">Copier</button></div></div>` : ''}
-    <div class="linked">${S.mDepot == null ? '<span class="muted">Chargement…</span>' : S.mDepot.map(d => `<div class="item" style="cursor:default"><span><strong>${esc(d.nom)}</strong> <span class="muted small">· ${d.app_lien_cree ? 'lien créé le ' + esc(new Date(d.app_lien_cree).toLocaleDateString('fr-FR')) : 'pas de lien actif'}</span></span>
+    <div class="linked">${S.mDepot == null ? '<span class="muted">Chargement…</span>' : S.mDepot.map(d => `<div class="item" style="cursor:default"><span><strong>${esc(d.nom)}</strong> <span class="muted small">· ${d.app_lien_cree ? 'lien créé le ' + esc(new Date(d.app_lien_cree).toLocaleDateString('fr-FR')) : 'pas de lien actif'}</span>
+        ${mMulti() ? `<br><select class="mdlieu" data-dlieu="${esc(d.id)}" aria-label="Dépôt de ${esc(d.nom)}">${mLieuxL().map(l => `<option value="${esc(l.id)}"${l.id === d.lieu_id ? ' selected' : ''}>${esc(l.nom)}</option>`).join('')}</select>` : ''}</span>
       <span class="mright"><button class="btn" type="button" data-mact="dlink" data-did="${esc(d.id)}">${d.app_lien_cree ? 'Nouveau lien' : 'Créer le lien'}</button>${d.app_lien_cree ? `<button class="btn" type="button" data-mact="dcut" data-did="${esc(d.id)}">Couper</button>` : ''}<button class="iconbtn" type="button" data-mact="ddel" data-did="${esc(d.id)}" aria-label="Supprimer ${esc(d.nom)}">×</button></span></div>`).join('') || '<span class="muted">Aucun responsable pour l’instant.</span>'}</div>
-    <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="d-nom" placeholder="Nom du responsable dépôt" autocomplete="off" style="flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 8px"><button class="btn primary" type="button" data-mact="dadd">Ajouter</button></div>
+    <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="d-nom" placeholder="Nom du responsable dépôt" autocomplete="off" style="flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 8px">${mMulti() ? `<select id="d-lieu" aria-label="Dépôt du nouveau responsable">${mLieuxL().map(l => `<option value="${esc(l.id)}">${esc(l.nom)}</option>`).join('')}</select>` : ''}<button class="btn primary" type="button" data-mact="dadd">Ajouter</button></div>
+    <p class="muted small" style="margin:0">Chaque responsable ne voit que les commandes et l’inventaire de son dépôt.</p>
+    <h2 class="mrt" style="margin-top:18px">Dépôts</h2>
+    <p class="muted small" style="margin:0">Le premier dépôt est celui par défaut (nouveaux articles, nouvelles commandes). Un dépôt ne se supprime que s’il est vide et n’a jamais servi.</p>
+    <div class="linked">${mLieuxL().map(l => { const n = [...S.mStock.values()].filter(s => s.lieu_id === l.id).reduce((t, s) => t + s.quantite, 0);
+      return `<div class="item" style="cursor:default"><span style="flex:1;min-width:0"><input type="text" class="mlnom" data-lnom="${esc(l.id)}" value="${esc(l.nom)}" aria-label="Nom du dépôt" autocomplete="off"> <span class="muted small">${plural(n, 'pièce')}</span></span>
+        <span class="mright"><button class="iconbtn" type="button" data-mact="ldel" data-lid="${esc(l.id)}" aria-label="Supprimer le dépôt ${esc(l.nom)}">×</button></span></div>`; }).join('')}</div>
+    <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="l-nom" placeholder="Nom du nouveau dépôt" autocomplete="off" style="flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 8px"><button class="btn" type="button" data-mact="ladd">Ajouter le dépôt</button></div>
   </div>`;
+}
+async function mDepotLieu(el){
+  const r = await S.sb.from('mobilier_depot').update({lieu_id:el.value}).eq('id', el.dataset.dlieu);
+  S.mMsg = r.error ? {err:true, t:mErrText(r.error)} : {t:'Dépôt du responsable changé.'}; await mLoadDepot();
+}
+async function mLieuRenommer(el){
+  const l = S.mLieux.get(el.dataset.lnom), v = el.value.trim(); if(!l) return;
+  if(!v || v === l.nom){ el.value = l.nom; return; }
+  const r = await S.sb.from('mobilier_lieux').update({nom:v}).eq('id', l.id).select().maybeSingle();
+  if(r.error || !r.data){ el.value = l.nom; S.mMsg = {err:true, t:r.error && r.error.code === '23505' ? 'Un dépôt porte déjà ce nom.' : mErrText(r.error)}; }
+  else { S.mLieux.set(l.id, r.data); S.mMsg = {t:`Dépôt renommé : ${v}.`}; renderMobilier(); }
+  renderPanel();
+}
+async function mLieuAct(a, lid){
+  S.mMsg = null;
+  if(a === 'ladd'){ const n = (($('#l-nom') || {}).value || '').trim(); if(!n) return;
+    const ordre = Math.max(0, ...mLieuxL().map(l => l.ordre || 0)) + 1;
+    const r = await S.sb.from('mobilier_lieux').insert({nom:n, ordre}).select().maybeSingle();
+    if(r.error || !r.data) S.mMsg = {err:true, t:r.error && r.error.code === '23505' ? 'Un dépôt porte déjà ce nom.' : mErrText(r.error)};
+    else { S.mLieux.set(r.data.id, r.data); S.mMsg = {t:`Dépôt « ${n} » ajouté.`}; } }
+  else if(a === 'ldel'){ const l = S.mLieux.get(lid); if(!l || !confirm(`Supprimer le dépôt « ${l.nom} » ?`)) return;
+    const r = await S.sb.rpc('mobilier_lieu_supprimer', {p_id:lid});
+    if(r.error) S.mMsg = {err:true, t:r.error.code === 'P0001' ? r.error.message : mErrText(r.error)};
+    else { S.mLieux.delete(lid); if(S.mLieu === lid){ S.mLieu = ''; LS.set('pt.mlieu', ''); } S.mMsg = {t:`Dépôt « ${l.nom} » supprimé.`}; } }
+  renderMobilier(); renderPanel();
 }
 async function mDepotAct(a, did){
   const sb = S.sb; S.mMsg = null;
-  if(a === 'dadd'){ const n = ($('#d-nom') || {}).value || ''; if(!n.trim()) return; const r = await sb.from('mobilier_depot').insert({nom:n.trim()}); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; }
+  if(a === 'dadd'){ const n = ($('#d-nom') || {}).value || ''; if(!n.trim()) return; const li = ($('#d-lieu') || {}).value; const r = await sb.from('mobilier_depot').insert(li ? {nom:n.trim(), lieu_id:li} : {nom:n.trim()}); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; }
   else if(a === 'dlink'){ const d = (S.mDepot || []).find(x => x.id === did); const r = await sb.rpc('mobilier_depot_nouveau_lien', {p_id:did});
     if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; else S.mDepotLink = {nom:d ? d.nom : '', url:location.origin + location.pathname.replace(/[^/]*$/, '') + 'depot.html#t=' + r.data}; }
   else if(a === 'dcut'){ const r = await sb.rpc('mobilier_depot_couper_lien', {p_id:did}); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; S.mDepotLink = null; }
@@ -3064,6 +3184,8 @@ function mClick(e){
   else if(a === 'arch' || a === 'unarch') mSave('mobilier_articles', o.id, {archived_at: a === 'arch' ? new Date().toISOString() : null}).then(() => renderPanel());
   else if(a === 'rmphoto') mRemovePhoto();
   else if(a === 'cropphoto') mOpenCrop();
+  else if(a === 'transf') mTransferer();
+  else if(/^l(add|del)$/.test(a)) mLieuAct(a, b.dataset.lid);
   else if(/^d(add|link|cut|del|copy)$/.test(a)) mDepotAct(a, b.dataset.did);
   else if(/^n(open|read|clear|pon|poff)$/.test(a)) mNotifAct(a, b.dataset.nid);
   else if(a === 'pval') mPropValider(b.dataset.pid);
@@ -3072,18 +3194,14 @@ function mClick(e){
   else if(a === 'fup' || a === 'fdown') mFamBouge(b.dataset.fam, a === 'fup' ? -1 : 1);
 }
 async function mArtChange(el){
+  if(el.dataset.sq || el.dataset.sh){ mStockChange(el); return; }
   const f = el.dataset.mf, a = S.open && S.mArt.get(S.open.id); if(!f || !a) return;
   let v = el.value;
-  if(f === 'quantite' || f === 'hors_service') v = Math.max(0, parseInt(v, 10) || 0);
-  else if(f === 'prix_jour'){ const p = mLirePrix(v); if(!p){ el.value = mPrix(a.prix_jour) ?? ''; S.mMsg = {err:true, t:'Prix illisible : tape un nombre, par exemple 17,5.'}; renderPanel(); return; } v = p.v; if(mPrix(a.prix_jour) === v) return; }
+  if(f === 'prix_jour'){ const p = mLirePrix(v); if(!p){ el.value = mPrix(a.prix_jour) ?? ''; S.mMsg = {err:true, t:'Prix illisible : tape un nombre, par exemple 17,5.'}; renderPanel(); return; } v = p.v; if(mPrix(a.prix_jour) === v) return; }
   else { v = v.trim(); if(f !== 'nom') v = v || null; }
   if(f === 'nom' && !v){ el.value = a.nom; return; }
   if((a[f] ?? null) === v) return;
-  const d = {[f]: v};
-  if(f === 'quantite' && (a.hors_service || 0) > v) d.hors_service = v;
-  if(f === 'hors_service' && v > a.quantite) d.hors_service = a.quantite;
-  await mSave('mobilier_articles', a.id, d);
-  if(f === 'quantite' || f === 'hors_service') renderPanel();
+  await mSave('mobilier_articles', a.id, {[f]: v});
 }
 // Modifications dans la fiche commande : la commande (projet, tâche, dates, notes) ou une ligne (qté, prix, rentré)
 async function mCmdChange(el){
@@ -3123,6 +3241,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const id = e.target.id;
   if(id === 'mCat'){ S.mCat = e.target.value; LS.set('pt.mcat', S.mCat); renderMobilier(); }
+  else if(id === 'mLieuSel'){ S.mLieu = e.target.value; LS.set('pt.mlieu', S.mLieu); renderMobilier(); }
   else if(id === 'mDay'){ S.mDay = e.target.value || iso(today()); renderMobilier(); }
   else if(id === 'mResF'){ S.mResF = e.target.value; LS.set('pt.mresf', S.mResF); renderMobilier(); }
   else if(id === 'mArch'){ S.mArch = e.target.checked; renderMobilier(); }
@@ -3154,7 +3273,7 @@ function openShop(preset){
   const deb = cmd ? cmd.debut : (p && p.start) || t0, fin = cmd ? cmd.fin : p && p.end && p.end >= deb ? p.end : deb;
   if(S.open) closePanel();
   const pa = preset.article_id && S.mArt.get(preset.article_id);
-  S.shop = {project_id:preset.project_id || '', task_id:preset.task_id || '', debut:deb, fin, notes:'', cat:pa ? (pa.categorie || '').trim() : '', q:'', commande_id:cmd ? cmd.id : null,
+  S.shop = {project_id:preset.project_id || '', task_id:preset.task_id || '', debut:deb, fin, notes:'', lieu:cmd ? cmd.lieu_id : mLieuCur() || mLieuDef(), cat:pa ? (pa.categorie || '').trim() : '', q:'', commande_id:cmd ? cmd.id : null,
     cart:new Map(pa ? [[pa.id, 1]] : []), view:pa ? 'grid' : 'home', back:preset.back || null, msg:null, busy:false};
   $('#shop').hidden = false; document.body.style.overflow = 'hidden';
   renderShop();
@@ -3196,14 +3315,14 @@ function closeShop(reopen){
   if(reopen && back){ if(back.kind === 'ma' || back.kind === 'mc'){ if((back.kind === 'ma' ? S.mArt : S.mCmd).has(back.id)) mOpen(back.kind, back.id); } else if(mapOf(back.kind).has(back.id)) openItem(back.kind, back.id); }
 }
 const shopLines = () => [...S.shop.cart].filter(([id, q]) => q > 0 && S.mArt.has(id));
-function shopMax(a){ const rg = mDispoRange(a, S.shop.debut, S.shop.fin); return rg ? Math.max(rg.min, 0) : mUsable(a); }
+function shopMax(a){ const L = S.shop.lieu || null, rg = mDispoRange(a, S.shop.debut, S.shop.fin, null, L); return rg ? Math.max(rg.min, 0) : mUsable(a, L); }
 function shopStep(id, q, max){
   return `<span class="step"><button type="button" data-sstep="${esc(id)}|-1" aria-label="${q === 1 ? 'Retirer du panier' : 'Un de moins'}">${q === 1 ? MTRASH : '−'}</button><input type="number" id="sq-${esc(id)}" min="0" value="${q}" data-sqty="${esc(id)}" aria-label="Quantité" inputmode="numeric"><button type="button" data-sstep="${esc(id)}|1" aria-label="Un de plus"${q >= max ? ' disabled' : ''}>+</button></span>`;
 }
 function shopCard(a){
   const sh = S.shop, max = shopMax(a), q = sh.cart.get(a.id) || 0, ph = mPhoto(a);
   const act = q ? shopStep(a.id, q, max) : max > 0 ? `<button type="button" class="addb" data-sstep="${esc(a.id)}|1" aria-label="Ajouter ${esc(a.nom)}">+</button>` : '';
-  const pj = mPrix(a.prix_jour), u = mUsable(a);
+  const pj = mPrix(a.prix_jour), u = mUsable(a, sh.lieu || null);
   return `<div class="prod${q ? ' in' : ''}${!q && max <= 0 ? ' off' : ''}"><div class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}<div class="pact">${act}</div>${q > max ? '<span class="ptag">Pas assez</span>' : ''}</div>
     <div class="pb"><span class="pn" title="${esc([a.nom, a.ref, a.dimensions, a.couleur].filter(Boolean).join(' · '))}">${esc(a.nom)}</span>
     ${pj != null ? `<span class="pprice">${esc(fmtDH(pj))} <small>/ jour</small></span>` : '<span class="pprice none">Prix à définir</span>'}
@@ -3253,11 +3372,12 @@ function renderShop(){
       <button class="scart" type="button" data-shop="cart" aria-label="Voir ma réservation (${plural(pcs, 'pièce')})">${ICART}${pcs ? `<span class="bdg">${pcs}</span>` : ''}</button>
     </div></div>
     <div class="shop-ctx"><div class="shop-in" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
-      ${sh.commande_id && S.mCmd.has(sh.commande_id) ? `<span><strong>Ajout à ${esc(mNum(S.mCmd.get(sh.commande_id)))}</strong> · ${esc(mProj(sh.project_id))} · ${esc(mCmdPer(S.mCmd.get(sh.commande_id)))}</span><span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>` : `
+      ${sh.commande_id && S.mCmd.has(sh.commande_id) ? `<span><strong>Ajout à ${esc(mNum(S.mCmd.get(sh.commande_id)))}</strong> · ${esc(mProj(sh.project_id))} · ${esc(mCmdPer(S.mCmd.get(sh.commande_id)))}${mMulti() ? ' · dépôt ' + esc(mLieuNom(sh.lieu)) : ''}</span><span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>` : `
       <select id="s-proj" aria-label="Projet">${opts(projs.map(p => ({v:p.id, l:(p.code ? p.code + ' · ' : '') + (p.name || 'Sans titre')})), sh.project_id, 'Choisir le projet…')}</select>
       ${tks.length ? `<select id="s-task" aria-label="Tâche (facultatif)">${opts(tks.map(t => ({v:t.id, l:t.name || 'Sans titre'})), sh.task_id, 'Tâche (facultatif)')}</select>` : ''}
       <span class="dates">Du <input type="date" id="s-deb" value="${esc(sh.debut)}" aria-label="Sortie du dépôt"> au <input type="date" id="s-fin" value="${esc(sh.fin)}" aria-label="Retour au dépôt"></span>
-      <span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>`}
+      <span class="sdays">${plJ(mJours(sh.debut, sh.fin))}</span>
+      ${mMulti() ? `<select id="s-lieu" aria-label="Dépôt">${mLieuxL().map(l => `<option value="${esc(l.id)}"${l.id === sh.lieu ? ' selected' : ''}>Dépôt ${esc(l.nom)}</option>`).join('')}</select>` : ''}`}
     </div></div>
     <div class="shop-body"><div class="shop-in">${sh.view === 'cart' ? '' : msg}${sh.view === 'cart' ? shopCart() + `<div class="recap">${msg}</div>` : sh.view === 'home' ? shopHome() : shopGrid()}</div></div>
     ${sh.view !== 'cart'
@@ -3296,7 +3416,7 @@ async function shopValidate(){
       S.mRes.set(r.data.id, r.data); sh.cart.delete(id);
     }
   } else {
-    const r = await S.sb.rpc('mobilier_reserver', {p_project:sh.project_id, p_task:sh.task_id || '', p_debut:sh.debut, p_fin:sh.fin, p_notes:sh.notes || '',
+    const r = await S.sb.rpc('mobilier_reserver', {p_project:sh.project_id, p_task:sh.task_id || '', p_debut:sh.debut, p_fin:sh.fin, p_notes:sh.notes || '', p_lieu:sh.lieu || mLieuDef(),
       p_lignes:lines.map(([id, q]) => ({article_id:id, quantite:q, prix_jour:mPrix(S.mArt.get(id).prix_jour)}))});
     if(!S.shop) return;
     if(r.error){ sh.busy = false; return err(mErrText(r.error)); }
@@ -3333,6 +3453,7 @@ async function shopValidate(){
     if(el.id === 's-proj'){ sh.project_id = v; if(sh.task_id && (S.tasks.get(sh.task_id) || {}).project !== v) sh.task_id = '';
       const p = v && S.projects.get(v); if(p && p.start){ sh.debut = p.start; sh.fin = p.end && p.end >= p.start ? p.end : p.start; } }
     else if(el.id === 's-task') sh.task_id = v;
+    else if(el.id === 's-lieu') sh.lieu = v;
     else if(el.id === 's-deb'){ if(!v) return renderShop(); sh.debut = v; if(sh.fin < v) sh.fin = v; }
     else if(el.id === 's-fin'){ if(!v) return renderShop(); sh.fin = v; if(v < sh.debut) sh.debut = v; }
     else if(el.id === 's-stat') sh.statut = v;

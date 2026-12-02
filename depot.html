@@ -311,7 +311,7 @@ async function charger(){
     if(!S.moi){ $('#liste').innerHTML = '<p class="vide"><b>Impossible de charger</b>Vérifie le réseau puis touche ↻.</p>'; majReseau(); return; }
   }
   appliquerFile(); majReseau(); signalerNouvelles();
-  $('#qui').textContent = S.moi.nom;
+  $('#qui').textContent = S.moi.nom + (S.moi.depot ? ' · ' + S.moi.depot : '');
   afficher();
 }
 
@@ -517,7 +517,7 @@ function afficherInv(){
   const I = S.inv.inventaire, arts = S.inv.articles, box = $('#inv');
   const retour = '<button class="retour" type="button" data-invfermer>‹ Commandes</button>';
   if(!I){
-    box.innerHTML = retour + `<div class="invtete"><h2>Inventaire du stock</h2><p class="sous">Compte le mobilier présent au dépôt. Pour chaque article, la photo affiche le stock théorique ; touche-la et saisis ce que tu comptes. Le bureau validera ensuite les écarts.</p>
+    box.innerHTML = retour + `<div class="invtete"><h2>Inventaire du stock${S.inv && S.inv.depot ? ` · ${esc(S.inv.depot)}` : ""}</h2><p class="sous">Compte le mobilier présent au dépôt. Pour chaque article, la photo affiche le stock théorique ; touche-la et saisis ce que tu comptes. Le bureau validera ensuite les écarts.</p>
       <button class="agir sortir" style="border-radius:14px;margin-top:10px" type="button" data-invdemarrer>Démarrer un inventaire</button></div>`;
     return;
   }
@@ -528,7 +528,7 @@ function afficherInv(){
   // familles dans l'ordre choisi au bureau, puis les autres par ordre alphabétique
   const rang = f => { const i = (S.inv.familles || []).indexOf(f); return i < 0 ? 1e9 : i; };
   const fams = [...new Set(arts.map(famille))].sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'fr'));
-  const tete = retour + `<div class="invtete"><div class="ligne1"><h2>Inventaire n° ${I.numero}</h2></div>
+  const tete = retour + `<div class="invtete"><div class="ligne1"><h2>Inventaire n° ${I.numero}${S.inv && S.inv.depot ? ` · ${esc(S.inv.depot)}` : ""}</h2></div>
       <div class="sous">Ouvert ${I.ouvert_par ? 'par ' + esc(I.ouvert_par) + ' ' : ''}le ${esc(new Date(I.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long'}))}</div>
       <div class="avance"><div class="barre"><i style="width:${arts.length ? Math.round(n / arts.length * 100) : 0}%"></i></div><span>${n}/${arts.length} comptés${ne ? ` · <span style="color:var(--bad)">${pl(ne, 'écart')}</span>` : ''}</span></div></div>
     <input type="search" class="recherche" id="invq" placeholder="Rechercher un article" value="${esc(S.invQ)}" autocomplete="off" aria-label="Rechercher un article">

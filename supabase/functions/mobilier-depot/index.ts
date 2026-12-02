@@ -4,6 +4,9 @@
 // l'en-tête « x-depot-jeton ». Seule son empreinte SHA-256 est en base (mobilier_depot.app_token_hash) ;
 // un nouveau lien créé par le super admin désactive l'ancien.
 // Les prix ne sont jamais envoyés à l'application.
+// Chaque responsable est rattaché à un dépôt (mobilier_depot.lieu_id) : il ne voit et ne pointe que les
+// commandes de ce dépôt, son inventaire porte sur ce dépôt, et seuls ses téléphones sont prévenus
+// des nouvelles commandes de ce dépôt.
 //
 // Le dépôt pointe chaque ligne : à la sortie (quantité réellement sortie, au plus la quantité commandée),
 // puis au retour (quantité rentrée, au plus la quantité sortie). La commande passe « Sorti » quand toutes
@@ -47,7 +50,7 @@ const CORS = {
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-type Depot = { id: string; nom: string };
+type Depot = { id: string; nom: string; lieu: string; lieuNom: string };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -70,10 +73,10 @@ Deno.serve(async (req) => {
     if (action === "push_cle") return json({ cle: (await vapid()).vapid_public });
     const body = await req.json().catch(() => ({}));
     if (action === "pointer") return json(await pointer(dep, body));
-    if (action === "inventaire") return json(await inventaire());
+    if (action === "inventaire") return json(await inventaire(dep));
     if (action === "inv_demarrer") return json(await invDemarrer(dep));
     if (action === "inv_compter") return json(await invCompter(dep, body));
-    if (action === "inv_terminer") return json(await invTerminer());
+    if (action === "inv_terminer") return json(await invTerminer(dep));
     if (action === "push_abonner") return json(await pushAbonner(dep, body));
     if (action === "push_desabonner") return json(await pushDesabonner(body));
     return json({ erreur: "action" }, 400);
@@ -91,8 +94,9 @@ const sha256 = async (s: string) => hex(new Uint8Array(await crypto.subtle.diges
 
 async function responsable(jeton: string | null): Promise<Depot | null> {
   if (!jeton || !/^[0-9a-f]{64}$/.test(jeton)) return null;
-  const { data } = await sb.from("mobilier_depot").select("id, nom, actif").eq("app_token_hash", await sha256(jeton)).maybeSingle();
-  return data && data.actif ? { id: data.id, nom: data.nom } : null;
+  const { data } = await sb.from("mobilier_depot").select("id, nom, actif, lieu_id, mobilier_lieux(nom)").eq("app_token_hash", await sha256(jeton)).maybeSingle();
+  const l = (data as { mobilier_lieux?: { nom?: string } | null } | null)?.mobilier_lieux;
+  return data && data.actif ? { id: data.id, nom: data.nom, lieu: data.lieu_id, lieuNom: l?.nom ?? "" } : null;
 }
 
 const photo = (p: string | null) => p ? `${URL_BASE}/storage/v1/object/public/mobilier-photos/${p.split("/").map(encodeURIComponent).join("/")}` : null;
@@ -104,6 +108,7 @@ async function moi(dep: Depot) {
   const depuis = new Date(Date.now() - 14 * 864e5).toISOString();
   const { data: cmds, error } = await sb.from("mobilier_commandes")
     .select("id, numero, statut, debut, fin, notes, sortie_le, retour_le, project_id, task_id")
+    .eq("lieu_id", dep.lieu)
     .or(`statut.in.("Réservé","Sorti"),retour_le.gte.${depuis}`)
     .order("debut");
   if (error) err(error.message);
@@ -122,6 +127,7 @@ async function moi(dep: Depot) {
   const T = new Map((tach.data ?? []).map((t) => [t.id, t]));
   return {
     nom: dep.nom,
+    depot: dep.lieuNom,
     commandes: (cmds ?? []).map((c) => {
       const p = P.get(c.project_id);
       return {
@@ -146,7 +152,7 @@ async function pointer(dep: Depot, b: { ligne?: string; etape?: string; ok?: boo
   const { data: l } = await sb.from("mobilier_reservations")
     .select("id, commande_id, article_id, quantite, qte_sortie, sortie_ok_le, qte_retour, retour_ok_le").eq("id", b.ligne).maybeSingle();
   if (!l) return { erreur: "parametres" };
-  const { data: c } = await sb.from("mobilier_commandes").select("id, statut").eq("id", l.commande_id).maybeSingle();
+  const { data: c } = await sb.from("mobilier_commandes").select("id, statut").eq("id", l.commande_id).eq("lieu_id", dep.lieu).maybeSingle();   // commandes de son dépôt seulement
   if (!c) return { erreur: "parametres" };
   const ok = b.ok !== false;
   let maj: Record<string, unknown>;
@@ -220,49 +226,61 @@ async function alerteQuantite(dep: Depot, l: Ligne, q: number | null) {
 
 // ---------------------------------------------------------------- inventaire du stock physique
 
-async function invEnCours() {
-  const { data } = await sb.from("mobilier_inventaires").select("id, numero, statut, ouvert_par, created_at").eq("statut", "En cours").maybeSingle();
+// Un inventaire porte sur le dépôt du responsable (un seul « En cours » par dépôt)
+async function invEnCours(lieu: string) {
+  const { data } = await sb.from("mobilier_inventaires").select("id, numero, statut, ouvert_par, created_at").eq("statut", "En cours").eq("lieu_id", lieu).maybeSingle();
   return data;
 }
 
-// Pièces actuellement sorties, par article (commandes « Sorti »)
-async function enSortie(): Promise<Map<string, number>> {
-  const { data } = await sb.from("mobilier_reservations").select("article_id, quantite, qte_sortie").eq("statut", "Sorti");
+// Pièces de ce dépôt actuellement sorties, par article (commandes « Sorti »)
+async function enSortie(lieu: string): Promise<Map<string, number>> {
+  const { data } = await sb.from("mobilier_reservations").select("article_id, quantite, qte_sortie").eq("statut", "Sorti").eq("lieu_id", lieu);
   const m = new Map<string, number>();
   for (const r of data ?? []) m.set(r.article_id, (m.get(r.article_id) ?? 0) + (r.qte_sortie ?? r.quantite));
   return m;
 }
 
-async function inventaire() {
-  const inv = await invEnCours();
-  const [{ data: arts, error }, sortis, lignes, { data: fams }] = await Promise.all([
-    sb.from("mobilier_articles").select("id, nom, ref, categorie, emplacement, photo_path, quantite").is("archived_at", null),
-    enSortie(),
+// Stock de chaque article dans ce dépôt
+async function stockLieu(lieu: string, article?: string): Promise<Map<string, number>> {
+  let q = sb.from("mobilier_stock").select("article_id, quantite").eq("lieu_id", lieu);
+  if (article) q = q.eq("article_id", article);
+  const { data, error } = await q;
+  if (error) err(error.message);
+  return new Map((data ?? []).map((s) => [s.article_id, s.quantite]));
+}
+
+async function inventaire(dep: Depot) {
+  const inv = await invEnCours(dep.lieu);
+  const [{ data: arts, error }, sortis, lignes, { data: fams }, stock] = await Promise.all([
+    sb.from("mobilier_articles").select("id, nom, ref, categorie, emplacement, photo_path").is("archived_at", null),
+    enSortie(dep.lieu),
     inv ? sb.from("mobilier_inventaire_lignes").select("article_id, qte_comptee, compte_par, compte_le").eq("inventaire_id", inv.id) : Promise.resolve({ data: [] }),
     sb.from("mobilier_familles").select("nom, ordre").order("ordre"),
+    stockLieu(dep.lieu),
   ]);
   if (error) err(error.message);
   const C = new Map(((lignes as { data: { article_id: string; qte_comptee: number; compte_par: string | null; compte_le: string }[] | null }).data ?? []).map((l) => [l.article_id, l]));
   return {
     inventaire: inv,
+    depot: dep.lieuNom,
     familles: (fams ?? []).map((f: { nom: string }) => f.nom), // ordre d'affichage choisi au bureau
     articles: (arts ?? []).map((a) => {
       const s = sortis.get(a.id) ?? 0, c = C.get(a.id);
       return { id: a.id, nom: a.nom, ref: a.ref, categorie: a.categorie, emplacement: a.emplacement, photo: photo(a.photo_path),
-        theorique: Math.max(a.quantite - s, 0), sorti: s, compte: c ? c.qte_comptee : null, compte_par: c?.compte_par ?? null };
+        theorique: Math.max((stock.get(a.id) ?? 0) - s, 0), sorti: s, compte: c ? c.qte_comptee : null, compte_par: c?.compte_par ?? null };
     }).sort((x, y) => String(x.categorie ?? "").localeCompare(String(y.categorie ?? ""), "fr") || x.nom.localeCompare(y.nom, "fr")),
   };
 }
 
 async function invDemarrer(dep: Depot) {
-  if (await invEnCours()) return { ok: true };
-  const { error } = await sb.from("mobilier_inventaires").insert({ ouvert_par: dep.nom });
+  if (await invEnCours(dep.lieu)) return { ok: true };
+  const { error } = await sb.from("mobilier_inventaires").insert({ ouvert_par: dep.nom, lieu_id: dep.lieu });
   if (error && !/duplicate|unique/i.test(error.message)) err(error.message);
   return { ok: true };
 }
 
 async function invCompter(dep: Depot, b: { article?: string; qte?: number | null }) {
-  const inv = await invEnCours();
+  const inv = await invEnCours(dep.lieu);
   if (!inv) return { erreur: "inventaire" };
   if (!b.article) return { erreur: "parametres" };
   if (b.qte == null) {
@@ -272,19 +290,20 @@ async function invCompter(dep: Depot, b: { article?: string; qte?: number | null
   }
   const q = Math.floor(Number(b.qte));
   if (!(q >= 0) || q > 100000) return { erreur: "quantite" };
-  const { data: a } = await sb.from("mobilier_articles").select("id, quantite").eq("id", b.article).maybeSingle();
+  const { data: a } = await sb.from("mobilier_articles").select("id").eq("id", b.article).maybeSingle();
   if (!a) return { erreur: "parametres" };
-  const s = (await enSortie()).get(a.id) ?? 0;
+  const [sortis, stock] = await Promise.all([enSortie(dep.lieu), stockLieu(dep.lieu, a.id)]);
+  const s = sortis.get(a.id) ?? 0;
   const { error } = await sb.from("mobilier_inventaire_lignes").upsert({
-    inventaire_id: inv.id, article_id: a.id, qte_theorique: Math.max(a.quantite - s, 0), qte_comptee: q,
+    inventaire_id: inv.id, article_id: a.id, qte_theorique: Math.max((stock.get(a.id) ?? 0) - s, 0), qte_comptee: q,
     compte_le: new Date().toISOString(), compte_par: dep.nom,
   }, { onConflict: "inventaire_id,article_id" });
   if (error) err(error.message);
   return { ok: true };
 }
 
-async function invTerminer() {
-  const inv = await invEnCours();
+async function invTerminer(dep: Depot) {
+  const inv = await invEnCours(dep.lieu);
   if (!inv) return { erreur: "inventaire" };
   const { error } = await sb.from("mobilier_inventaires").update({ statut: "Terminé", termine_le: new Date().toISOString() }).eq("id", inv.id);
   if (error) err(error.message);
@@ -306,7 +325,7 @@ async function articleNouveau(dep: Depot, f: FormData) {
   const path = `propositions/${crypto.randomUUID()}.${ext}`;
   const up = await sb.storage.from("mobilier-photos").upload(path, photoF, { contentType: photoF.type, upsert: false });
   if (up.error) err(up.error.message);
-  const { error } = await sb.from("mobilier_propositions").insert({ photo_path: path, quantite: q, note, propose_par: dep.nom });
+  const { error } = await sb.from("mobilier_propositions").insert({ photo_path: path, quantite: q, note, propose_par: dep.nom, lieu_id: dep.lieu });
   if (error) { await sb.storage.from("mobilier-photos").remove([path]); err(error.message); }
   return { ok: true };
 }
@@ -378,12 +397,16 @@ async function pushNouvelle(req: Request) {
   const v = await vapid();
   if (req.headers.get("x-push-secret") !== v.secret) return json({ erreur: "secret" }, 401);
   const { commande } = await req.json().catch(() => ({}));
-  const { data: c } = await sb.from("mobilier_commandes").select("id, numero, debut, fin, project_id").eq("id", commande).maybeSingle();
+  const { data: c } = await sb.from("mobilier_commandes").select("id, numero, debut, fin, project_id, lieu_id").eq("id", commande).maybeSingle();
   if (!c) return json({ ok: false });
+  // seuls les responsables du dépôt de la commande sont prévenus
+  const { data: deps } = await sb.from("mobilier_depot").select("id").eq("lieu_id", c.lieu_id);
+  const depIds = (deps ?? []).map((d) => d.id);
+  if (!depIds.length) return json({ ok: true, envoyes: 0 });
   const [{ data: p }, { data: ls }, { data: subs }] = await Promise.all([
     sb.from("projects").select("name, code").eq("id", c.project_id).maybeSingle(),
     sb.from("mobilier_reservations").select("quantite").eq("commande_id", c.id),
-    sb.from("mobilier_depot_push").select("id, endpoint, p256dh, auth"),
+    sb.from("mobilier_depot_push").select("id, endpoint, p256dh, auth").in("depot_id", depIds),
   ]);
   const pcs = (ls ?? []).reduce((s, l) => s + l.quantite, 0);
   const n = await envoyer((subs ?? []) as Abonnement[], {
