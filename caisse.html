@@ -775,7 +775,7 @@ function viewProjets(){
       ${budget ? `<div class="bar" title="${Math.round(x.dep / budget * 100)} % du budget"><i class="${x.dep > budget ? 'over' : ''}" style="width:${pct}%"></i></div><div class="small ${x.dep > budget ? 'neg' : 'muted'}">Budget ${dh(budget)} · ${x.dep > budget ? 'dépassé de ' + dh(x.dep - budget) : 'reste ' + dh(budget - x.dep)}</div>` : ''}
       <div class="small muted">${x.nb} dépense${x.nb > 1 ? 's' : ''} validée${x.nb > 1 ? 's' : ''}${x.nbf ? ` · ${x.nbf} facture${x.nbf > 1 ? 's' : ''} fournisseurs ${dh(x.four)}` : ''} · avances données ${dh(x.av)}</div>
       ${cats.length ? `<div class="cats">${cats.map(([c, v]) => `<div><span>${esc(catName(c))}</span><span>${dh(v)}</span></div>`).join('')}</div>` : ''}
-      <div><button class="btn sm" type="button" data-projmvt="${esc(x.id)}">Voir les mouvements</button></div></article>`;
+      <div style="display:flex;flex-wrap:wrap;gap:6px"><button class="btn sm" type="button" data-projmvt="${esc(x.id)}">Voir les mouvements</button><button class="btn sm" type="button" data-rapport-projet="${esc(x.id)}">📄 Rapport détaillé</button></div></article>`;
   }).join('') + '</div>';
 }
 
@@ -1020,6 +1020,7 @@ function rapportMois(m){
     .kpi b{display:block;font-size:16px} .neg{color:#B3362A}
     .imprimer{position:fixed;top:10px;right:10px;padding:8px 14px;border-radius:8px;border:0;background:#0F6B66;color:#fff;font-weight:600;cursor:pointer}
     @media print{.imprimer{display:none}}
+    @media screen{body{padding:60px 16px 24px;max-width:1000px;margin:0 auto}}
   </style></head><body>
   <button class="imprimer" onclick="window.print()">Enregistrer en PDF / Imprimer</button>
   <header><div><h1>Rapport de caisse · ${esc(nomMois(m))}</h1><div class="muted">Du ${fmtDate(d0)} au ${fmtDate(finM)} · édité le ${new Date().toLocaleString('fr-FR')}</div></div><img src="${esc(new URL('logo-clic-events.png', location.href).href)}" alt="Clic Events"></header>
@@ -1044,6 +1045,80 @@ function rapportMois(m){
   ${table(['', 'Montant DH'], [tr(['Factures du mois (' + factsM.length + ')', somme(factsM)]), tr(['Paiements du mois (' + paysM.length + ')', somme(paysM)]),
     tr([`Reste à payer à ce jour (${ech.aPayer.length} facture${ech.aPayer.length > 1 ? 's' : ''}${ech.retard.length ? ', dont ' + ech.retard.length + ' en retard' : ''})`, ech.total], 'fort')])}
   ${ch.length ? `<h2>Chèques sans numéro (${ch.length})</h2>${table(['Date', 'Bénéficiaire', 'Montant DH'], ch.map(x => tr([fmtDate(x.date_op), esc(x.fournisseur_id ? fourName(x.fournisseur_id) : (x.libelle || 'Paiement direct')), Number(x.montant || 0)])))}` : ''}
+  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));<\/script>
+  </body></html>`;
+  const w = window.open('', '_blank');
+  if(!w){ setSync('Le navigateur a bloqué l’ouverture du rapport : autorise les fenêtres pour ce site.', true); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
+/* ---------- rapport détaillé d'un projet (à enregistrer en PDF) ---------- */
+// Coût = dépenses validées (intervenants et paiements directs) + factures fournisseurs validées,
+// comme l'onglet Projets. Les lignes « à valider » sont listées à part, sans compter.
+function rapportProjet(pid){
+  const p = S.projets.get(pid) || {}, a = S.actifs.find(y => y.id === pid) || {};
+  const budget = a.budget != null && Number(a.budget) > 0 ? Number(a.budget) : null;
+  const somme = (l, f = x => Number(x.montant || 0)) => l.reduce((s, x) => s + f(x), 0);
+  const deps = S.depenses.filter(d => d.project_id === pid && d.statut === 'validee').sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
+  const facts = S.factures.filter(f => f.project_id === pid && f.statut === 'validee').sort((x, y) => (x.date_facture || '').localeCompare(y.date_facture || ''));
+  const attenteD = S.depenses.filter(d => d.project_id === pid && d.statut === 'a_valider');
+  const attenteF = S.factures.filter(f => f.project_id === pid && f.statut === 'a_valider');
+  const avs = S.avances.filter(x => x.project_id === pid).sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
+  const et = etatFactures();
+  const totD = somme(deps), totF = somme(facts), total = totD + totF;
+  const lignes = [...deps.map(d => ({date:d.date_op, cat:d.categorie_id, m:Number(d.montant || 0), qui:d.payeur === 'direct' ? 'Paiement direct' : ouvName(d.ouvrier_id)})),
+    ...facts.map(f => ({date:f.date_facture, cat:f.categorie_id, m:Number(f.montant || 0), qui:'Fournisseur · ' + fourName(f.fournisseur_id)}))];
+  const grouper = (k, nom) => { const g = new Map(); lignes.forEach(l => { const c = k(l); g.set(c, (g.get(c) || 0) + l.m); }); return [...g.entries()].sort((x, y) => y[1] - x[1]).map(([c, v]) => [nom(c), v]); };
+  const parCat = grouper(l => l.cat || '', c => c ? catName(c) : 'Sans catégorie');
+  const parQui = grouper(l => l.qui, c => c);
+  const parMois = (() => { const g = new Map(); lignes.forEach(l => { const m = moisDe(l.date); g.set(m, (g.get(m) || 0) + l.m); }); return [...g.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([m, v]) => [nomMois(m), v]); })();
+  const pct = v => total ? Math.round(v / total * 100) + ' %' : '';
+  const n = v => esc(dh(v));
+  const tableau = (tete, rangs, pied) => `<table><thead><tr>${tete.map(h => `<th${/(DH|%)$/.test(h) ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rangs.join('')}</tbody>${pied ? `<tfoot>${pied}</tfoot>` : ''}</table>`;
+  const repartition = (titre, l) => l.length ? `<h2>${titre}</h2>` + tableau([titre.replace(/^Par /, '').replace(/^./, c => c.toUpperCase()), 'Montant DH', '%'],
+    l.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${n(v)}</td><td class="n">${pct(v)}</td></tr>`), `<tr><td>Total</td><td class="n">${n(total)}</td><td class="n">100 %</td></tr>`) : '';
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Projet · ${esc(p.name || 'Projet')}</title>
+  <style>
+    @page{size:A4;margin:14mm}
+    body{font:12px/1.45 "Segoe UI",system-ui,sans-serif;color:#1C2321;margin:0}
+    header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2px solid #0F6B66;padding-bottom:8px;margin-bottom:14px}
+    header img{height:44px} h1{font-size:20px;margin:0} h2{font-size:14px;margin:18px 0 6px;color:#0F6B66;break-after:avoid}
+    .muted{color:#65706C;font-size:11px}
+    table{width:100%;border-collapse:collapse;margin-bottom:4px} tr{break-inside:avoid}
+    th{text-align:left;font-weight:600;color:#65706C;font-size:10.5px;border-bottom:1px solid #C9D1CE;padding:4px 6px}
+    td{padding:4px 6px;border-bottom:1px solid #E0E5E3;vertical-align:top} .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+    td[dir=auto]{unicode-bidi:plaintext}
+    tfoot td{font-weight:700;border-top:1px solid #1C2321}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px} .kpi{border:1px solid #E0E5E3;border-radius:8px;padding:8px 10px}
+    .kpi b{display:block;font-size:15px} .neg{color:#B3362A} .ok{color:#22663A}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    .imprimer{position:fixed;top:10px;right:10px;padding:8px 14px;border-radius:8px;border:0;background:#0F6B66;color:#fff;font-weight:600;cursor:pointer}
+    @media print{.imprimer{display:none}}
+    @media screen{body{padding:60px 16px 24px;max-width:1000px;margin:0 auto}}
+  </style></head><body>
+  <button class="imprimer" onclick="window.print()">Enregistrer en PDF / Imprimer</button>
+  <header><div><h1>Rapport du projet · ${esc((p.name || 'Projet').trim())}</h1>
+    <div class="muted">${esc([p.code, p.client, p.status].filter(Boolean).join(' · '))}${lignes.length ? ` · du ${fmtDate(lignes.map(l => l.date).sort()[0])} au ${fmtDate(lignes.map(l => l.date).sort().pop())}` : ''} · édité le ${new Date().toLocaleString('fr-FR')}</div></div>
+    <img src="${esc(new URL('logo-clic-events.png', location.href).href)}" alt="Clic Events"></header>
+  <div class="kpis">
+    <div class="kpi"><span class="muted">Coût total</span><b>${n(total)}</b><span class="muted">${deps.length} dépense${deps.length > 1 ? 's' : ''} · ${facts.length} facture${facts.length > 1 ? 's' : ''}</span></div>
+    <div class="kpi"><span class="muted">Budget</span><b>${budget ? n(budget) : '—'}</b>${budget ? `<span class="muted ${total > budget ? 'neg' : 'ok'}">${total > budget ? 'dépassé de ' + n(total - budget) : 'reste ' + n(budget - total)} (${Math.round(total / budget * 100)} %)</span>` : '<span class="muted">non renseigné</span>'}</div>
+    <div class="kpi"><span class="muted">Avances données pour ce projet</span><b>${n(somme(avs))}</b><span class="muted">${avs.length} avance${avs.length > 1 ? 's' : ''}</span></div>
+    <div class="kpi"><span class="muted">Factures : reste à payer</span><b class="${facts.some(f => et.get(f.id).reste > 0) ? 'neg' : ''}">${n(somme(facts, f => et.get(f.id).reste))}</b><span class="muted">payé ${n(somme(facts, f => et.get(f.id).paye))}</span></div>
+  </div>
+  ${attenteD.length || attenteF.length ? `<p class="muted">Encore à valider (non compté) : ${attenteD.length} dépense${attenteD.length > 1 ? 's' : ''} (${n(somme(attenteD))})${attenteF.length ? ` et ${attenteF.length} facture${attenteF.length > 1 ? 's' : ''} (${n(somme(attenteF))})` : ''}.</p>` : ''}
+  <div class="grid2"><div>${repartition('Par catégorie', parCat)}</div><div>${repartition('Par mois', parMois)}</div></div>
+  ${repartition('Par intervenant / fournisseur', parQui)}
+  ${facts.length ? `<h2>Factures fournisseurs (${facts.length})</h2>` + tableau(['Date', 'N°', 'Fournisseur', 'Catégorie', 'Montant DH', 'Payé DH', 'Reste DH'],
+    facts.map(f => { const x = et.get(f.id); return `<tr><td>${fmtDate(f.date_facture)}</td><td>${esc(f.numero || '—')}</td><td>${esc(fourName(f.fournisseur_id))}</td><td>${esc(catName(f.categorie_id))}</td><td class="n">${n(f.montant)}</td><td class="n">${n(x.paye)}</td><td class="n ${x.reste > 0 ? 'neg' : ''}">${x.reste ? n(x.reste) : '—'}</td></tr>`; }),
+    `<tr><td colspan="4">Total</td><td class="n">${n(totF)}</td><td class="n">${n(somme(facts, f => et.get(f.id).paye))}</td><td class="n">${n(somme(facts, f => et.get(f.id).reste))}</td></tr>`) : ''}
+  ${deps.length ? `<h2>Détail des dépenses (${deps.length})</h2>` + tableau(['Date', 'Payé par', 'Catégorie', 'Libellé', 'Mode', 'Montant DH'],
+    deps.map(d => `<tr><td>${fmtDate(d.date_op)}</td><td>${esc(d.payeur === 'direct' ? 'Paiement direct' : ouvName(d.ouvrier_id))}</td><td>${esc(catName(d.categorie_id))}</td><td dir="auto">${esc(d.libelle || '')}</td><td>${esc(MODES[d.mode || 'especes'] || '')}${d.reference ? ' n° ' + esc(d.reference) : ''}</td><td class="n">${n(d.montant)}</td></tr>`),
+    `<tr><td colspan="5">Total des dépenses</td><td class="n">${n(totD)}</td></tr>`) : '<p class="muted">Aucune dépense validée.</p>'}
+  ${avs.length ? `<h2>Avances données pour ce projet (${avs.length})</h2><p class="muted">Argent remis aux intervenants : il n'est pas un coût, ce sont leurs dépenses qui comptent.</p>` + tableau(['Date', 'Intervenant', 'Note', 'Montant DH'],
+    avs.map(x => `<tr><td>${fmtDate(x.date_op)}</td><td>${esc(ouvName(x.ouvrier_id))}</td><td dir="auto">${esc(x.note || '')}</td><td class="n">${n(x.montant)}</td></tr>`), `<tr><td colspan="3">Total</td><td class="n">${n(somme(avs))}</td></tr>`) : ''}
+  ${attenteD.length ? `<h2>Dépenses encore à valider (${attenteD.length}, non comptées)</h2>` + tableau(['Date', 'Intervenant', 'Libellé', 'Montant DH'],
+    attenteD.map(d => `<tr><td>${fmtDate(d.date_op)}</td><td>${esc(d.payeur === 'direct' ? 'Paiement direct' : ouvName(d.ouvrier_id))}</td><td dir="auto">${esc(d.libelle || '')}</td><td class="n">${d.montant != null ? n(d.montant) : '?'}</td></tr>`)) : ''}
   <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));<\/script>
   </body></html>`;
   const w = window.open('', '_blank');
@@ -1187,6 +1262,7 @@ function bindView(){
       return;
     }
     if(t.closest('[data-rapport]')){ ouvrirRapport(); return; }
+    const rp = t.closest('[data-rapport-projet]'); if(rp){ rapportProjet(rp.dataset.rapportProjet); return; }
     if(t.id === 'rechercheFin'){ finRecherche(); return; }
     const fr = t.closest('[data-fsel-r]'); if(fr){ S.fsel = fr.dataset.fselR; setTab('fournisseurs'); return; }
     const im = t.closest('[data-zoom]'); if(im){ openJustif(im.dataset.zoom); return; }
