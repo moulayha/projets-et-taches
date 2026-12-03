@@ -2602,6 +2602,28 @@ async function mNewArticle(){
   S.mArt.set(r.data.id, r.data); await mStockReload(r.data.id); S.mArch = false; renderMobilier();
   mOpen('ma', r.data.id); const t = $('#m-nom'); if(t){ t.focus(); t.select(); }
 }
+// Dupliquer un article (admins) : même fiche et même prix, photo copiée (fichier à part, pour que
+// supprimer l'un ne retire pas la photo de l'autre), sans référence (unique) et avec un stock à 0.
+async function mDuplicate(){
+  const a = S.open && S.mArt.get(S.open.id); if(!a || !canAdminM()) return;
+  S.mMsg = {t:'Duplication…'}; renderPanel();
+  const d = {nom:(a.nom || 'Article') + ' (copie)', categorie:a.categorie, dimensions:a.dimensions, couleur:a.couleur, prix_jour:a.prix_jour, emplacement:a.emplacement,
+    quantite:0, notes:`Copie de « ${a.nom}${a.ref ? ' · ' + a.ref : ''} » le ${new Date().toLocaleDateString('fr-FR')}.`};
+  const r = await S.sb.from('mobilier_articles').insert(d).select().single();
+  if(r.error){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
+  S.mArt.set(r.data.id, r.data);
+  let photo = null;
+  if(a.photo_path){
+    const p = `${r.data.id}/${crypto.randomUUID()}.${(a.photo_path.split('.').pop() || 'jpg').toLowerCase()}`;
+    const c = await S.sb.storage.from(MBUCKET).copy(a.photo_path, p);
+    if(!c.error){ const u = await S.sb.from('mobilier_articles').update({photo_path:p}).eq('id', r.data.id).select().single();
+      if(u.data){ S.mArt.set(r.data.id, u.data); photo = p; } else S.sb.storage.from(MBUCKET).remove([p]); }
+  }
+  await mStockReload(r.data.id); renderMobilier();
+  mOpen('ma', r.data.id);
+  S.mMsg = {t:`Copie créée${a.photo_path && !photo ? ' (sans la photo : la copie de la photo a échoué)' : ''}. Renomme-la, ajoute sa référence et son stock.`}; renderPanel();
+  const t = $('#m-nom'); if(t){ t.focus(); t.select(); }
+}
 function mOpen(kind, id){ S.mMsg = null; S.mConfirm = false; S.open = {kind, id}; S.confirmDel = false; renderPanel(); }
 async function mDelete(){
   const o = S.open, isA = o.kind === 'ma', map = isA ? S.mArt : S.mCmd, it = map.get(o.id); if(!it) return;
@@ -2792,7 +2814,7 @@ function mRenderArticle(){
     <div class="sect"><h3><label for="m-notes">Notes</label></h3><textarea id="m-notes" data-mf="notes" placeholder="Fournisseur d’origine, prix d’achat, entretien…">${esc(a.notes || '')}</textarea></div>
     ${ro ? '' : S.mConfirm
       ? `<div class="confirm"><span>Supprimer définitivement cet article${rs.length ? ` et ${rs.length > 1 ? 'ses ' + rs.length + ' réservations' : 'sa réservation'}` : ''} ? Cette action ne peut pas être annulée.${rs.length ? ' Pour le garder dans l’historique, archive-le plutôt.' : ''}</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
-      : `<div class="pacts"><button class="btn march" type="button" data-mact="${a.archived_at ? 'unarch' : 'arch'}">${a.archived_at ? 'Désarchiver l’article' : 'Archiver l’article'}</button><button class="btn danger" type="button" data-mact="del">Supprimer l’article</button></div>`}
+      : `<div class="pacts"><button class="btn march" type="button" data-mact="${a.archived_at ? 'unarch' : 'arch'}">${a.archived_at ? 'Désarchiver l’article' : 'Archiver l’article'}</button><button class="btn" type="button" data-mact="dup">Dupliquer l’article</button><button class="btn danger" type="button" data-mact="del">Supprimer l’article</button></div>`}
   </div>`;
   if(ro) panel.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
 }
@@ -3185,6 +3207,7 @@ function mClick(e){
   else if(a === 'rmphoto') mRemovePhoto();
   else if(a === 'cropphoto') mOpenCrop();
   else if(a === 'transf') mTransferer();
+  else if(a === 'dup') mDuplicate();
   else if(/^l(add|del)$/.test(a)) mLieuAct(a, b.dataset.lid);
   else if(/^d(add|link|cut|del|copy)$/.test(a)) mDepotAct(a, b.dataset.did);
   else if(/^n(open|read|clear|pon|poff)$/.test(a)) mNotifAct(a, b.dataset.nid);
