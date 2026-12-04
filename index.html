@@ -4062,8 +4062,11 @@ $('#maintabs').addEventListener('keydown', e => {
   const SECS = ['h','p','t','m'], i = Math.max(0, SECS.indexOf(S.sec));
   S.sec = SECS[(i + (e.key === 'ArrowRight' ? 1 : SECS.length - 1)) % SECS.length]; LS.set('pt.sec', S.sec); renderSection(); $('#tab' + S.sec.toUpperCase()).focus();
 });
-// l'application s'ouvre toujours sur l'Accueil
-S.sec = 'h'; S.homeAll = LS.get('pt.homeall', '0') === '1';
+// l'application s'ouvre sur l'Accueil, sauf lien direct vers une section (menu de la page Caisse : ./#projets…)
+{ const H = {accueil:'h', projets:'p', taches:'t', mobilier:'m'}[location.hash.slice(1)];
+  S.sec = H || 'h';
+  if(H) history.replaceState(null, '', location.pathname + location.search); }
+S.homeAll = LS.get('pt.homeall', '0') === '1';
 renderSection();
 renderTabs(); renderMain();
 (async () => {

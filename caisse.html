@@ -8,12 +8,12 @@
 <link rel="apple-touch-icon" href="app-icone-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 /* Module Caisse : même charte que « Projets et tâches ». Bandeau, titre, onglets, puis une vue par onglet ; les saisies se font dans une fenêtre. */
 :root{
-  --bg:#F6F8F7; --surface:#FFFFFF; --fg:#1C2321; --muted:#65706C; --line:#E0E5E3; --hover:#EDF2F0;
-  --accent:#0F6B66; --accent-fg:#FFFFFF; --accent-soft:#DDEEEC; --danger:#B3362A; --ok:#22663A; --ok-bg:#DDF0E2;
+  --bg:#F4F6F7; --surface:#FFFFFF; --fg:#14201F; --muted:#5B6B69; --line:#E3E8EB; --hover:#EEF2F3;
+  --accent:#0F6B66; --accent-fg:#FFFFFF; --accent-soft:#E3F1EF; --danger:#B3362A; --ok:#22663A; --ok-bg:#DDF0E2;
   --warn-bg:#FBE5D2; --warn-fg:#954610; --bad-bg:#FBE0DC; --bad-fg:#992B1F; --info-bg:#DCEAF8; --info-fg:#1D5889;
   --display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --body:"Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -236,23 +236,100 @@ mark{background:var(--warn-bg);color:inherit;border-radius:3px;padding:0 1px}
   .charts{grid-template-columns:1fr}
 }
 @media (max-width:380px){ .kpis{grid-template-columns:1fr} .vfields{grid-template-columns:1fr} }
+
+/* ---------- Nouvelle interface : même coque que l'application (menu latéral + barre du haut) ---------- */
+:root{--display:"Inter","Segoe UI",system-ui,sans-serif}
+.shell{display:flex;min-height:100vh}
+.side{width:248px;flex:none;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:14px;padding:16px 12px;position:sticky;top:0;height:100vh;overflow-y:auto;z-index:25}
+.side-brand{padding:4px 8px 6px;line-height:0}
+.side-brand img{height:44px;width:auto}
+.sidenav{display:flex;flex-direction:column;gap:2px}
+.sidenav .sg{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:12px 10px 6px}
+.navi{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--fg);font-size:14px;font-weight:500;text-decoration:none;cursor:pointer}
+.navi:hover{background:var(--hover)}
+.navi .nl{flex:1;min-width:0}
+.navi svg{flex:none;color:var(--muted)}
+.navi.n-p svg{color:#4889C8} .navi.n-t svg{color:#DE8636} .navi.n-m svg{color:#8968BE} .navi.n-c svg{color:#4C9A66}
+.navi[aria-current="page"]{background:var(--accent-soft);color:color-mix(in srgb, var(--accent) 80%, var(--fg));font-weight:600}
+.navi .badge:empty{display:none}
+.side-foot{margin-top:auto}
+.who{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.who-id{display:flex;align-items:center;gap:10px;min-width:0}
+.who-t{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.who-t strong{color:var(--fg);font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who-t span{font-size:12px;color:var(--muted)}
+.who .btn{justify-content:center;font-size:12px;padding:5px 8px}
+.who-av{width:32px;height:32px;flex:none;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:12px}
+.appmain{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 24px;min-height:57px;box-sizing:border-box;background:var(--surface);border-bottom:1px solid var(--line)}
+.crumb{font-size:15px;font-weight:600;margin-right:auto}
+.iconb{width:36px;height:36px;padding:0;justify-content:center}
+.acctmenu{position:fixed;z-index:40;right:12px;top:58px;width:min(280px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:10px}
+.wrap{max-width:1320px;width:100%;box-sizing:border-box;padding:8px 24px 64px}
+.authbrand{display:none}
+.authmode .side,.authmode .topbar{display:none}
+.authmode .wrap{max-width:460px;padding-top:9vh}
+.authmode .authbrand{display:block;line-height:0;margin-bottom:22px}
+.authmode .authbrand img{height:64px;width:auto}
+/* sections de la caisse : même sélecteur de vues que l'application */
+.navbar{align-items:center;border-bottom:0;margin:6px 0 18px}
+.navbar .maintabs{flex:0 1 auto;background:var(--hover);padding:3px;border-radius:10px;gap:2px;border-bottom:0}
+.maintabs button{border-radius:8px;padding:6px 12px;font-size:13px;font-weight:500;color:var(--muted)}
+.maintabs button:hover{background:color-mix(in srgb, var(--surface) 60%, transparent);color:var(--fg)}
+.maintabs button[aria-selected="true"]{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(20,32,31,.1)}
+.search{margin-bottom:0}
+.btn{border-radius:9px;padding:7px 14px}
+.btn.primary{font-weight:600}
+@media (max-width:860px){
+  .shell{flex-direction:column}
+  .side{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;height:auto;flex-direction:row;padding:4px 4px max(6px, env(safe-area-inset-bottom, 0px));border-right:0;border-top:1px solid var(--line);gap:0;overflow:visible;z-index:30}
+  .side-brand,.side-foot,.sidenav .sg{display:none}
+  .sidenav{flex-direction:row;flex:1;gap:0}
+  .navi{flex:1;flex-direction:column;gap:2px;height:auto;padding:6px 2px;font-size:11px;justify-content:center;text-align:center}
+  .navi .nl{flex:none}
+  .navi .badge{display:none}
+  .navi[aria-current="page"]{background:none}
+  .navi[aria-current="page"] svg{color:var(--accent)}
+  .appmain{padding-bottom:72px}
+  .topbar{padding-left:16px}
+  .wrap{padding-left:14px;padding-right:14px}
+  .navbar .maintabs{flex:1 1 100%;border-radius:10px}
+  .toast{bottom:calc(76px + env(safe-area-inset-bottom, 0px))}
+}
+@media (min-width:861px){ #acctBtn{display:none !important} }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 </head>
 <body>
-<header class="cover"><div class="brandbar"><span class="brand">WEEKLY STATUS</span></div></header>
-<main class="wrap">
-  <div class="page-head">
-    <div class="page-logo"><img src="logo-clic-events.png" alt="CLIC Events — Communication & Événementiel" width="640" height="283"></div>
-    <div class="titlebar"><h1>Caisse</h1>
-      <div class="tactions">
-        <a class="btn" href="./">← Projets et tâches</a>
-        <span class="who" id="who" hidden><span id="whoEmail"></span><span class="pill p-gray" id="whoLevel"></span><button class="btn" id="logout" type="button">Déconnexion</button></span>
-      </div>
+<div class="shell" id="shell">
+<aside class="side" aria-label="Menu principal">
+  <div class="side-brand"><a href="./" aria-label="Accueil"><img src="logo-clic-events.png" alt="CLIC Events — Communication &amp; Événementiel" width="640" height="283"></a></div>
+  <nav class="sidenav" aria-label="Sections">
+    <a class="navi" href="./#accueil"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.2L8 2.8l5.5 4.4V13a.5.5 0 0 1-.5.5H9.6V10H6.4v3.5H3a.5.5 0 0 1-.5-.5z"/></svg><span class="nl">Accueil</span></a>
+    <div class="sg">Pilotage</div>
+    <a class="navi n-p" href="./#projets"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h4.2l1.3 1.6H14v6.9H2z"/></svg><span class="nl">Projets</span></a>
+    <a class="navi n-t" href="./#taches"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.2 8.2l1.9 1.9 3.8-4"/></svg><span class="nl">Tâches</span></a>
+    <div class="sg">Logistique</div>
+    <a class="navi n-m" href="./#mobilier"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9V6.5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5V9M2.5 9h11v2.5h-11zM4 11.5V14M12 11.5V14"/></svg><span class="nl">Mobilier</span></a>
+    <div class="sg">Finances</div>
+    <a class="navi n-c" href="caisse.html" aria-current="page"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="12" height="8.5" rx="1.5"/><circle cx="8" cy="8.25" r="1.8"/></svg><span class="nl">Caisse</span><span class="badge" id="nbValiderSide"></span></a>
+  </nav>
+  <div class="side-foot">
+    <div class="who" id="who" hidden>
+      <div class="who-id"><span class="who-av" id="whoAv" aria-hidden="true"></span><span class="who-t"><strong id="whoEmail"></strong><span id="whoLevel"></span></span></div>
+      <button class="btn" id="logout" type="button">Déconnexion</button>
     </div>
-    <p class="sync" id="sync" role="status">Chargement…</p>
   </div>
+</aside>
+<div class="appmain">
+<header class="topbar">
+  <span class="crumb">Caisse</span>
+  <button class="btn iconb" id="acctBtn" type="button" aria-label="Mon compte" aria-expanded="false" hidden><span class="who-av" id="acctAv" aria-hidden="true"></span></button>
+</header>
+<main class="wrap">
+  <div class="authbrand"><img src="logo-clic-events.png" alt="CLIC Events — Communication &amp; Événementiel" width="640" height="283"></div>
+  <p class="sync" id="sync" role="status">Chargement…</p>
 
   <div id="auth" hidden></div>
 
@@ -274,6 +351,8 @@ mark{background:var(--warn-bg);color:inherit;border-radius:3px;padding:0 1px}
     <section id="view" role="tabpanel"></section>
   </div>
 </main>
+</div>
+</div>
 
 <dialog id="dlg"><form method="dialog" class="dlg" id="dlgForm" novalidate></form></dialog>
 <dialog id="dlgLien"><div class="dlg" id="dlgLienC"></div></dialog>
@@ -434,7 +513,7 @@ async function refresh(){
 /* ---------- rendu ---------- */
 function render(){
   const nb = S.depenses.filter(d => d.statut === 'a_valider' && !S.enCours.has(d.id)).length + S.transferts.filter(t => t.statut === 'a_valider' && !S.enCours.has(t.id)).length + S.factures.filter(f => f.statut === 'a_valider').length;
-  $('#nbValider').textContent = nb ? String(nb) : '';
+  $('#nbValider').textContent = nb ? String(nb) : ''; $('#nbValiderSide').textContent = nb ? String(nb) : '';
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)));
   const v = $('#view');
   const fn = S.recherche.trim() ? viewRecherche
@@ -1895,7 +1974,18 @@ async function exportXlsx(btn){
 }
 
 /* ---------- connexion ---------- */
-function showAuth(html){ $('#app').hidden = true; const a = $('#auth'); a.hidden = false; a.innerHTML = html; }
+function showAuth(html){ $('#app').hidden = true; document.body.classList.add('authmode'); const a = $('#auth'); a.hidden = false; a.innerHTML = html; }
+/* Menu « Mon compte » sur téléphone (le bloc compte du menu latéral n'y est pas visible) */
+function closeAcct(){ const m = $('#acctMenu'); if(m) m.remove(); $('#acctBtn').setAttribute('aria-expanded', 'false'); }
+$('#acctBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  if($('#acctMenu')){ closeAcct(); return; }
+  const m = document.createElement('div'); m.className = 'acctmenu'; m.id = 'acctMenu';
+  m.innerHTML = `<div class="who-id"><span class="who-av">${esc($('#whoAv').textContent)}</span><span class="who-t"><strong>${esc($('#whoEmail').textContent)}</strong><span>${esc($('#whoLevel').textContent)}</span></span></div><button class="btn" type="button" data-acct="logout">Déconnexion</button>`;
+  m.addEventListener('click', ev => { if(ev.target.closest('[data-acct]')){ closeAcct(); $('#logout').click(); } });
+  document.body.appendChild(m); $('#acctBtn').setAttribute('aria-expanded', 'true');
+});
+document.addEventListener('click', e => { if($('#acctMenu') && !e.target.closest('#acctMenu')) closeAcct(); });
 function loginForm(sb){
   showAuth(`<form id="loginForm" class="authcard"><h2>Connexion</h2>
     <label for="loginEmail" class="muted small">Adresse email</label><input type="email" id="loginEmail" required autocomplete="username">
@@ -1926,7 +2016,8 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
   const {data:{session}} = await sb.auth.getSession();
   if(!session){ awaitingLogin = true; loginForm(sb); return; }
   hadSession = true;
-  $('#who').hidden = false; $('#whoEmail').textContent = session.user.email || '';
+  $('#who').hidden = false; $('#whoEmail').textContent = session.user.email || ''; $('#acctBtn').hidden = false;
+  { const ini = (session.user.email || '?').slice(0, 2).toUpperCase(); $('#whoAv').textContent = ini; $('#acctAv').textContent = ini; }
   $('#logout').addEventListener('click', () => sb.auth.signOut());
   const lv = await sb.rpc('caisse_mon_acces');
   if(lv.error || !lv.data){
@@ -1936,7 +2027,7 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
   S.level = lv.data; $('#whoLevel').textContent = LEVEL_LABEL[S.level] || S.level;
   $('#tabReglages').hidden = !isSuper();
   if(S.tab === 'reglages' && !isSuper()) S.tab = 'bord';
-  $('#auth').hidden = true; $('#app').hidden = false;
+  $('#auth').hidden = true; $('#app').hidden = false; document.body.classList.remove('authmode');
   await refresh();
   if(S.level === 'lecture') setSync('Lecture seule : tu consultes la caisse sans pouvoir la modifier.');
   sb.channel('rt-caisse')
