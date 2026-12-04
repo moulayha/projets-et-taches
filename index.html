@@ -368,6 +368,30 @@ body{margin:0}
 .iconb[hidden]{display:none}
 .iconb .malbadge{position:absolute;top:-6px;right:-6px;margin:0}
 .acctmenu{position:fixed;z-index:40;right:12px;top:58px;width:min(280px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:10px}
+/* ---------- Fiche projet en onglets (étape 4) ---------- */
+.phead{display:flex;flex-direction:column;gap:8px}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pchip{font-size:12px;border-radius:999px;padding:2px 9px;background:var(--hover);color:var(--fg)}
+.pcode{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--muted);margin-left:6px;letter-spacing:0;text-transform:none}
+.ptabs{display:flex;flex:0 0 auto;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;margin:2px -2px 0}
+.phead,.ptab-body{flex:0 0 auto}
+.ptabs::-webkit-scrollbar{display:none}
+.ptabs button{flex:none;border:0;background:none;height:40px;padding:0 10px;font:inherit;font-size:13.5px;color:var(--muted);cursor:pointer;border-radius:6px 6px 0 0}
+.ptabs button:hover{color:var(--fg);background:var(--hover)}
+.ptabs button[aria-selected="true"]{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.ptn{font-size:11px;font-weight:600;color:var(--muted);background:var(--hover);border-radius:999px;padding:1px 6px;margin-left:2px}
+.ptab-body{display:flex;flex-direction:column;gap:16px;padding-top:4px}
+.ptab-body .hist summary{display:none}
+.plk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.plc{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)}
+.plc span{font-size:12px;color:var(--muted)}
+.plc b{font-size:16px;font-weight:700}
+.plc small{font-size:11.5px;color:var(--muted)}
+.plc.pos{background:var(--accent-soft);border-color:color-mix(in srgb, var(--accent) 30%, var(--line))}
+.plc.neg{background:var(--p-red-bg);border-color:color-mix(in srgb, var(--danger) 30%, var(--line))}
+.plc.neg b{color:var(--p-red-fg)}
+.platt{margin:0;font-size:13px;color:var(--p-yellow-fg);background:var(--p-yellow-bg);border-radius:8px;padding:8px 10px}
+@media (max-width:520px){ .plk{grid-template-columns:1fr} }
 /* ---------- Accueil ---------- */
 #tabH svg{color:var(--accent)}
 .hm{display:flex;flex-direction:column;gap:20px;padding-top:6px}
@@ -1430,7 +1454,7 @@ function setSync(text, warn){ const el = $('#sync'); el.textContent = text; el.c
 
 /* ---------- panel ---------- */
 const panel = $('#panel'), scrim = $('#scrim');
-function openItem(kind, id){ S.open = {kind, id}; S.confirmDel = false; S.driveErr = ''; S.newPerson = false; S.newClient = false; renderPanel(); const t = panel.querySelector('.ptitle'); if(t && !t.value) t.focus(); }
+function openItem(kind, id){ if(!S.open || S.open.id !== id){ S.pTab = 'resume'; S.pl = null; } S.open = {kind, id}; S.confirmDel = false; S.driveErr = ''; S.newPerson = false; S.newClient = false; renderPanel(); const t = panel.querySelector('.ptitle'); if(t && !t.value) t.focus(); }
 function closePanel(){ S.mMsg = null; S.mConfirm = false; S.open = null; panel.hidden = true; scrim.hidden = true; panel.innerHTML = ''; panel.classList.remove('wide'); S.userMsg = ''; S.uEdit = null; S.pwdMsg = ''; }
 function openMyPassword(){ S.open = {kind:'me'}; S.pwdMsg = ''; renderPanel(); const f = $('#my-pwd1'); if(f) f.focus(); }
 function renderMyPassword(){
@@ -1535,15 +1559,31 @@ function renderPanel(){
         <div class="pacts"><a class="btn" href="${esc(dv.url)}" target="_blank" rel="noopener noreferrer">${dv.folder ? 'Ouvrir le dossier dans Drive' : 'Ouvrir le fichier dans Drive'} ↗</a></div>
         ${dv.folder ? '<p class="muted shelp">Pour ajouter des fichiers, ouvre le dossier dans Drive. Si la liste reste vide, vérifie que tu as accès au dossier avec ton compte Google, ou qu’il est partagé à « Tous les utilisateurs disposant du lien ».</p>' : ''}`}
   </div>`;
+  const notes = `<div class="sect"><h3><label for="f-notes">Notes</label></h3><textarea id="f-notes" data-field="notes" placeholder="Contacts, références, détails pratiques…">${esc(it.notes||'')}</textarea></div>`;
+  // Fiche projet : un en-tête, puis des onglets (Résumé, Tâches, Mobilier, Caisse, Historique)
+  let body;
+  if(kind === 'p'){
+    const nT = tasksOf(id).length, nM = [...S.mCmd.values()].filter(c => c.project_id === id).length;
+    const PT = [['resume','Résumé'], ['taches','Tâches', nT], ['mobilier','Mobilier', nM], ...(S.caisseNiv ? [['caisse','Caisse']] : []), ['hist','Historique']];
+    const pt = PT.some(x => x[0] === S.pTab) ? S.pTab : 'resume';
+    if(pt === 'hist') S.histOpen = true;
+    const content = pt === 'taches' ? linked : pt === 'mobilier' ? mSection(kind, it) : pt === 'caisse' ? plSection(it) : pt === 'hist' ? histSection(kind, it)
+      : `<div class="props">${props}</div>${summary}${drive}${notes}`;
+    body = `<div class="phead">
+        <input class="ptitle" id="f-name" data-field="name" value="${esc(it.name||'')}" placeholder="Nom du projet" aria-label="Nom" autocomplete="off">
+        <div class="pchips">${statusPill(PSTAT, it.status)}${it.start ? `<span class="pchip">${esc(fmtShort(it.start))}${it.end && it.end !== it.start ? ' → ' + esc(fmtShort(it.end)) : ''}</span>` : ''}${it.billing ? billPill(it.billing) : ''}${it.client ? clientPill(it.client) : ''}</div>
+      </div>
+      <div class="ptabs" role="tablist" aria-label="Sections de la fiche">${PT.map(([k, l, n]) => `<button type="button" role="tab" data-ptab="${k}" aria-selected="${pt === k}">${l}${n ? ` <span class="ptn">${n}</span>` : ''}</button>`).join('')}</div>
+      <div class="ptab-body" role="tabpanel">${content}</div>`;
+  } else {
+    body = `<input class="ptitle" id="f-name" data-field="name" value="${esc(it.name||'')}" placeholder="Nom de la tâche" aria-label="Nom" autocomplete="off">
+      <div class="props">${props}</div>${mSection(kind, it)}${notes}${histSection(kind, it)}`;
+  }
   panel.innerHTML = `
-    <div class="ph"><span class="kind">${kind === 'p' ? 'Projet' : 'Tâche'}</span>
+    <div class="ph"><span class="kind">${kind === 'p' ? 'Projet' : 'Tâche'}${kind === 'p' && it.code ? ` <span class="pcode">${esc(it.code)}</span>` : ''}</span>
       <button class="iconbtn" type="button" data-act="close" aria-label="Fermer"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
     <div class="pbody ${ro ? 'ro' : ''}">${it.archivedAt ? `<p class="archnote">${kind==='p' ? 'Projet archivé' : 'Tâche archivée'} le ${esc(new Date(it.archivedAt).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}. ${kind==='p' ? 'Il' : 'Elle'} n’apparaît que dans la vue « Archives ».</p>` : ''}${lockNote}
-      <input class="ptitle" id="f-name" data-field="name" value="${esc(it.name||'')}" placeholder="${kind==='p'?'Nom du projet':'Nom de la tâche'}" aria-label="Nom" autocomplete="off">
-      <div class="props">${props}</div>
-      ${summary}${drive}${linked}${mSection(kind, it)}
-      <div class="sect"><h3><label for="f-notes">Notes</label></h3><textarea id="f-notes" data-field="notes" placeholder="Contacts, références, détails pratiques…">${esc(it.notes||'')}</textarea></div>
-      ${histSection(kind, it)}
+      ${body}
       ${kind === 'p' && S.db && isBilling() ? `<div class="pacts">${it.archivedAt
           ? `<button class="btn" type="button" data-act="unarch">Désarchiver le projet</button>`
           : `<button class="btn" type="button" data-act="arch" title="Retire le projet et ses tâches des vues, sans les supprimer">Archiver le projet</button>`}</div>` : ''}
@@ -1685,6 +1725,41 @@ async function loadHist(id){
   if(S.open && S.open.id === id){ const el = panel.querySelector('.hist .hlist'); if(el) el.innerHTML = histInner(S.hist, S.open.kind); }
 }
 function refreshHistSoon(id){ clearTimeout(S.histT); S.histT = setTimeout(() => { if(S.open && S.open.id === id) loadHist(id); }, 900); }
+/* ---------- Fiche projet : onglet Caisse (recettes, coûts, marge) ----------
+   Même règle que la page Caisse : coûts = dépenses validées + factures fournisseurs validées ;
+   les lignes « à valider » sont affichées à part et ne comptent pas. Visible seulement avec un accès caisse. */
+const fmtShort = s => { const d = parseD(s); return d ? d.toLocaleDateString('fr-FR', {day:'numeric', month:'short'}) : ''; };
+function plSection(it){
+  const pl = S.pl && S.pl.id === it.id ? S.pl : null;
+  if(!pl) setTimeout(() => loadPL(it.id), 0);
+  if(!pl || pl.loading) return '<p class="muted">Chargement des chiffres de la caisse…</p>';
+  if(pl.err) return '<p class="muted">Les chiffres de la caisse ne sont pas disponibles pour le moment.</p>';
+  const marge = pl.rec - pl.cout, pct = pl.rec ? Math.round(marge / pl.rec * 100) : null;
+  return `<div class="plk">
+      <div class="plc"><span>Recettes</span><b>${esc(fmtDH(pl.rec))}</b><small>${plural(pl.nRec, 'recette')}</small></div>
+      <div class="plc"><span>Coûts</span><b>${esc(fmtDH(pl.cout))}</b><small>${esc(fmtDH(pl.dep))} dépenses · ${esc(fmtDH(pl.fac))} factures</small></div>
+      <div class="plc ${pl.rec ? (marge < 0 ? 'neg' : 'pos') : ''}"><span>Marge</span><b>${pl.rec ? esc(fmtDH(marge)) : '—'}</b><small>${pct != null ? pct + ' % des recettes' : 'saisis les recettes dans la Caisse'}</small></div>
+    </div>
+    ${pl.att ? `<p class="platt">${esc(fmtDH(pl.att))} en attente de validation (${plural(pl.nAtt, 'ligne')}), non compté${pl.nAtt > 1 ? 's' : ''} dans les coûts.</p>` : ''}
+    <div class="pacts"><a class="btn" href="caisse.html">Ouvrir la Caisse ↗</a></div>`;
+}
+async function loadPL(pid){
+  if(!S.sb || !S.caisseNiv) return;
+  if(S.pl && S.pl.id === pid && S.pl.loading) return;
+  S.pl = {id:pid, loading:true};
+  const sum = l => l.reduce((s, x) => s + Number(x.montant || 0), 0);
+  try {
+    const [r, d, f] = await Promise.all([
+      S.sb.from('caisse_recettes').select('montant').eq('project_id', pid),
+      S.sb.from('caisse_depenses').select('montant,statut').eq('project_id', pid),
+      S.sb.from('caisse_factures').select('montant,statut').eq('project_id', pid)]);
+    if(r.error || d.error || f.error) throw (r.error || d.error || f.error);
+    const dv = d.data.filter(x => x.statut === 'validee'), fv = f.data.filter(x => x.statut === 'validee');
+    const att = [...d.data, ...f.data].filter(x => x.statut === 'a_valider');
+    S.pl = {id:pid, rec:sum(r.data), nRec:r.data.length, dep:sum(dv), fac:sum(fv), cout:sum(dv) + sum(fv), att:sum(att), nAtt:att.length};
+  } catch(e){ S.pl = {id:pid, err:true}; }
+  if(S.open && S.open.kind === 'p' && S.open.id === pid && S.pTab === 'caisse') renderPanel();
+}
 async function duplicateProject(id){
   if(!S.db || S.readOnly) return;
   const src = S.projects.get(id); if(!src) return;
@@ -2229,6 +2304,8 @@ scrim.addEventListener('click', closePanel);
 
 panel.addEventListener('click', async e => {
   if(!S.open) return;
+  const ptb = e.target.closest('[data-ptab]');
+  if(ptb && S.open.kind === 'p'){ S.pTab = ptb.dataset.ptab; renderPanel(); const b = panel.querySelector(`[data-ptab="${S.pTab}"]`); if(b) b.focus(); return; }
   if(S.open.kind === 's'){ settingsClick(e); return; }
   if(S.open.kind === 'me'){ if(e.target.closest('[data-act="close"]')) closePanel(); return; }
   if(['ma','mc','md','mp','mn','mf'].includes(S.open.kind)){ mClick(e); return; }
