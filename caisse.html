@@ -803,7 +803,7 @@ function viewProjets(){
         <div title="${esc(dh(x.dep))}"><span>Coûts</span><b>${dhRond(x.dep)}</b><small></small></div>
         <div title="${rec ? esc(dh(marge)) : ''}"><span>Marge</span><b class="${!rec ? 'muted' : marge < 0 ? 'neg' : 'pos'}">${rec ? dhRond(marge) : '—'}</b>${rec ? `<small class="${marge < 0 ? 'neg' : 'muted'}">${Math.round(marge / rec * 100)} %</small>` : '<small></small>'}</div>
       </div>
-      ${x.recs ? `<div class="cats recs">${x.recs.map(r => `<div class="row" data-edit="recette:${esc(r.id)}"><span>💰 ${fmtDate(r.date_op)}${r.libelle ? ' · ' + esc(r.libelle) : ''}</span><span>${dh(r.montant)}</span></div>`).join('')}</div>`
+      ${x.recs ? `<div class="cats recs">${x.recs.map(r => `<div class="row" data-edit="recette:${esc(r.id)}"><span>💰 ${fmtDate(r.date_op)}${r.libelle ? ' · ' + esc(r.libelle) : ''}${r.justificatif ? ' 📎' : ''}</span><span>${dh(r.montant)}</span></div>`).join('')}</div>`
         : `<div class="muted small">Aucune recette saisie${canWrite() ? ` · <button class="linkbtn" type="button" data-recette-projet="${esc(x.id)}">ajouter</button>` : ''}</div>`}
       ${budget ? `<div class="bar" title="${Math.round(x.dep / budget * 100)} % du budget"><i class="${x.dep > budget ? 'over' : ''}" style="width:${pct}%"></i></div><div class="small ${x.dep > budget ? 'neg' : 'muted'}">Budget ${dh(budget)} · ${x.dep > budget ? 'dépassé de ' + dh(x.dep - budget) : 'reste ' + dh(budget - x.dep)}</div>` : ''}
       <div class="small muted">${x.nb} dépense${x.nb > 1 ? 's' : ''} validée${x.nb > 1 ? 's' : ''}${x.nbf ? ` · ${x.nbf} facture${x.nbf > 1 ? 's' : ''} fournisseurs ${dh(x.four)}` : ''} · avances données ${dh(x.av)}</div>
@@ -1257,7 +1257,7 @@ function rapportProjet(pid){
     `<tr class="fort"><td>Marge</td><td class="n ${marge < 0 ? 'neg' : 'ok'}">${n(marge)}</td><td class="n">${totR ? Math.round(marge / totR * 100) + ' %' : ''}</td></tr>`])}
   <p class="muted">Recettes : montants TTC saisis dans la caisse. Coûts : dépenses validées et factures fournisseurs validées (payées ou non).</p>
   ${recs.length ? `<h2>Recettes (${recs.length})</h2>` + tableau(['Date', 'Libellé', 'Note', 'Montant DH'],
-    recs.map(r => `<tr><td>${fmtDate(r.date_op)}</td><td dir="auto">${esc(r.libelle || '')}</td><td dir="auto">${esc(r.note || '')}</td><td class="n">${n(r.montant)}</td></tr>`),
+    recs.map(r => `<tr><td>${fmtDate(r.date_op)}</td><td dir="auto">${esc(r.libelle || '')}${r.justificatif ? ' 📎' : ''}</td><td dir="auto">${esc(r.note || '')}</td><td class="n">${n(r.montant)}</td></tr>`),
     `<tr><td colspan="3">Total</td><td class="n">${n(totR)}</td></tr>`) : ''}
   <div class="grid2"><div>${repartition('Par catégorie', parCat)}</div><div>${repartition('Par mois', parMois)}</div></div>
   ${repartition('Par intervenant / fournisseur', parQui)}
@@ -1671,6 +1671,7 @@ function openForm(kind, id, override){
     body = `<label class="f"><span>Projet</span><select name="project_id" required ${dis}>${projOptions(cur.project_id, {tous:true})}</select></label>
       <div class="frow">${dateF}<label class="f"><span>Montant TTC (DH)</span><input type="number" name="montant" min="0.01" step="0.01" inputmode="decimal" required value="${cur.montant ?? ''}" ${dis}></label></div>
       <label class="f"><span>Libellé</span><input type="text" name="libelle" dir="auto" placeholder="ex. Facture client n° 2026-045, acompte 50 %" value="${esc(cur.libelle || '')}" ${dis}></label>
+      <label class="f"><span>Justificatif (facture client, bon de commande, avis de virement… photo ou PDF, optionnel)</span>${cur.justificatif ? `<span><button class="linkbtn" type="button" data-justif-dlg="${esc(cur.justificatif)}">📎 Voir le justificatif actuel</button>${editable ? ' <span class="muted small">· choisis un fichier pour le remplacer</span>' : ''}</span>` : ''}<input type="file" name="fichier" accept="image/*,application/pdf" ${dis}></label>
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
       <p class="muted small" style="margin:0">La recette compte dans le P&amp;L du projet (recettes − coûts). Elle ne touche pas la caisse en espèces.</p>`;
   } else if(kind === 'avance'){
@@ -1824,6 +1825,19 @@ function openForm(kind, id, override){
       if(row.de_ouvrier_id === row.vers_ouvrier_id){ err.textContent = 'Celui qui donne et celui qui reçoit doivent être différents.'; return; }
       if(id) row.statut = g('statut'); else { row.statut = 'validee'; row.source = 'saisie'; }
     }
+    // Justificatif joint (dépense ou recette) : envoyé dans le stockage, son chemin est gardé sur la ligne.
+    const joindre = async () => {
+      const file = fd.get('fichier');
+      if(!file || !file.size) return true;
+      if(file.size > 10 * 1024 * 1024){ err.textContent = 'Fichier trop lourd (10 Mo maximum).'; return false; }
+      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+      const path = `${kind === 'recette' ? 'recettes/' : ''}${row.date_op.slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+      $('#dlgSave').disabled = true; err.textContent = 'Envoi du justificatif…';
+      const up = await S.sb.storage.from('caisse-justificatifs').upload(path, file, {contentType:file.type || undefined, upsert:false});
+      $('#dlgSave').disabled = false;
+      if(up.error){ err.textContent = 'Le justificatif n’a pas pu être envoyé. ' + friendly(up.error); return false; }
+      row.justificatif = path; err.textContent = ''; return true;
+    };
     if(kind === 'avance'){ row.ouvrier_id = g('ouvrier_id'); row.project_id = g('project_id') || null; row.note = g('note'); if(!row.ouvrier_id){ err.textContent = 'Choisis l’intervenant.'; return; } }
     if(kind === 'depense'){
       row.payeur = g('payeur') || 'ouvrier'; row.ouvrier_id = row.payeur === 'ouvrier' ? (g('ouvrier_id') || null) : null;
@@ -1833,19 +1847,10 @@ function openForm(kind, id, override){
       row.statut = id ? g('statut') : 'validee';
       if(row.payeur === 'ouvrier' && !row.ouvrier_id){ err.textContent = 'Choisis l’intervenant qui a payé.'; return; }
       if(row.statut === 'validee' && (!row.project_id || !row.categorie_id)){ err.textContent = 'Choisis le projet et la catégorie.'; return; }
-      const file = fd.get('fichier');
-      if(file && file.size){
-        if(file.size > 10 * 1024 * 1024){ err.textContent = 'Fichier trop lourd (10 Mo maximum).'; return; }
-        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
-        const path = `${row.date_op.slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
-        $('#dlgSave').disabled = true; err.textContent = 'Envoi du justificatif…';
-        const up = await S.sb.storage.from('caisse-justificatifs').upload(path, file, {contentType:file.type || undefined, upsert:false});
-        $('#dlgSave').disabled = false;
-        if(up.error){ err.textContent = 'Le justificatif n’a pas pu être envoyé. ' + friendly(up.error); return; }
-        row.justificatif = path; err.textContent = '';
-      }
+      if(!(await joindre())) return;
       if(!id) row.source = 'saisie';
     }
+    if(kind === 'recette' && !(await joindre())) return;
     if(kind === 'ouvrier'){
       row.nom = g('nom'); row.note = g('note'); row.actif = fd.get('actif') === 'on'; row.peut_factures = fd.get('peut_factures') === 'on';
       const raw = g('telephone'); row.telephone = raw ? normPhone(raw) : null;
