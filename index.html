@@ -368,6 +368,55 @@ body{margin:0}
 .iconb[hidden]{display:none}
 .iconb .malbadge{position:absolute;top:-6px;right:-6px;margin:0}
 .acctmenu{position:fixed;z-index:40;right:12px;top:58px;width:min(280px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:10px}
+/* ---------- Accueil ---------- */
+#tabH svg{color:var(--accent)}
+.hm{display:flex;flex-direction:column;gap:20px;padding-top:6px}
+.hm-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.hm-hello{flex:1;min-width:220px}
+.hm-hello h1{font-size:26px;margin:0;letter-spacing:-.01em}
+.hm-hello p{margin:4px 0 0;color:var(--muted)}
+.hm-seg{display:flex;gap:2px;padding:3px;background:var(--hover);border-radius:9px}
+.hm-seg button{border:0;background:none;border-radius:7px;padding:6px 12px;font-size:13px;color:var(--muted);cursor:pointer}
+.hm-seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(20,32,31,.08)}
+.hm-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+@media (max-width:860px){ .hm-kpis{gap:10px} .hm-kpi{padding:12px 14px} .hm-kn{font-size:24px} .hm-hello h1{font-size:22px} }
+.hm-kpi{display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;cursor:pointer;color:var(--fg);text-decoration:none;font:inherit}
+.hm-kpi:hover{border-color:color-mix(in srgb, var(--accent) 35%, var(--line));box-shadow:0 2px 10px rgba(20,32,31,.06)}
+.hm-kl{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.hm-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.hm-kn{font-size:28px;font-weight:700;line-height:1.15}
+.hm-kn.warn{color:var(--danger)}
+.hm-ks{font-size:12px;color:var(--muted)}
+.hm-cols{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.hm-cols > .hm-card{flex:2 1 300px;min-width:0}
+.hm-cols > .hm-wide{flex:3 1 420px}
+.hm-card{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.hm-ch{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.hm-ch h2{font-size:15px;font-weight:600;margin:0;flex:1}
+.hm-ch .muted{font-size:12px}
+.linkb{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.linkb:hover{text-decoration:underline}
+.hm-list{display:flex;flex-direction:column;padding:4px 0}
+.hm-row,.hm-todo{display:flex;align-items:center;gap:12px;width:100%;padding:10px 18px;border:0;background:none;text-align:left;cursor:pointer;font:inherit;color:var(--fg)}
+.hm-row + .hm-row{border-top:1px solid color-mix(in srgb, var(--line) 60%, transparent)}
+.hm-row:hover,.hm-todo:hover{background:var(--hover)}
+.hm-box{width:16px;height:16px;flex:none;border:1.5px solid color-mix(in srgb, var(--muted) 55%, transparent);border-radius:5px}
+.hm-rt{flex:1;min-width:0;display:flex;flex-direction:column}
+.hm-rn{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-rs{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-chip{flex:none;font-size:12px;border-radius:6px;padding:3px 8px;background:var(--hover);color:var(--fg)}
+.hm-chip.late{background:var(--p-red-bg);color:var(--p-red-fg);font-weight:600}
+.hm-chip.today{background:var(--p-yellow-bg);color:var(--p-yellow-fg);font-weight:600}
+.hm-ti{width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.hm-empty{margin:0;padding:18px;color:var(--muted)}
+.hm-tlw{overflow-x:auto}
+.hm-tl{min-width:680px;padding:10px 18px 16px;display:flex;flex-direction:column;gap:6px}
+.hm-tlr{display:grid;grid-template-columns:220px repeat(14,minmax(0,1fr));align-items:center;column-gap:2px;min-height:28px;border:0;background:none;padding:0;text-align:left;font:inherit;color:var(--fg);cursor:pointer;width:100%}
+.hm-tlr:hover .hm-tln{color:var(--accent)}
+.hm-tld{cursor:default;font-size:11px;color:var(--muted);min-height:20px}
+.hm-tld .we{color:color-mix(in srgb, var(--muted) 60%, transparent)}
+.hm-tln{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:10px}
+.hm-bar{height:20px;border-radius:6px;grid-row:1}
 .authmode .side,.authmode .topbar{display:none}
 .authbrand{display:none}
 .authmode .wrap{max-width:460px;padding-top:9vh}
@@ -697,6 +746,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 <aside class="side" id="side" aria-label="Menu principal">
   <div class="side-brand"><img src="logo-clic-events.png" alt="CLIC Events — Communication &amp; Événementiel" width="640" height="283"></div>
   <nav class="sidenav" id="maintabs" aria-label="Sections">
+    <button type="button" class="navi" id="tabH" data-sec="h" aria-controls="secH"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.2L8 2.8l5.5 4.4V13a.5.5 0 0 1-.5.5H9.6V10H6.4v3.5H3a.5.5 0 0 1-.5-.5z"/></svg><span class="nl">Accueil</span></button>
     <div class="sg">Pilotage</div>
     <button type="button" class="navi" id="tabP" data-sec="p" aria-controls="secP"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h4.2l1.3 1.6H14v6.9H2z"/></svg><span class="nl">Projets</span><span class="mc" id="mcP"></span></button>
     <button type="button" class="navi" id="tabT" data-sec="t" aria-controls="secT"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.2 8.2l1.9 1.9 3.8-4"/></svg><span class="nl">Tâches</span><span class="mc" id="mcT"></span></button>
@@ -725,6 +775,9 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
   <div class="authbrand"><img src="logo-clic-events.png" alt="CLIC Events — Communication &amp; Événementiel" width="640" height="283"></div>
   <p class="sync" id="sync" role="status">Chargement des données…</p>
   <div id="auth" hidden></div>
+  <section class="db" id="secH" aria-label="Accueil" hidden>
+    <div class="view" id="hview"></div>
+  </section>
   <section class="db" id="secP" role="tabpanel" aria-labelledby="hp">
     <div class="db-head">
       <h2 id="hp">Projets <span class="n" id="np"></span></h2>
@@ -1310,6 +1363,7 @@ function renderTabs(){
   $('#mtabs').innerHTML = MVIEWS.filter(([k]) => k !== 'tarifs' || canAdminM()).map(([k,l]) => `<button class="tab" role="tab" type="button" data-mv="${k}" aria-selected="${S.mView===k}">${esc(l)}${k === 'alertes' && S.mLoaded && mAlertes().n ? ` <span class="malbadge">${mAlertes().n}</span>` : ''}</button>`).join('');
 }
 function renderMain(){
+  renderHome();
   const np = projects().length, nt = tasks().length;
   $('#np').textContent = np ? np : '';
   $('#nt').textContent = nt ? nt : '';
@@ -2619,7 +2673,7 @@ function renderMobilier(){
 }
 function onMData(){
   if(S.mAOuvrir) setTimeout(mOuvrirAttente, 0);
-  renderMobilier();
+  renderMobilier(); renderHome();
   if(S.shop) renderShop();
   if(S.open && S.open.kind !== 's' && S.open.kind !== 'me'){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
 }
@@ -3687,11 +3741,99 @@ function loginForm(sb, msg){
 }
 function renderSection(){
   if(S.authShown) return;
-  const sec = ['t','m'].includes(S.sec) ? S.sec : 'p';
-  $('#secP').hidden = sec !== 'p'; $('#secT').hidden = sec !== 't'; $('#secM').hidden = sec !== 'm';
-  [['p','#tabP'],['t','#tabT'],['m','#tabM']].forEach(([k, s]) => { const b = $(s); if(sec === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  $('#crumb').textContent = {p:'Projets', t:'Tâches', m:'Mobilier'}[sec];
+  const sec = ['h','t','m'].includes(S.sec) ? S.sec : 'p';
+  $('#secH').hidden = sec !== 'h'; $('#secP').hidden = sec !== 'p'; $('#secT').hidden = sec !== 't'; $('#secM').hidden = sec !== 'm';
+  [['h','#tabH'],['p','#tabP'],['t','#tabT'],['m','#tabM']].forEach(([k, s]) => { const b = $(s); if(sec === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#crumb').textContent = {h:'Accueil', p:'Projets', t:'Tâches', m:'Mobilier'}[sec];
+  if(sec === 'h'){ renderHome(); if(S.caisseNiv && Date.now() - (S.caisseAt || 0) > 60000) loadCaisseCount(); }
 }
+/* ---------- Accueil : ce qui demande une action aujourd'hui ---------- */
+function renderHome(){
+  const box = $('#hview'); if(!box || $('#secH').hidden) return;
+  if(!(S.loaded.p || S.projects.size) && !S.noDb){ box.innerHTML = emptyBox('Chargement…', 'L’accueil s’affichera dans un instant.'); return; }
+  const all = !!S.homeAll, me = S.me && S.me.pid;
+  const t0 = today(), d0 = iso(t0), d7 = iso(new Date(t0.getTime() + 6 * DAY)), d13 = iso(new Date(t0.getTime() + 13 * DAY));
+  const P = allP().filter(p => !p.archivedAt && (all || mineP(p) || (me && p.createdBy === me)));
+  const T = allT().filter(t => !t.archivedAt && !isDoneT(t) && (all || (me && (t.owners||[]).includes(me))));
+  const actifs = P.filter(p => (find(PSTAT, p.status)||{}).g === 'prog');
+  const debutSem = P.filter(p => p.start && p.start >= d0 && p.start <= d7);
+  const late = T.filter(t => t.due && t.due < d0).sort((a, b) => a.due.localeCompare(b.due));
+  const week = T.filter(t => t.due && t.due >= d0 && t.due <= d7).sort((a, b) => a.due.localeCompare(b.due));
+  const cmds = [...S.mCmd.values()].filter(c => c.statut === 'Réservé' && c.debut && c.debut <= d7 && (all || !c.project_id || P.some(p => p.id === c.project_id)))
+    .sort((a, b) => a.debut.localeCompare(b.debut));
+  const fmt = s => { const d = parseD(s); return d ? d.toLocaleDateString('fr-FR', {weekday:'short', day:'numeric', month:'short'}) : ''; };
+  const p = me && S.people.get(me), prenom = p && p.name ? p.name.trim().split(/\s+/)[0] : '';
+  const dateLong = t0.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'});
+  const kpi = (go, dot, label, n, sub, warn) => `<button type="button" class="hm-kpi" data-go="${go}"><span class="hm-kl"><span class="hm-dot" style="background:${dot}"></span>${label}</span><span class="hm-kn${warn && n ? ' warn' : ''}">${n}</span><span class="hm-ks">${sub}</span></button>`;
+  const cv = S.caisseCount;
+  const kpis = kpi('p:actifs', 'var(--s-blue)', 'Projets actifs', actifs.length, debutSem.length ? `${plural(debutSem.length, 'projet')} commence${debutSem.length > 1 ? 'nt' : ''} cette semaine` : 'aucun début cette semaine')
+    + kpi('t:toutes', 'var(--s-orange)', 'Tâches en retard', late.length, week.length ? `${plural(week.length, 'tâche')} à faire cette semaine` : 'rien d’autre cette semaine', true)
+    + kpi('m:reservations', 'var(--s-purple)', 'Commandes à préparer', cmds.length, cmds.length ? `prochaine sortie : ${fmt(cmds[0].debut)}` : 'aucune sortie d’ici 7 jours')
+    + (S.caisseNiv ? `<a class="hm-kpi" href="caisse.html"><span class="hm-kl"><span class="hm-dot" style="background:var(--s-green)"></span>Caisse · à valider</span><span class="hm-kn${cv ? ' warn' : ''}">${cv == null ? '…' : cv}</span><span class="hm-ks">dépenses, factures et transferts</span></a>` : '');
+  const taskRow = t => { const pr = t.project && S.projects.get(t.project);
+    const chip = t.due < d0 ? `<span class="hm-chip late">${diffDays(parseD(t.due), t0)} j de retard</span>` : t.due === d0 ? '<span class="hm-chip today">Aujourd’hui</span>' : `<span class="hm-chip">${fmt(t.due)}</span>`;
+    return `<button type="button" class="hm-row" data-open="t:${esc(t.id)}"><span class="hm-box" aria-hidden="true"></span><span class="hm-rt"><span class="hm-rn">${t.name ? esc(t.name) : '<em class="muted">Sans titre</em>'}</span><span class="hm-rs">${pr ? esc(pr.name || 'Sans titre') : 'Sans projet'}${all && (t.owners||[]).length ? ' · ' + esc((t.owners||[]).map(personName).join(', ')) : ''}</span></span>${chip}</button>`; };
+  const tl = [...late, ...week].slice(0, 8);
+  // À traiter
+  const todo = [];
+  if(S.caisseNiv && cv) todo.push(['caisse.html', 'var(--p-green-bg)', 'var(--p-green-fg)', ICO.caisse, `${plural(cv, 'élément')} à valider`, 'Caisse']);
+  if(S.mLoaded){ const al = mAlertes();
+    if(al.conf.length) todo.push(['m:alertes', 'var(--p-purple-bg)', 'var(--p-purple-fg)', ICO.mob, `${plural(al.conf.length, 'commande')} en conflit de stock`, 'Mobilier · alertes']);
+    if(al.manq.length) todo.push(['m:alertes', 'var(--p-purple-bg)', 'var(--p-purple-fg)', ICO.mob, `${plural(al.manq.length, 'manquant')} à traiter au retour`, 'Mobilier · alertes']); }
+  const sansDates = actifs.filter(p => !p.start); if(sansDates.length) todo.push([sansDates.length === 1 ? 'open:p:' + sansDates[0].id : 'p:actifs', 'var(--p-blue-bg)', 'var(--p-blue-fg)', ICO.proj, `${plural(sansDates.length, 'projet actif')} sans dates`, sansDates.length === 1 ? esc(sansDates[0].name || 'Sans titre') : 'Projets']);
+  const sansResp = T.filter(t => !(t.owners||[]).length && t.due && t.due <= d7); if(all && sansResp.length) todo.push(['t:toutes', 'var(--p-orange-bg)', 'var(--p-orange-fg)', ICO.task, `${plural(sansResp.length, 'tâche')} sans responsable`, 'à faire d’ici 7 jours']);
+  const todoRow = ([go, bg, fg, ico, title, sub]) => `<button type="button" class="hm-todo" data-go="${esc(go)}"><span class="hm-ti" style="background:${bg};color:${fg}">${ico}</span><span class="hm-rt"><span class="hm-rn">${title}</span><span class="hm-rs">${sub}</span></span></button>`;
+  // Projets des 14 prochains jours
+  const days = Array.from({length:14}, (_, i) => new Date(t0.getTime() + i * DAY));
+  const soon = P.filter(p => p.start && p.start <= d13 && (p.end || p.start) >= d0).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 10);
+  const bar = p => { const s = Math.max(0, diffDays(t0, parseD(p.start))), e = Math.min(13, diffDays(t0, parseD(p.end || p.start)));
+    const st = find(PSTAT, p.status) || {}; return `<span class="hm-bar c-${esc(st.c || 'gray')}" style="grid-column:${s + 2} / ${e + 3}"></span>`; };
+  box.innerHTML = `<div class="hm">
+    <div class="hm-head"><div class="hm-hello"><h1>Bonjour${prenom ? ' ' + esc(prenom) : ''}</h1><p>${esc(dateLong.charAt(0).toUpperCase() + dateLong.slice(1))} · voici ce qui demande votre attention.</p></div>
+      <div class="hm-seg" role="group" aria-label="Périmètre"><button type="button" data-home="me" aria-pressed="${!all}">Ma vue</button><button type="button" data-home="all" aria-pressed="${all}">Toute l’équipe</button></div></div>
+    <div class="hm-kpis">${kpis}</div>
+    <div class="hm-cols">
+      <section class="hm-card hm-wide"><div class="hm-ch"><h2>${all ? 'Tâches de la semaine' : 'Ma semaine'}</h2><button type="button" class="linkb" data-go="t:toutes">Toutes les tâches</button></div>
+        <div class="hm-list">${tl.map(taskRow).join('') || `<p class="hm-empty">${all ? 'Aucune tâche en retard ni à faire cette semaine.' : 'Rien d’urgent pour toi cette semaine.'}</p>`}</div></section>
+      <section class="hm-card"><div class="hm-ch"><h2>À traiter</h2><span class="muted">${todo.length ? plural(todo.length, 'élément') : ''}</span></div>
+        <div class="hm-list">${todo.map(todoRow).join('') || '<p class="hm-empty">Rien à traiter pour l’instant.</p>'}</div></section>
+    </div>
+    <section class="hm-card"><div class="hm-ch"><h2>Projets des 14 prochains jours</h2><button type="button" class="linkb" data-go="p:chrono">Chronologie</button></div>
+      ${soon.length ? `<div class="hm-tlw"><div class="hm-tl">
+        <div class="hm-tlr hm-tld"><span></span>${days.map(d => `<span class="${d.getDay() % 6 === 0 ? 'we' : ''}">${d.toLocaleDateString('fr-FR', {weekday:'narrow'})} ${d.getDate()}</span>`).join('')}</div>
+        ${soon.map(p => `<button type="button" class="hm-tlr" data-open="p:${esc(p.id)}"><span class="hm-tln">${esc(p.name || 'Sans titre')}</span>${bar(p)}</button>`).join('')}
+      </div></div>` : '<p class="hm-empty">Aucun projet daté dans les 14 prochains jours.</p>'}
+    </section>
+  </div>`;
+}
+const ICO = {
+  caisse: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="4" width="12" height="8.5" rx="1.5"/><circle cx="8" cy="8.25" r="1.8"/></svg>',
+  mob: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5L8 3l5 2.5v5L8 13l-5-2.5z"/></svg>',
+  proj: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h4.2l1.3 1.6H14v6.9H2z"/></svg>',
+  task: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.2 8.2l1.9 1.9 3.8-4"/></svg>'
+};
+// Caisse : nombre d'éléments « à valider » (lecture seule, visible seulement avec un accès caisse)
+async function loadCaisseCount(){
+  if(!S.sb || !S.caisseNiv) return;
+  S.caisseAt = Date.now();
+  try {
+    const n = await Promise.all(['caisse_depenses','caisse_factures','caisse_transferts'].map(t => S.sb.from(t).select('id', {count:'exact', head:true}).eq('statut', 'a_valider').then(r => r.error ? 0 : (r.count || 0))));
+    S.caisseCount = n.reduce((a, b) => a + b, 0);
+  } catch(e){ S.caisseCount = null; }
+  renderHome();
+}
+$('#hview').addEventListener('click', e => {
+  const h = e.target.closest('[data-home]'); if(h){ S.homeAll = h.dataset.home === 'all'; LS.set('pt.homeall', S.homeAll ? '1' : '0'); renderHome(); return; }
+  const g = e.target.closest('[data-go]'); if(!g) return;
+  const v = g.dataset.go;
+  if(v.endsWith('.html')){ location.href = v; return; }
+  if(v.startsWith('open:')){ const k = v.slice(5, 6); openItem(k, v.slice(7)); return; }
+  const [sec, view] = v.split(':');
+  if(sec === 'p' && view){ S.pView = view; LS.set('pt.pv', view); }
+  if(sec === 't' && view){ S.tView = view; LS.set('pt.tv', view); }
+  if(sec === 'm' && view){ S.mView = view; LS.set('pt.mv', view); }
+  S.sec = sec; LS.set('pt.sec', sec); renderTabs(); renderMain(); renderMobilier(); renderSection(); window.scrollTo({top:0});
+});
 /* Menu « Mon compte » (téléphone : le bloc compte du menu latéral n'est pas visible) */
 function closeAcct(){ const m = $('#acctMenu'); if(m) m.remove(); $('#acctBtn').setAttribute('aria-expanded', 'false'); }
 $('#acctBtn').addEventListener('click', e => {
@@ -3800,10 +3942,11 @@ document.addEventListener('click', e => { if(!e.target.closest('.gsearch')) $('#
 $('#maintabs').addEventListener('keydown', e => {
   if(e.target.closest('.gsearch')) return;
   if(e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-  const SECS = ['p','t','m'], i = Math.max(0, SECS.indexOf(S.sec));
+  const SECS = ['h','p','t','m'], i = Math.max(0, SECS.indexOf(S.sec));
   S.sec = SECS[(i + (e.key === 'ArrowRight' ? 1 : SECS.length - 1)) % SECS.length]; LS.set('pt.sec', S.sec); renderSection(); $('#tab' + S.sec.toUpperCase()).focus();
 });
-S.sec = LS.get('pt.sec', 'p');
+// l'application s'ouvre toujours sur l'Accueil
+S.sec = 'h'; S.homeAll = LS.get('pt.homeall', '0') === '1';
 renderSection();
 renderTabs(); renderMain();
 (async () => {
@@ -3840,7 +3983,7 @@ renderTabs(); renderMain();
   S.db = db; S.sb = sb;
   $('#settingsBtn').hidden = !(isAdmin() || isBilling());
   // Bouton « Caisse » : seulement pour les personnes qui y ont accès (la base vérifie aussi).
-  sb.rpc('caisse_mon_acces').then(r => { if(!r.error && r.data){ $('#caisseBtn').hidden = false; $('#finSg').hidden = false; } }, () => {});
+  sb.rpc('caisse_mon_acces').then(r => { if(!r.error && r.data){ $('#caisseBtn').hidden = false; $('#finSg').hidden = false; S.caisseNiv = r.data; loadCaisseCount(); } }, () => {});
   $('#mineBtn').hidden = false;
   if(!canEdit()){ S.readOnly = true; S.err = 'viewer';
     setSync(isBilling() ? 'Facturation : tu consultes les projets et les tâches ; tu peux modifier l’état de facturation, archiver un projet et compléter les fiches clients.' : 'Lecture seule : tu peux consulter les projets et les tâches, mais pas les modifier.'); }
