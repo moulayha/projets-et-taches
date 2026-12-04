@@ -314,6 +314,8 @@ mark{background:var(--warn-bg);color:inherit;border-radius:3px;padding:0 1px}
     <a class="navi n-m" href="./#mobilier"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9V6.5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5V9M2.5 9h11v2.5h-11zM4 11.5V14M12 11.5V14"/></svg><span class="nl">Mobilier</span></a>
     <div class="sg">Finances</div>
     <a class="navi n-c" href="caisse.html" aria-current="page"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="12" height="8.5" rx="1.5"/><circle cx="8" cy="8.25" r="1.8"/></svg><span class="nl">Caisse</span><span class="badge" id="nbValiderSide"></span></a>
+    <div class="sg" id="admSg" hidden>Administration</div>
+    <a class="navi" id="paramLink" href="./#parametres" hidden><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7"/><circle cx="10.5" cy="4" r="1.8"/><circle cx="5.5" cy="12" r="1.8"/></svg><span class="nl">Paramètres</span></a>
   </nav>
   <div class="side-foot">
     <div class="who" id="who" hidden>
@@ -2018,6 +2020,9 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
   hadSession = true;
   $('#who').hidden = false; $('#whoEmail').textContent = session.user.email || ''; $('#acctBtn').hidden = false;
   { const ini = (session.user.email || '?').slice(0, 2).toUpperCase(); $('#whoAv').textContent = ini; $('#acctAv').textContent = ini; }
+  // Paramètres dans le menu : seulement pour les rôles qui y ont accès (super admin, administrateur, facturation)
+  sb.from('app_users').select('role').eq('email', (session.user.email || '').toLowerCase()).maybeSingle()
+    .then(r => { const ok = !r.error && r.data && ['superadmin','admin','billing'].includes(r.data.role); $('#paramLink').hidden = !ok; $('#admSg').hidden = !ok; }, () => {});
   $('#logout').addEventListener('click', () => sb.auth.signOut());
   const lv = await sb.rpc('caisse_mon_acces');
   if(lv.error || !lv.data){

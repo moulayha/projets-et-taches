@@ -818,9 +818,10 @@ section.db .db-head h2 .n{font-family:var(--body);font-size:15px;font-weight:500
     <button type="button" class="navi" id="tabM" data-sec="m" aria-controls="secM"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9V6.5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5V9M2.5 9h11v2.5h-11zM4 11.5V14M12 11.5V14"/></svg><span class="nl">Mobilier</span><span class="mc" id="mcM"></span></button>
     <div class="sg" id="finSg" hidden>Finances</div>
     <a class="navi" id="caisseBtn" href="caisse.html" hidden><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="12" height="8.5" rx="1.5"/><circle cx="8" cy="8.25" r="1.8"/></svg><span class="nl">Caisse</span></a>
+    <div class="sg" id="admSg" hidden>Administration</div>
+    <button class="navi" id="settingsBtn" type="button" hidden><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7"/><circle cx="10.5" cy="4" r="1.8"/><circle cx="5.5" cy="12" r="1.8"/></svg><span class="nl">Paramètres</span></button>
   </nav>
   <div class="side-foot">
-    <button class="navi" id="settingsBtn" type="button" hidden><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7"/><circle cx="10.5" cy="4" r="1.8"/><circle cx="5.5" cy="12" r="1.8"/></svg><span class="nl">Paramètres</span></button>
     <div class="who" id="who" hidden>
       <div class="who-id"><span class="who-av" id="whoAv" aria-hidden="true"></span><span class="who-t"><strong id="whoName"></strong><span id="whoEmail"></span></span></div>
       <div class="who-acts"><button class="btn" id="mypwdBtn" type="button">Mot de passe</button><button class="btn" id="logout" type="button">Déconnexion</button></div>
@@ -1454,8 +1455,8 @@ function setSync(text, warn){ const el = $('#sync'); el.textContent = text; el.c
 
 /* ---------- panel ---------- */
 const panel = $('#panel'), scrim = $('#scrim');
-function openItem(kind, id){ if(!S.open || S.open.id !== id){ S.pTab = 'resume'; S.pl = null; } S.open = {kind, id}; S.confirmDel = false; S.driveErr = ''; S.newPerson = false; S.newClient = false; renderPanel(); const t = panel.querySelector('.ptitle'); if(t && !t.value) t.focus(); }
-function closePanel(){ S.mMsg = null; S.mConfirm = false; S.open = null; panel.hidden = true; scrim.hidden = true; panel.innerHTML = ''; panel.classList.remove('wide'); S.userMsg = ''; S.uEdit = null; S.pwdMsg = ''; }
+function openItem(kind, id){ $('#settingsBtn').removeAttribute('aria-current'); if(!S.open || S.open.id !== id){ S.pTab = 'resume'; S.pl = null; } S.open = {kind, id}; S.confirmDel = false; S.driveErr = ''; S.newPerson = false; S.newClient = false; renderPanel(); const t = panel.querySelector('.ptitle'); if(t && !t.value) t.focus(); }
+function closePanel(){ $('#settingsBtn').removeAttribute('aria-current'); S.mMsg = null; S.mConfirm = false; S.open = null; panel.hidden = true; scrim.hidden = true; panel.innerHTML = ''; panel.classList.remove('wide'); S.userMsg = ''; S.uEdit = null; S.pwdMsg = ''; }
 function openMyPassword(){ S.open = {kind:'me'}; S.pwdMsg = ''; renderPanel(); const f = $('#my-pwd1'); if(f) f.focus(); }
 function renderMyPassword(){
   panel.classList.remove('wide');
@@ -1871,7 +1872,7 @@ function removePerson(id){
   if(S.fPOwner === id){ S.fPOwner = ''; LS.set('pt.fpowner', ''); }
   deletePerson(id);
 }
-function openSettings(){ S.open = {kind:'s'}; renderPanel(); }
+function openSettings(){ S.open = {kind:'s'}; renderPanel(); $('#settingsBtn').setAttribute('aria-current', 'page'); }
 function renderSettings(){
   if(isBilling()) S.sTab = 'clients';
   const ro = !S.db || S.readOnly, tab = S.sTab;
@@ -4063,9 +4064,9 @@ $('#maintabs').addEventListener('keydown', e => {
   S.sec = SECS[(i + (e.key === 'ArrowRight' ? 1 : SECS.length - 1)) % SECS.length]; LS.set('pt.sec', S.sec); renderSection(); $('#tab' + S.sec.toUpperCase()).focus();
 });
 // l'application s'ouvre sur l'Accueil, sauf lien direct vers une section (menu de la page Caisse : ./#projets…)
-{ const H = {accueil:'h', projets:'p', taches:'t', mobilier:'m'}[location.hash.slice(1)];
-  S.sec = H || 'h';
-  if(H) history.replaceState(null, '', location.pathname + location.search); }
+{ const k = location.hash.slice(1), H = {accueil:'h', projets:'p', taches:'t', mobilier:'m'}[k];
+  S.sec = H || 'h'; S.openSettingsAtStart = k === 'parametres';
+  if(H || S.openSettingsAtStart) history.replaceState(null, '', location.pathname + location.search); }
 S.homeAll = LS.get('pt.homeall', '0') === '1';
 renderSection();
 renderTabs(); renderMain();
@@ -4101,7 +4102,8 @@ renderTabs(); renderMain();
   S.mine = LS.get('pt.mine', '0') === '1';
   const db = makeDb(sb);
   S.db = db; S.sb = sb;
-  $('#settingsBtn').hidden = !(isAdmin() || isBilling());
+  $('#settingsBtn').hidden = !(isAdmin() || isBilling()); $('#admSg').hidden = $('#settingsBtn').hidden;
+  if(S.openSettingsAtStart && !$('#settingsBtn').hidden) setTimeout(openSettings, 0);
   // Bouton « Caisse » : seulement pour les personnes qui y ont accès (la base vérifie aussi).
   sb.rpc('caisse_mon_acces').then(r => { if(!r.error && r.data){ $('#caisseBtn').hidden = false; $('#finSg').hidden = false; S.caisseNiv = r.data; loadCaisseCount(); } }, () => {});
   $('#mineBtn').hidden = false;
