@@ -736,6 +736,46 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .mcrop-box i[data-h="sw"]{left:-5px;bottom:-5px;border-right:0;border-top:0;cursor:nesw-resize}
 .mcrop-box i[data-h="se"]{right:-5px;bottom:-5px;border-left:0;border-top:0;cursor:nwse-resize}
 .mcrop-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* ---------- Nouvelle interface, étape 3 : même gabarit pour Projets, Tâches et Mobilier ---------- */
+/* 1. En-tête d'écran : titre + compteur à gauche, actions à droite, puis le sélecteur de vues */
+section.db{margin-top:6px}
+.db-head{border-bottom:0;padding-bottom:0;gap:12px 10px;align-items:center}
+section.db .db-head h2{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;order:0;flex:1 1 auto;font-size:24px;font-weight:700;letter-spacing:-.01em;gap:10px}
+section.db .db-head h2 .n{font-family:var(--body);font-size:15px;font-weight:500;color:var(--muted)}
+.db-head > .btn{order:1}
+.db-head::after{content:"";order:2;flex-basis:100%;height:0}
+.db-head > .tabs{order:3;flex:0 1 auto;max-width:100%;background:var(--hover);padding:3px;border-radius:10px;gap:2px}
+/* 2. Sélecteur de vues : une seule couleur d'accent, l'onglet choisi ressort en blanc */
+#ptabs,#ttabs,#mtabs{--tc:var(--muted);--tb:var(--surface);--ts:transparent}
+.db-head .tab{color:var(--muted);padding:6px 12px;border-radius:8px;font-size:13px;font-weight:500}
+.db-head .tab:hover{background:color-mix(in srgb, var(--surface) 60%, transparent);color:var(--fg)}
+.db-head .tab[aria-selected="true"]{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(20,32,31,.1)}
+/* 3. Boutons : même hauteur partout, action principale bien marquée */
+.btn{border-radius:9px;padding:7px 14px;font-size:13.5px}
+.btn.primary{font-weight:600;box-shadow:0 1px 2px rgba(15,107,102,.25)}
+/* 4. Barre de filtres : libellés discrets, champs compacts et arrondis */
+.view{padding-top:16px}
+.sortbar{gap:8px 10px;margin-bottom:14px}
+.sortbar label{font-size:12px;font-weight:500;color:var(--muted)}
+.sortbar select,.sortbar input[type=search],.sortbar input[type=date]{height:34px;border-radius:9px;padding:0 10px;border-color:var(--line);background:var(--surface);font-size:13px}
+.sortbar select:hover,.sortbar input:hover{border-color:color-mix(in srgb, var(--muted) 40%, var(--line))}
+/* 5. Tableaux : carte blanche, en-tête léger, lignes aérées */
+.tscroll{border-radius:12px;border-color:var(--line);box-shadow:0 1px 2px rgba(20,32,31,.03)}
+.grid th{background:color-mix(in srgb, var(--bg) 70%, var(--surface));font-weight:600;font-size:12px;letter-spacing:0;padding:10px 14px}
+.grid td{padding:11px 14px}
+.grid tr.row:hover td{background:color-mix(in srgb, var(--accent-soft) 45%, var(--surface))}
+/* 6. Kanban et cartes vides */
+.col{background:var(--hover);border-radius:12px}
+.card{border-radius:10px;box-shadow:0 1px 2px rgba(20,32,31,.04)}
+.card:hover{border-color:color-mix(in srgb, var(--accent) 30%, var(--line))}
+.empty{border-style:solid;border-radius:12px}
+@media (max-width:860px){
+  section.db .db-head h2{font-size:20px}
+  .db-head > .tabs{flex:1 1 100%;overflow-x:auto;scrollbar-width:none}
+  .db-head > .tabs::-webkit-scrollbar{display:none}
+  .btn{padding:7px 12px}
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
