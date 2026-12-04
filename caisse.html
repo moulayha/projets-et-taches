@@ -113,6 +113,17 @@ table.grid{border-collapse:collapse;width:100%;font-size:13.5px}
 .bar{height:8px;border-radius:99px;background:var(--hover);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
 .bar i.over{background:var(--danger)}
+.pnl{background:var(--bg);border-radius:10px;padding:8px 10px;display:grid;gap:2px}
+.pnl div{display:flex;align-items:baseline;gap:8px}
+.pnl span{color:var(--muted);font-size:13px;flex:1}
+.pnl b{font-family:var(--display);font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pnl div:last-child{border-top:1px solid var(--line);padding-top:4px;margin-top:2px}
+.pnl div:last-child b{font-size:18px}
+.pnl small{font-size:11px;min-width:34px;text-align:right}
+.pnl .pos{color:var(--ok)}
+.recs .row{cursor:pointer;border-radius:6px}
+.recs .row span:last-child{white-space:nowrap}
+.recs .row:hover{background:var(--hover)}
 .cats{display:grid;gap:4px;font-size:13px}
 .cats div{display:flex;justify-content:space-between;gap:8px}
 .cats span:last-child{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -289,7 +300,7 @@ const S = {
   soldes:[], principal:null, reglages:{}, people:new Map(), pstat:[], acces:[], users:[],
   f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:'', ref:''},
   fournisseurs:[], factures:[], paiements:[], fsel:null, ff:{fournisseur:'', projet:'', etat:''},
-  arretes:[], recherche:'', enCours:new Set(), statCat:LS.get('caisse.statCat', 'trois'),
+  arretes:[], recettes:[], recherche:'', enCours:new Set(), statCat:LS.get('caisse.statCat', 'trois'),
 };
 const moisDe = d => (d || '').slice(0, 7);
 const moisSuivant = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); };
@@ -378,7 +389,7 @@ async function loadAll(){
   const sb = S.sb;
   const [actifs, projets, ouvriers, cats, alims, avances, depenses, soldes, principal, regl, people, settings, transferts, fournisseurs, factures, paiements] = await Promise.all([
     q(sb.from('caisse_projets_actifs').select('*').order('name')),
-    q(sb.from('projects').select('id,name,code,status,client')),
+    q(sb.from('projects').select('id,name,code,status,client,archived_at')),
     q(sb.from('caisse_ouvriers').select('*').order('nom')),
     q(sb.from('caisse_categories').select('*').order('ordre')),
     q(sb.from('caisse_alimentations').select('*').order('date_op', {ascending:false}).order('created_at', {ascending:false})),
@@ -396,6 +407,7 @@ async function loadAll(){
   ]);
   S.transferts = transferts; S.fournisseurs = fournisseurs; S.factures = factures; S.paiements = paiements;
   try { S.arretes = await q(sb.from('caisse_arretes').select('*').order('mois', {ascending:false})); } catch(e){ S.arretes = []; }
+  try { S.recettes = await q(sb.from('caisse_recettes').select('*').order('date_op', {ascending:false}).order('created_at', {ascending:false})); } catch(e){ S.recettes = []; }
   S.actifs = actifs; S.projets = new Map(projets.map(p => [p.id, p])); S.ouvriers = ouvriers; S.categories = cats;
   S.alims = alims; S.avances = avances; S.depenses = depenses; S.soldes = soldes; S.principal = principal;
   S.reglages = (regl && regl.data) || {}; S.people = new Map(people.map(p => [p.id, p]));
@@ -529,6 +541,7 @@ function couts(){
     ...S.factures.filter(f => f.statut === 'validee').map(f => ({date:f.date_facture, montant:Number(f.montant || 0), cat:f.categorie_id, projet:f.project_id})),
   ];
 }
+const dhRond = v => Math.round(Number(v) || 0).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DH';
 const dhCourt = v => { const n = Math.round(Number(v) || 0); return n >= 10000 ? (Math.round(n / 100) / 10).toLocaleString('fr-FR') + ' k' : n.toLocaleString('fr-FR'); };
 function viewGraphiques(){
   const c = couts();
@@ -563,6 +576,12 @@ function viewGraphiques(){
 function projOptions(selected, opts = {}){
   // « Interne Clic Event » (dépenses hors projet client) en tête de liste.
   const list = [...S.actifs].sort((a, b) => (b.id === 'interne-clic-event') - (a.id === 'interne-clic-event'));
+  // Recettes : un projet terminé peut encore être payé par le client, donc tous les projets non archivés.
+  if(opts.tous){
+    const actifs = new Set(list.map(p => p.id));
+    [...S.projets.values()].filter(p => !p.archived_at && !actifs.has(p.id) && p.id !== 'interne-clic-event')
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr')).forEach(p => list.push({...p, inactive:true}));
+  }
   if(selected && !list.some(p => p.id === selected) && S.projets.has(selected)) list.unshift({...S.projets.get(selected), inactive:true});
   return `<option value="">${opts.empty || '— Projet —'}</option>` + list.map(p =>
     `<option value="${esc(p.id)}" ${p.id === selected ? 'selected' : ''}>${esc(p.name || 'Sans titre')}${p.inactive ? ' (plus actif)' : ''}</option>`).join('');
@@ -762,20 +781,34 @@ function viewProjets(){
   S.avances.filter(a => a.project_id).forEach(a => { get(a.project_id).av += Number(a.montant); });
   // Factures fournisseurs validées : comptent dès la saisie, payées ou non (les paiements ne s'ajoutent pas).
   S.factures.filter(f => f.statut === 'validee' && f.project_id).forEach(f => { const x = get(f.project_id), m = Number(f.montant); x.dep += m; x.four += m; x.nbf++; x.cats.set(f.categorie_id, (x.cats.get(f.categorie_id) || 0) + m); });
+  // Recettes (montant TTC facturé ou reçu du client) : P&L = recettes − coûts.
+  S.recettes.filter(r => r.project_id).forEach(r => { const x = get(r.project_id); x.rec = (x.rec || 0) + Number(r.montant); (x.recs = x.recs || []).push(r); });
   const actifIds = new Set(S.actifs.map(p => p.id));
   const list = [...by.values()].sort((a, b) => (actifIds.has(b.id) - actifIds.has(a.id)) || b.dep - a.dep || projName(a.id).localeCompare(projName(b.id), 'fr'));
-  if(!list.length) return '<div class="head"><h2>Projets</h2></div><div class="empty">Aucun projet actif.</div>';
-  return `<div class="head"><h2>Coût par projet</h2></div><p class="muted small" style="margin-top:-6px">Dépenses validées (intervenants et paiements directs) et factures fournisseurs. Projets actifs : état « ${esc((S.reglages.statuts_actifs || []).join(' », « '))} ».</p><div class="pgrid">` + list.map(x => {
+  const totRec = list.reduce((s, x) => s + (x.rec || 0), 0), totDep = list.reduce((s, x) => s + x.dep, 0);
+  const nouv = canWrite() ? '<div class="acts"><button class="btn primary" type="button" data-new="recette">+ Recette</button></div>' : '';
+  if(!list.length) return `<div class="head"><h2>Projets</h2>${nouv}</div><div class="empty">Aucun projet actif.</div>`;
+  return `<div class="head"><h2>Projets · P&amp;L</h2>${nouv}</div><p class="muted small" style="margin-top:-6px">Recettes (montants TTC saisis ici) moins coûts : dépenses validées (intervenants et paiements directs) et factures fournisseurs validées. Projets actifs : état « ${esc((S.reglages.statuts_actifs || []).join(' », « '))} ».</p>
+  ${totRec ? `<div class="kpis"><div class="kpi"><div class="l">Recettes</div><div class="v">${dh(totRec)}</div></div><div class="kpi"><div class="l">Coûts</div><div class="v">${dh(totDep)}</div></div>
+    <div class="kpi"><div class="l">Marge</div><div class="v ${totRec - totDep < 0 ? 'neg' : ''}">${dh(totRec - totDep)}</div><div class="s">${Math.round((totRec - totDep) / totRec * 100)} % des recettes · projets de cette page</div></div></div>` : ''}
+  <div class="pgrid">` + list.map(x => {
     const p = S.projets.get(x.id) || {}, a = S.actifs.find(y => y.id === x.id) || {}, budget = a.budget != null ? Number(a.budget) : null;
     const pct = budget ? Math.min(100, x.dep / budget * 100) : 0;
     const cats = [...x.cats.entries()].sort((m, n) => n[1] - m[1]);
+    const rec = x.rec || 0, marge = rec - x.dep;
     return `<article class="pcard"><div class="t">${esc(p.name || 'Projet supprimé')}</div>
       <div class="muted small">${esc([p.code, p.client].filter(Boolean).join(' · '))} ${actifIds.has(x.id) ? '' : '<span class="pill p-gray">plus actif</span>'}</div>
-      <div class="tot">${dh(x.dep)}</div>
+      <div class="pnl">
+        <div title="${esc(dh(rec))}"><span>Recettes</span><b>${rec ? dhRond(rec) : '—'}</b><small></small></div>
+        <div title="${esc(dh(x.dep))}"><span>Coûts</span><b>${dhRond(x.dep)}</b><small></small></div>
+        <div title="${rec ? esc(dh(marge)) : ''}"><span>Marge</span><b class="${!rec ? 'muted' : marge < 0 ? 'neg' : 'pos'}">${rec ? dhRond(marge) : '—'}</b>${rec ? `<small class="${marge < 0 ? 'neg' : 'muted'}">${Math.round(marge / rec * 100)} %</small>` : '<small></small>'}</div>
+      </div>
+      ${x.recs ? `<div class="cats recs">${x.recs.map(r => `<div class="row" data-edit="recette:${esc(r.id)}"><span>💰 ${fmtDate(r.date_op)}${r.libelle ? ' · ' + esc(r.libelle) : ''}</span><span>${dh(r.montant)}</span></div>`).join('')}</div>`
+        : `<div class="muted small">Aucune recette saisie${canWrite() ? ` · <button class="linkbtn" type="button" data-recette-projet="${esc(x.id)}">ajouter</button>` : ''}</div>`}
       ${budget ? `<div class="bar" title="${Math.round(x.dep / budget * 100)} % du budget"><i class="${x.dep > budget ? 'over' : ''}" style="width:${pct}%"></i></div><div class="small ${x.dep > budget ? 'neg' : 'muted'}">Budget ${dh(budget)} · ${x.dep > budget ? 'dépassé de ' + dh(x.dep - budget) : 'reste ' + dh(budget - x.dep)}</div>` : ''}
       <div class="small muted">${x.nb} dépense${x.nb > 1 ? 's' : ''} validée${x.nb > 1 ? 's' : ''}${x.nbf ? ` · ${x.nbf} facture${x.nbf > 1 ? 's' : ''} fournisseurs ${dh(x.four)}` : ''} · avances données ${dh(x.av)}</div>
       ${cats.length ? `<div class="cats">${cats.map(([c, v]) => `<div><span>${esc(catName(c))}</span><span>${dh(v)}</span></div>`).join('')}</div>` : ''}
-      <div style="display:flex;flex-wrap:wrap;gap:6px"><button class="btn sm" type="button" data-projmvt="${esc(x.id)}">Voir les mouvements</button><button class="btn sm" type="button" data-rapport-projet="${esc(x.id)}">📄 Rapport détaillé</button></div></article>`;
+      <div style="display:flex;flex-wrap:wrap;gap:6px"><button class="btn sm" type="button" data-projmvt="${esc(x.id)}">Voir les mouvements</button><button class="btn sm" type="button" data-rapport-projet="${esc(x.id)}">📄 Rapport détaillé</button>${canWrite() ? `<button class="btn sm" type="button" data-recette-projet="${esc(x.id)}">💰 + Recette</button>` : ''}</div></article>`;
   }).join('') + '</div>';
 }
 
@@ -1036,6 +1069,15 @@ function rapportMois(m){
     ${horsCaisse.length ? ` Hors caisse : ${esc(dh(somme(horsCaisse)))} payés par chèque ou virement (${horsCaisse.length}).` : ''}</div>
   <h2>Coût par projet</h2>
   ${parProjet.length ? table(['Projet', 'Montant DH', '%'], parProjet.map(([p, v]) => tr([esc(p ? projName(p) : 'Sans projet'), v, `<span class="n">${Math.round(v / totC * 100)} %</span>`])), tr(['Total', totC, ''])) : '<p class="muted">Aucun coût ce mois.</p>'}
+  ${(() => { // P&L du mois : recettes datées du mois face aux coûts du mois, par projet.
+    const recM = S.recettes.filter(r => dans(r.date_op)); if(!recM.length) return '';
+    const g = new Map(); const get = id => { if(!g.has(id)) g.set(id, {r:0, c:0}); return g.get(id); };
+    recM.forEach(r => { get(r.project_id).r += Number(r.montant); });
+    c.forEach(x => { get(x.projet || '').c += x.montant; });
+    const l = [...g.entries()].sort((a, b) => b[1].r - a[1].r || b[1].c - a[1].c), tR = somme(recM);
+    return `<h2>Recettes et marge du mois</h2>` + table(['Projet', 'Recettes DH', 'Coûts DH', 'Marge DH'],
+      l.map(([p, v]) => tr([esc(p ? projName(p) : 'Sans projet'), v.r, v.c, v.r - v.c])), tr(['Total', tR, totC, tR - totC]))
+      + '<div class="muted">Recettes et coûts datés de ce mois. Pour la marge complète d’un projet sur plusieurs mois, ouvre son rapport détaillé.</div>'; })()}
   <h2>Coût par catégorie</h2>
   ${parCat.length ? table(['Catégorie', 'Montant DH', '%'], parCat.map(([k, v]) => tr([esc(k ? catName(k) : 'Sans catégorie'), v, `<span class="n">${Math.round(v / totC * 100)} %</span>`])), tr(['Total', totC, ''])) : '<p class="muted">Aucun coût ce mois.</p>'}
   <h2>Intervenants</h2>
@@ -1160,6 +1202,8 @@ function rapportProjet(pid){
   const avs = S.avances.filter(x => x.project_id === pid).sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
   const et = etatFactures();
   const totD = somme(deps), totF = somme(facts), total = totD + totF;
+  const recs = S.recettes.filter(r => r.project_id === pid).sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
+  const totR = somme(recs), marge = totR - total;
   const lignes = [...deps.map(d => ({date:d.date_op, cat:d.categorie_id, m:Number(d.montant || 0), qui:d.payeur === 'direct' ? 'Paiement direct' : ouvName(d.ouvrier_id)})),
     ...facts.map(f => ({date:f.date_facture, cat:f.categorie_id, m:Number(f.montant || 0), qui:'Fournisseur · ' + fourName(f.fournisseur_id)}))];
   const grouper = (k, nom) => { const g = new Map(); lignes.forEach(l => { const c = k(l); g.set(c, (g.get(c) || 0) + l.m); }); return [...g.entries()].sort((x, y) => y[1] - x[1]).map(([c, v]) => [nom(c), v]); };
@@ -1183,8 +1227,10 @@ function rapportProjet(pid){
     td{padding:4px 6px;border-bottom:1px solid #E0E5E3;vertical-align:top} .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     td[dir=auto]{unicode-bidi:plaintext}
     tfoot td{font-weight:700;border-top:1px solid #1C2321}
-    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px} .kpi{border:1px solid #E0E5E3;border-radius:8px;padding:8px 10px}
+    .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .kpi{border:1px solid #E0E5E3;border-radius:8px;padding:8px 10px}
     .kpi b{display:block;font-size:15px} .neg{color:#B3362A} .ok{color:#22663A}
+    .kpi.pl{background:#F1F5F4} .kpi.pl b{font-size:17px}
+    tr.fort td{font-weight:700;border-top:1px solid #1C2321}
     .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
     .imprimer{position:fixed;top:10px;right:10px;padding:8px 14px;border-radius:8px;border:0;background:#0F6B66;color:#fff;font-weight:600;cursor:pointer}
     @media print{.imprimer{display:none}}
@@ -1195,12 +1241,24 @@ function rapportProjet(pid){
     <div class="muted">${esc([p.code, p.client, p.status].filter(Boolean).join(' · '))}${lignes.length ? ` · du ${fmtDate(lignes.map(l => l.date).sort()[0])} au ${fmtDate(lignes.map(l => l.date).sort().pop())}` : ''} · édité le ${new Date().toLocaleString('fr-FR')}</div></div>
     <img src="${esc(new URL('logo-clic-events.png', location.href).href)}" alt="Clic Events"></header>
   <div class="kpis">
-    <div class="kpi"><span class="muted">Coût total</span><b>${n(total)}</b><span class="muted">${deps.length} dépense${deps.length > 1 ? 's' : ''} · ${facts.length} facture${facts.length > 1 ? 's' : ''}</span></div>
+    <div class="kpi pl"><span class="muted">Recettes (TTC)</span><b>${totR ? n(totR) : '—'}</b><span class="muted">${recs.length ? `${recs.length} recette${recs.length > 1 ? 's' : ''}` : 'aucune recette saisie'}</span></div>
+    <div class="kpi pl"><span class="muted">Coût total</span><b>${n(total)}</b><span class="muted">${deps.length} dépense${deps.length > 1 ? 's' : ''} · ${facts.length} facture${facts.length > 1 ? 's' : ''}</span></div>
+    <div class="kpi pl"><span class="muted">Marge</span><b class="${totR ? (marge < 0 ? 'neg' : 'ok') : ''}">${totR ? n(marge) : '—'}</b><span class="muted">${totR ? Math.round(marge / totR * 100) + ' % des recettes' : 'saisis les recettes pour la calculer'}</span></div>
     <div class="kpi"><span class="muted">Budget</span><b>${budget ? n(budget) : '—'}</b>${budget ? `<span class="muted ${total > budget ? 'neg' : 'ok'}">${total > budget ? 'dépassé de ' + n(total - budget) : 'reste ' + n(budget - total)} (${Math.round(total / budget * 100)} %)</span>` : '<span class="muted">non renseigné</span>'}</div>
     <div class="kpi"><span class="muted">Avances données pour ce projet</span><b>${n(somme(avs))}</b><span class="muted">${avs.length} avance${avs.length > 1 ? 's' : ''}</span></div>
     <div class="kpi"><span class="muted">Factures : reste à payer</span><b class="${facts.some(f => et.get(f.id).reste > 0) ? 'neg' : ''}">${n(somme(facts, f => et.get(f.id).reste))}</b><span class="muted">payé ${n(somme(facts, f => et.get(f.id).paye))}</span></div>
   </div>
   ${attenteD.length || attenteF.length ? `<p class="muted">Encore à valider (non compté) : ${attenteD.length} dépense${attenteD.length > 1 ? 's' : ''} (${n(somme(attenteD))})${attenteF.length ? ` et ${attenteF.length} facture${attenteF.length > 1 ? 's' : ''} (${n(somme(attenteF))})` : ''}.</p>` : ''}
+  <h2>Compte de résultat (P&amp;L)</h2>
+  ${tableau(['', 'Montant DH', 'Part des recettes %'], [
+    `<tr><td>Recettes</td><td class="n">${n(totR)}</td><td class="n">${totR ? '100 %' : ''}</td></tr>`,
+    ...parCat.map(([k, v]) => `<tr><td>− ${esc(k)}</td><td class="n">${n(-v)}</td><td class="n">${totR ? Math.round(v / totR * 100) + ' %' : ''}</td></tr>`),
+    `<tr class="fort"><td>Total des coûts</td><td class="n">${n(-total)}</td><td class="n">${totR ? Math.round(total / totR * 100) + ' %' : ''}</td></tr>`,
+    `<tr class="fort"><td>Marge</td><td class="n ${marge < 0 ? 'neg' : 'ok'}">${n(marge)}</td><td class="n">${totR ? Math.round(marge / totR * 100) + ' %' : ''}</td></tr>`])}
+  <p class="muted">Recettes : montants TTC saisis dans la caisse. Coûts : dépenses validées et factures fournisseurs validées (payées ou non).</p>
+  ${recs.length ? `<h2>Recettes (${recs.length})</h2>` + tableau(['Date', 'Libellé', 'Note', 'Montant DH'],
+    recs.map(r => `<tr><td>${fmtDate(r.date_op)}</td><td dir="auto">${esc(r.libelle || '')}</td><td dir="auto">${esc(r.note || '')}</td><td class="n">${n(r.montant)}</td></tr>`),
+    `<tr><td colspan="3">Total</td><td class="n">${n(totR)}</td></tr>`) : ''}
   <div class="grid2"><div>${repartition('Par catégorie', parCat)}</div><div>${repartition('Par mois', parMois)}</div></div>
   ${repartition('Par intervenant / fournisseur', parQui)}
   ${facts.length ? `<h2>Factures fournisseurs (${facts.length})</h2>` + tableau(['Date', 'N°', 'Fournisseur', 'Catégorie', 'Montant DH', 'Payé DH', 'Reste DH'],
@@ -1357,6 +1415,7 @@ function bindView(){
     }
     if(t.closest('[data-rapport]')){ ouvrirRapport(); return; }
     const rp = t.closest('[data-rapport-projet]'); if(rp){ rapportProjet(rp.dataset.rapportProjet); return; }
+    const rc = t.closest('[data-recette-projet]'); if(rc){ openForm('recette', null, {project_id:rc.dataset.recetteProjet}); return; }
     if(t.id === 'rechercheFin'){ finRecherche(); return; }
     const fr = t.closest('[data-fsel-r]'); if(fr){ S.fsel = fr.dataset.fselR; setTab('fournisseurs'); return; }
     const im = t.closest('[data-zoom]'); if(im){ openJustif(im.dataset.zoom); return; }
@@ -1585,9 +1644,9 @@ async function enregistrerFourn(kind, id, fd, err){
 }
 function openForm(kind, id, override){
   const T = {alim:'caisse_alimentations', avance:'caisse_avances', depense:'caisse_depenses', ouvrier:'caisse_ouvriers', transfert:'caisse_transferts',
-    fournisseur:'caisse_fournisseurs', facture:'caisse_factures', paiement:'caisse_paiements'}[kind];
+    fournisseur:'caisse_fournisseurs', facture:'caisse_factures', paiement:'caisse_paiements', recette:'caisse_recettes'}[kind];
   const src = {alim:S.alims, avance:S.avances, depense:S.depenses, ouvrier:S.ouvriers, transfert:S.transferts,
-    fournisseur:S.fournisseurs, facture:S.factures, paiement:S.paiements}[kind];
+    fournisseur:S.fournisseurs, facture:S.factures, paiement:S.paiements, recette:S.recettes}[kind];
   if(!T) return;
   const cur = id ? {...(src.find(x => x.id === id) || {}), ...(override || {})} : {...(override || {})};
   if(id && !cur.id) return;
@@ -1596,7 +1655,8 @@ function openForm(kind, id, override){
   const enAttente = ['depense', 'transfert', 'facture', 'paiement'].includes(kind) && cur.statut === 'a_valider';
   // Mois arrêté : un mouvement en espèces de ce mois ne bouge plus (même pour le super admin, tant que le mois n'est pas rouvert).
   const clos = !!id && toucheCaisse(kind, cur) && moisClos(cur.date_op);
-  const editable = !clos && (kind === 'fournisseur' ? canWrite() : kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite());
+  // Recettes et fiches fournisseurs : la gestion les modifie (seul le super admin supprime).
+  const editable = !clos && (kind === 'fournisseur' || kind === 'recette' ? canWrite() : kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite());
   const verrou = id && kind !== 'ouvrier' && kind !== 'fournisseur' && !editable && canWrite() && !clos;
   const dis = editable ? '' : 'disabled';
   let title = '', body = '';
@@ -1606,6 +1666,13 @@ function openForm(kind, id, override){
     title = id ? 'Alimentation caisse' : 'Nouvelle alimentation caisse';
     body = `<div class="frow">${dateF}${montantF}</div><label class="f"><span>Origine</span><input type="text" name="origine" placeholder="ex. avance client Inwi, retrait banque" value="${esc(cur.origine || '')}" ${dis}></label>
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>`;
+  } else if(kind === 'recette'){
+    title = id ? 'Recette du projet' : 'Nouvelle recette';
+    body = `<label class="f"><span>Projet</span><select name="project_id" required ${dis}>${projOptions(cur.project_id, {tous:true})}</select></label>
+      <div class="frow">${dateF}<label class="f"><span>Montant TTC (DH)</span><input type="number" name="montant" min="0.01" step="0.01" inputmode="decimal" required value="${cur.montant ?? ''}" ${dis}></label></div>
+      <label class="f"><span>Libellé</span><input type="text" name="libelle" dir="auto" placeholder="ex. Facture client n° 2026-045, acompte 50 %" value="${esc(cur.libelle || '')}" ${dis}></label>
+      <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
+      <p class="muted small" style="margin:0">La recette compte dans le P&amp;L du projet (recettes − coûts). Elle ne touche pas la caisse en espèces.</p>`;
   } else if(kind === 'avance'){
     title = id ? 'Avance à un intervenant' : 'Nouvelle avance (تسبيق)';
     body = `<div class="frow">${dateF}${montantF}</div><label class="f"><span>Intervenant</span><select name="ouvrier_id" required ${dis}>${ouvOptions(cur.ouvrier_id)}</select></label>
@@ -1750,6 +1817,7 @@ function openForm(kind, id, override){
       if(!(row.montant > 0)){ err.textContent = 'Indique un montant supérieur à 0.'; return; }
     }
     if(kind === 'alim'){ row.origine = g('origine'); row.note = g('note'); }
+    if(kind === 'recette'){ row.project_id = g('project_id'); row.libelle = g('libelle'); row.note = g('note'); if(!row.project_id){ err.textContent = 'Choisis le projet.'; return; } }
     if(kind === 'transfert'){
       row.de_ouvrier_id = g('de_ouvrier_id'); row.vers_ouvrier_id = g('vers_ouvrier_id'); row.note = g('note');
       if(!row.de_ouvrier_id || !row.vers_ouvrier_id){ err.textContent = 'Choisis qui donne et qui reçoit.'; return; }
@@ -1788,7 +1856,7 @@ function openForm(kind, id, override){
     const r = id ? await S.sb.from(T).update(row).eq('id', id) : await S.sb.from(T).insert(row).select('id').single();
     if($('#dlgSave')) $('#dlgSave').disabled = false;
     if(r.error){ err.textContent = friendly(r.error); return; }
-    dlg.close(); await refresh(); setSync(kind === 'avance' && !id ? 'Avance enregistrée : l’intervenant la voit dans son application.' : 'Enregistré.');
+    dlg.close(); await refresh(); setSync(kind === 'avance' && !id ? 'Avance enregistrée : l’intervenant la voit dans son application.' : kind === 'recette' ? 'Recette enregistrée.' : 'Enregistré.');
   };
   if(!dlg.open) dlg.showModal();
   const first = form.querySelector('input:not([type=radio]):not([disabled]),select:not([disabled])'); if(first) first.focus();
@@ -1876,6 +1944,7 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_alimentations'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_messages'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_arretes'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'caisse_recettes'}, scheduleReload)
     .subscribe();
 })();
 })();
