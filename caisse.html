@@ -782,11 +782,11 @@ function viewProjets(){
 function viewOuvriers(){
   const so = new Map(S.soldes.map(s => [s.ouvrier_id, s]));
   return `<div class="head"><h2>Intervenants <span class="muted small">${S.ouvriers.length}</span></h2>${isSuper() ? '<div class="acts"><button class="btn primary" type="button" data-new="ouvrier">+ Intervenant</button></div>' : ''}</div>
-  ${S.ouvriers.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Nom</th><th>Téléphone</th><th>Application</th><th>État</th><th class="num">Solde en main</th><th>Note</th></tr></thead><tbody>
+  ${S.ouvriers.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Nom</th><th>Téléphone</th><th>Application</th><th>État</th><th class="num">Solde en main</th><th>Note</th><th></th></tr></thead><tbody>
   ${S.ouvriers.map(o => { const s = so.get(o.id) || {}; return `<tr class="${isSuper() ? 'row' : ''}" ${isSuper() ? `data-edit="ouvrier:${esc(o.id)}"` : ''}><td>${esc(o.nom)}</td><td class="mono">${esc(o.telephone || '—')}</td>
     <td>${o.app_token_hash ? `<span class="pill p-ok" title="Lien créé le ${esc(fmtDate((o.app_lien_cree || '').slice(0, 10)))}">Lien actif</span>` : '<span class="pill p-gray">Pas de lien</span>'}
       ${isSuper() && o.actif ? `<button class="btn sm" type="button" data-lien="${esc(o.id)}">📱 Lien</button>` : ''}</td>
-    <td>${o.actif ? '<span class="pill p-ok">Actif</span>' : '<span class="pill p-gray">Inactif</span>'}${o.peut_factures ? ' <span class="pill p-info" title="Peut envoyer des factures depuis l’application">🧾 Factures</span>' : ''}</td><td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="muted">${esc(o.note)}</td></tr>`; }).join('')}
+    <td>${o.actif ? '<span class="pill p-ok">Actif</span>' : '<span class="pill p-gray">Inactif</span>'}${o.peut_factures ? ' <span class="pill p-info" title="Peut envoyer des factures depuis l’application">🧾 Factures</span>' : ''}</td><td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="muted">${esc(o.note)}</td><td><button class="btn sm" type="button" data-releve="${esc(o.id)}">📄 Relevé</button></td></tr>`; }).join('')}
   </tbody></table></div><p class="muted small">Chaque intervenant déclare ses dépenses dans l’application, ouverte avec son lien personnel (« 📱 Lien »).${isSuper() ? '' : ' Seul un super admin peut ajouter ou modifier un intervenant et créer les liens.'}</p>`
   : `<div class="empty">Aucun intervenant enregistré.${isSuper() ? ' Ajoute ton équipe avec « + Intervenant ».' : ''}</div>`}`;
 }
@@ -1052,6 +1052,100 @@ function rapportMois(m){
   w.document.open(); w.document.write(html); w.document.close();
 }
 
+/* ---------- relevé de compte d'un intervenant (à enregistrer en PDF) ---------- */
+// Même calcul que la vue caisse_soldes_ouvriers : + avances, + transferts reçus validés,
+// − dépenses validées payées par lui, − transferts donnés validés, − paiements fournisseurs en espèces.
+function mouvementsOuvrier(id){
+  const l = [];
+  S.avances.filter(x => x.ouvrier_id === id).forEach(x => l.push({date:x.date_op, cree:x.created_at, quoi:'Avance reçue', detail:[x.project_id && projName(x.project_id), x.note].filter(Boolean).join(' · '), m:Number(x.montant)}));
+  S.depenses.filter(x => x.ouvrier_id === id && x.payeur === 'ouvrier' && x.statut === 'validee').forEach(x => l.push({date:x.date_op, cree:x.created_at, quoi:'Dépense · ' + catName(x.categorie_id), detail:[x.project_id && projName(x.project_id), x.libelle].filter(Boolean).join(' · '), m:-Number(x.montant || 0)}));
+  S.transferts.filter(x => x.statut === 'validee' && (x.de_ouvrier_id === id || x.vers_ouvrier_id === id)).forEach(x => { const donne = x.de_ouvrier_id === id;
+    l.push({date:x.date_op, cree:x.created_at, quoi:donne ? 'Transfert donné à ' + ouvName(x.vers_ouvrier_id) : 'Transfert reçu de ' + ouvName(x.de_ouvrier_id), detail:x.note || '', m:donne ? -Number(x.montant) : Number(x.montant)}); });
+  S.paiements.filter(x => x.ouvrier_id === id && x.payeur === 'ouvrier' && x.statut === 'validee').forEach(x => { const fa = factOf(x.facture_id);
+    l.push({date:x.date_op, cree:x.created_at, quoi:'Paiement fournisseur · ' + fourName(x.fournisseur_id), detail:[fa && 'facture n° ' + (fa.numero || '—'), fa && fa.project_id && projName(fa.project_id)].filter(Boolean).join(' · '), m:-Number(x.montant)}); });
+  return l.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.cree || '').localeCompare(b.cree || ''));
+}
+function ouvrirReleveOuvrier(id){
+  const o = S.ouvriers.find(x => x.id === id); if(!o) return;
+  const tous = mouvementsOuvrier(id), premier = tous.length ? tous[0].date : todayISO();
+  const cur = moisDe(todayISO()), mois = []; for(let m = cur, i = 0; i < 12; i++, m = moisPrecedent(m)) mois.push(m);
+  form.innerHTML = `<h3>📄 Relevé de compte · ${esc(o.nom)}</h3>
+    <label class="f"><span>Période</span><select name="periode">
+      <option value="tout">Depuis le début (${esc(fmtDate(premier))})</option>
+      ${mois.map(m => `<option value="${m}">${esc(nomMois(m))}${m === cur ? ' (en cours)' : ''}</option>`).join('')}
+      <option value="libre">Autre période…</option></select></label>
+    <div class="frow" id="rvLibre" hidden><label class="f"><span>Du</span><input type="date" name="du" value="${esc(monthStart())}"></label><label class="f"><span>Au</span><input type="date" name="au" value="${esc(todayISO())}"></label></div>
+    <p class="muted small" style="margin:0">Le relevé s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » pour le garder ou l'envoyer à l'intervenant.</p>
+    <p class="err" id="dlgErr" role="alert"></p>
+    <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le relevé</button></div>`;
+  form.oninput = null; form.onclick = null;
+  form.onchange = e => { if(e.target.name === 'periode') $('#rvLibre').hidden = e.target.value !== 'libre'; };
+  $('#dlgCancel').onclick = () => dlg.close();
+  form.onsubmit = e => {
+    e.preventDefault();
+    const p = form.periode.value, finMois = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+    let du = '', au = todayISO();
+    if(p === 'libre'){ du = form.du.value; au = form.au.value; if(!du || !au || du > au){ $('#dlgErr').textContent = 'Choisis une période valide.'; return; } }
+    else if(p !== 'tout'){ du = p + '-01'; au = finMois(p); }
+    dlg.close(); releveOuvrier(id, du, au);
+  };
+  if(!dlg.open) dlg.showModal();
+}
+function releveOuvrier(id, du, au){
+  const o = S.ouvriers.find(x => x.id === id); if(!o) return;
+  const tous = mouvementsOuvrier(id);
+  const avant = tous.filter(l => du && l.date < du), dans = tous.filter(l => (!du || l.date >= du) && l.date <= au);
+  const ouverture = avant.reduce((s, l) => s + l.m, 0);
+  let solde = ouverture;
+  const entrees = dans.filter(l => l.m > 0).reduce((s, l) => s + l.m, 0), sorties = -dans.filter(l => l.m < 0).reduce((s, l) => s + l.m, 0);
+  const attente = S.depenses.filter(x => x.ouvrier_id === id && x.payeur === 'ouvrier' && x.statut === 'a_valider' && (!du || x.date_op >= du) && x.date_op <= au);
+  const n = v => esc(dh(v));
+  const soldeTxt = v => v < 0 ? `<span class="neg">${n(-v)} dus par la société</span>` : n(v);
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Relevé · ${esc(o.nom)}</title>
+  <style>
+    @page{size:A4;margin:14mm}
+    body{font:12px/1.45 "Segoe UI",system-ui,sans-serif;color:#1C2321;margin:0}
+    header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2px solid #0F6B66;padding-bottom:8px;margin-bottom:14px}
+    header img{height:44px} h1{font-size:20px;margin:0} h2{font-size:14px;margin:18px 0 6px;color:#0F6B66}
+    .muted{color:#65706C;font-size:11px}
+    table{width:100%;border-collapse:collapse} tr{break-inside:avoid}
+    th{text-align:left;font-weight:600;color:#65706C;font-size:10.5px;border-bottom:1px solid #C9D1CE;padding:4px 6px}
+    td{padding:4px 6px;border-bottom:1px solid #E0E5E3;vertical-align:top} .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+    td[dir=auto]{unicode-bidi:plaintext} tr.fort td{font-weight:700;background:#F1F5F4}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px} .kpi{border:1px solid #E0E5E3;border-radius:8px;padding:8px 10px}
+    .kpi b{display:block;font-size:15px} .neg{color:#B3362A} .plus{color:#22663A}
+    .signature{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:36px} .signature div{border-top:1px solid #1C2321;padding-top:6px;color:#65706C;font-size:11px}
+    .imprimer{position:fixed;top:10px;right:10px;padding:8px 14px;border-radius:8px;border:0;background:#0F6B66;color:#fff;font-weight:600;cursor:pointer}
+    @media print{.imprimer{display:none}}
+    @media screen{body{padding:60px 16px 24px;max-width:1000px;margin:0 auto}}
+  </style></head><body>
+  <button class="imprimer" onclick="window.print()">Enregistrer en PDF / Imprimer</button>
+  <header><div><h1>Relevé de compte · ${esc(o.nom)}</h1>
+    <div class="muted">${du ? `Du ${fmtDate(du)}` : 'Depuis le début'} au ${fmtDate(au)}${o.telephone ? ' · ' + esc(o.telephone) : ''} · édité le ${new Date().toLocaleString('fr-FR')}</div></div>
+    <img src="${esc(new URL('logo-clic-events.png', location.href).href)}" alt="Clic Events"></header>
+  <div class="kpis">
+    <div class="kpi"><span class="muted">Solde au début</span><b>${soldeTxt(ouverture)}</b></div>
+    <div class="kpi"><span class="muted">Reçu (avances, transferts)</span><b class="plus">+${n(entrees)}</b></div>
+    <div class="kpi"><span class="muted">Dépensé et donné</span><b class="neg">−${n(sorties)}</b></div>
+    <div class="kpi"><span class="muted">Solde à la fin</span><b>${soldeTxt(ouverture + entrees - sorties)}</b></div>
+  </div>
+  <h2>Mouvements (${dans.length})</h2>
+  <table><thead><tr><th>Date</th><th>Opération</th><th>Détail</th><th class="n">Entrée DH</th><th class="n">Sortie DH</th><th class="n">Solde DH</th></tr></thead><tbody>
+    <tr class="fort"><td>${du ? fmtDate(du) : ''}</td><td colspan="4">Solde au début de la période</td><td class="n">${n(ouverture)}</td></tr>
+    ${dans.map(l => { solde += l.m; return `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.quoi)}</td><td dir="auto">${esc(l.detail)}</td><td class="n">${l.m > 0 ? n(l.m) : ''}</td><td class="n">${l.m < 0 ? n(-l.m) : ''}</td><td class="n ${solde < 0 ? 'neg' : ''}">${n(solde)}</td></tr>`; }).join('')}
+    <tr class="fort"><td>${fmtDate(au)}</td><td colspan="2">Solde à la fin de la période</td><td class="n">${n(entrees)}</td><td class="n">${n(sorties)}</td><td class="n ${solde < 0 ? 'neg' : ''}">${n(solde)}</td></tr>
+  </tbody></table>
+  <p class="muted">Un solde positif est l'argent de la caisse encore entre les mains de l'intervenant ; négatif, c'est la société qui lui doit cette somme.</p>
+  ${attente.length ? `<h2>Encore à valider (${attente.length}, non comptées)</h2><table><thead><tr><th>Date</th><th>Projet</th><th>Libellé</th><th class="n">Montant DH</th></tr></thead><tbody>
+    ${attente.map(d => `<tr><td>${fmtDate(d.date_op)}</td><td>${esc(d.project_id ? projName(d.project_id) : '—')}</td><td dir="auto">${esc(d.libelle || '')}</td><td class="n">${d.montant != null ? n(d.montant) : '?'}</td></tr>`).join('')}</tbody></table>` : ''}
+  <div class="signature"><div>Pour Clic Events</div><div>L'intervenant : ${esc(o.nom)}</div></div>
+  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));<\/script>
+  </body></html>`;
+  const w = window.open('', '_blank');
+  if(!w){ setSync('Le navigateur a bloqué l’ouverture du relevé : autorise les fenêtres pour ce site.', true); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
 /* ---------- rapport détaillé d'un projet (à enregistrer en PDF) ---------- */
 // Coût = dépenses validées (intervenants et paiements directs) + factures fournisseurs validées,
 // comme l'onglet Projets. Les lignes « à valider » sont listées à part, sans compter.
@@ -1273,6 +1367,7 @@ function bindView(){
       ra.disabled = true; await run(S.sb.from('caisse_arretes').update({statut:'rouvert'}).eq('id', a.id), 'Mois rouvert.'); return;
     }
     const ar = t.closest('[data-arreter]'); if(ar){ ouvrirArrete(ar.dataset.arreter || ''); return; }
+    const rv = t.closest('[data-releve]'); if(rv){ ouvrirReleveOuvrier(rv.dataset.releve); return; }
     const li = t.closest('[data-lien]'); if(li){ ouvrirLien(li.dataset.lien); return; }
     const nw = t.closest('[data-new]'); if(nw){ openForm(nw.dataset.new); return; }
     const j = t.closest('[data-justif]'); if(j){ openJustif(j.dataset.justif); return; }
