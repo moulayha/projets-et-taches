@@ -813,6 +813,34 @@ section.db .db-head h2 .n{font-family:var(--body);font-size:15px;font-weight:500
   .db-head > .tabs::-webkit-scrollbar{display:none}
   .btn{padding:7px 12px}
 }
+
+/* ---------- Boutons plus visibles (option B) : boutons secondaires teintés + icônes ---------- */
+.btn{background:color-mix(in srgb, var(--accent) 13%, var(--surface));color:color-mix(in srgb, var(--accent) 78%, var(--fg));border:1px solid color-mix(in srgb, var(--accent) 32%, var(--surface));font-weight:600;min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:hover{background:color-mix(in srgb, var(--accent) 21%, var(--surface));border-color:color-mix(in srgb, var(--accent) 45%, var(--surface))}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:color-mix(in srgb, var(--accent) 80%, #000)}
+.btn.primary:hover{filter:brightness(1.08);background:var(--accent)}
+.btn.danger{background:var(--surface);color:var(--danger);border-color:color-mix(in srgb, var(--danger) 45%, var(--line))}
+.btn.danger:hover{background:var(--p-red-bg)}
+.pacts .btn.danger[data-act="del"]{background:var(--danger);color:var(--surface);border-color:var(--danger)}
+.pacts .btn.danger[data-act="del"]:hover{background:var(--danger);filter:brightness(1.08)}
+.btn[disabled]{opacity:.55}
+/* la barre du haut (cloche, compte) reste neutre */
+.topbar .iconb{background:var(--surface);color:var(--fg);border-color:var(--line)}
+.topbar .iconb:hover{background:var(--hover)}
+/* icônes sur les actions courantes */
+#addP::before,#addT::before,#addM::before,#expP::before,#expT::before,#mypwdBtn::before,#logout::before,#shopM::before,#famM::before{content:"";width:15px;height:15px;flex:none;background:currentColor;-webkit-mask:var(--bi) center/contain no-repeat;mask:var(--bi) center/contain no-repeat}
+#addP,#addT,#addM{--bi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8 3v10M3 8h10'/%3E%3C/svg%3E")}
+#expP,#expT{--bi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.5v7.5M5 7l3 3 3-3M2.5 10.5v2.5h11v-2.5'/%3E%3C/svg%3E")}
+#mypwdBtn{--bi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='10' height='7' rx='1.5'/%3E%3Cpath d='M5.5 7V5a2.5 2.5 0 0 1 5 0v2'/%3E%3C/svg%3E")}
+#logout{--bi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2.5H3.5v11H6M10 5l3 3-3 3M13 8H6.5'/%3E%3C/svg%3E")}
+#shopM{--bi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2.5h2l1.5 8h7l1.5-5.5H4.6'/%3E%3Ccircle cx='6.5' cy='13' r='1'/%3E%3Ccircle cx='11.5' cy='13' r='1'/%3E%3C/svg%3E")}
+#famM{--bi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Crect x='2.5' y='2.5' width='4.5' height='4.5' rx='1'/%3E%3Crect x='9' y='2.5' width='4.5' height='4.5' rx='1'/%3E%3Crect x='2.5' y='9' width='4.5' height='4.5' rx='1'/%3E%3Crect x='9' y='9' width='4.5' height='4.5' rx='1'/%3E%3C/svg%3E")}
+.who-acts .btn::before{display:none}
+.who-acts .btn{min-width:0;padding:5px 6px}
+/* liens d'action : soulignés avec une flèche */
+.linkb{text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.linkb::after{content:" →"}
+@media (max-width:860px){ .btn{min-height:40px} }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
