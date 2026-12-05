@@ -196,6 +196,9 @@ mark{background:var(--warn-bg);color:inherit;border-radius:3px;padding:0 1px}
 .hbar .b{height:10px;background:var(--hover);border-radius:4px;overflow:hidden}
 .hbar .b i{display:block;height:100%;background:var(--accent);border-radius:0 4px 4px 0}
 .hbar .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--muted)}
+button.hbar{background:none;border:0;padding:3px 4px;margin:0 -4px;font:inherit;font-size:13px;color:inherit;text-align:left;cursor:pointer;border-radius:6px;width:calc(100% + 8px)}
+button.hbar:hover{background:var(--hover)}
+button.hbar .b i{background:var(--muted)}
 .seg.mini{display:inline-flex;font-size:12px}
 .seg.mini label{padding:2px 9px;white-space:nowrap}
 /* téléphone */
@@ -641,16 +644,21 @@ function viewGraphiques(){
   const parCat = new Map();
   c.filter(x => x.date >= depuis).forEach(x => parCat.set(x.cat || '', (parCat.get(x.cat || '') || 0) + x.montant));
   const cats = [...parCat.entries()].sort((a, b) => b[1] - a[1]);
-  const top = cats.slice(0, 8), autres = cats.slice(8).reduce((a, x) => a + x[1], 0);
-  if(autres) top.push(['__autres', autres]);
+  // 8 plus grosses catégories, le reste regroupé dans « Autres » : un clic sur « Autres » déplie le détail.
+  const reste = cats.slice(8), top = S.catTout ? cats.slice() : cats.slice(0, 8), autres = reste.reduce((a, x) => a + x[1], 0);
+  if(autres && !S.catTout) top.push(['__autres', autres]);
+  const nomCat = id => id ? catName(id) : 'Sans catégorie';
+  const detailAutres = reste.map(([id, v]) => `${nomCat(id)} : ${dh(v)}`).join('\n');
   const maxC = Math.max(...top.map(x => x[1]), 1), totC = cats.reduce((a, x) => a + x[1], 0);
   return `<div class="charts">
     <div class="chart"><h3>Coûts par mois <span class="muted small">12 derniers mois · dépenses + factures validées</span></h3>
       <div class="cols" role="img" aria-label="Coûts par mois sur 12 mois">${cols}</div>
       <div class="xlabels" aria-hidden="true">${mois.map(m => `<span>${court(m)}</span>`).join('')}</div></div>
     <div class="chart"><h3>Par catégorie <span class="seg mini" role="radiogroup" aria-label="Période">${Object.entries(per).map(([k, [, l]]) => `<label><input type="radio" name="statCat" value="${k}" ${S.statCat === k ? 'checked' : ''}>${l}</label>`).join('')}</span></h3>
-      ${top.length ? `<div class="hbars">${top.map(([id, v]) => `<div class="hbar" title="${esc(id === '__autres' ? 'Autres catégories' : catName(id))} : ${esc(dh(v))}"><span class="n">${esc(id === '__autres' ? 'Autres' : id ? catName(id) : 'Sans catégorie')}</span><span class="b"><i style="width:${(v / maxC * 100).toFixed(1)}%"></i></span><span class="v">${dhCourt(v)} · ${Math.round(v / totC * 100)} %</span></div>`).join('')}</div>
-        <p class="muted small" style="margin:10px 0 0">Total ${dh(totC)}</p>` : '<div class="empty">Aucun coût sur cette période.</div>'}</div>
+      ${top.length ? `<div class="hbars">${top.map(([id, v]) => id === '__autres'
+        ? `<button type="button" class="hbar autres" data-cat-tout="1" aria-expanded="false" title="${esc(`Autres catégories : ${dh(v)}\n${detailAutres}\n\nClique pour voir le détail`)}"><span class="n">Autres (${reste.length}) ▸</span><span class="b"><i style="width:${(v / maxC * 100).toFixed(1)}%"></i></span><span class="v">${dhCourt(v)} · ${Math.round(v / totC * 100)} %</span></button>`
+        : `<div class="hbar" title="${esc(nomCat(id))} : ${esc(dh(v))}"><span class="n">${esc(nomCat(id))}</span><span class="b"><i style="width:${(v / maxC * 100).toFixed(1)}%"></i></span><span class="v">${dhCourt(v)} · ${Math.round(v / totC * 100)} %</span></div>`).join('')}</div>
+        <p class="muted small" style="margin:10px 0 0">Total ${dh(totC)}${S.catTout && reste.length ? ` · <button class="linkbtn" type="button" data-cat-tout="0" aria-expanded="true">Regrouper les petites catégories dans « Autres »</button>` : reste.length ? ` · « Autres » : ${esc(reste.map(([id]) => nomCat(id)).join(', '))}` : ''}</p>` : '<div class="empty">Aucun coût sur cette période.</div>'}</div>
   </div>`;
 }
 
@@ -1497,6 +1505,7 @@ function bindView(){
     if(t.closest('[data-rapport]')){ ouvrirRapport(); return; }
     const rp = t.closest('[data-rapport-projet]'); if(rp){ rapportProjet(rp.dataset.rapportProjet); return; }
     const rc = t.closest('[data-recette-projet]'); if(rc){ openForm('recette', null, {project_id:rc.dataset.recetteProjet}); return; }
+    const ct = t.closest('[data-cat-tout]'); if(ct){ S.catTout = ct.dataset.catTout === '1'; render(); return; }
     if(t.id === 'rechercheFin'){ finRecherche(); return; }
     const fr = t.closest('[data-fsel-r]'); if(fr){ S.fsel = fr.dataset.fselR; setTab('fournisseurs'); return; }
     const im = t.closest('[data-zoom]'); if(im){ openJustif(im.dataset.zoom); return; }
