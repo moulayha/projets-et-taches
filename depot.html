@@ -188,7 +188,6 @@ body.inv .onglets{display:none}
   <nav class="onglets" role="tablist" aria-label="Commandes">
     <button type="button" role="tab" data-onglet="Réservé">À sortir<span class="n" id="n-Réservé"></span></button>
     <button type="button" role="tab" data-onglet="Sorti">À rentrer<span class="n" id="n-Sorti"></span></button>
-    <button type="button" role="tab" data-onglet="Retourné">Rentrées<span class="n" id="n-Retourné"></span></button>
   </nav>
 </header>
 <main id="liste"><p class="vide">Chargement…</p></main>
@@ -218,7 +217,7 @@ const m = location.hash.match(/t=([0-9a-f]{64})/);
 if(m){ LS.set('depot_jeton', m[1]); history.replaceState(null, '', location.pathname); }
 const JETON = LS.get('depot_jeton');
 
-const S = { moi:null, onglet:LS.get('depot_onglet') || 'Réservé', ouverte:null, attente:new Map(), saisie:new Map(), envoi:0 };
+const S = { moi:null, onglet:LS.get('depot_onglet') === 'Sorti' ? 'Sorti' : 'Réservé', ouverte:null, attente:new Map(), saisie:new Map(), envoi:0 };
 const CHAISE = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>';
 const numero = c => 'C-' + String(c.numero).padStart(4, '0');
 const jour = s => { const [y, mo, d] = s.split('-').map(Number); return new Date(y, mo - 1, d); };
@@ -356,13 +355,13 @@ function afficher(){
   majFab();
   if(S.mode) return;
   if(!S.moi) return;
-  ['Réservé', 'Sorti', 'Retourné'].forEach(o => { const n = parOnglet(o).length; $('#n-' + o).textContent = n || ''; });
+  ['Réservé', 'Sorti'].forEach(o => { const n = parOnglet(o).length; $('#n-' + o).textContent = n || ''; });
   document.querySelectorAll('[data-onglet]').forEach(b => b.setAttribute('aria-selected', b.dataset.onglet === S.onglet));
-  if(S.ouverte){ const c = S.moi.commandes.find(x => x.id === S.ouverte); if(c){ detail(c); return; } S.ouverte = null; }
+  if(S.ouverte){ const c = S.moi.commandes.find(x => x.id === S.ouverte); if(c && c.statut !== 'Retourné'){ detail(c); return; } S.ouverte = null; }   // rentrée : la commande quitte l'appli
   $('#detail').hidden = true; $('#bas').hidden = true; $('#liste').hidden = false;
   const cs = parOnglet(S.onglet);
   $('#liste').innerHTML = carteNotif() + (cs.length ? cs.map(carte).join('')
-    : `<p class="vide"><b>${S.onglet === 'Réservé' ? 'Rien à sortir' : S.onglet === 'Sorti' ? 'Rien à rentrer' : 'Aucun retour récent'}</b>${S.onglet === 'Retourné' ? 'Les commandes rentrées depuis 14 jours apparaissent ici.' : 'Les nouvelles commandes arriveront ici.'}</p>`);
+    : `<p class="vide"><b>${S.onglet === 'Réservé' ? 'Rien à sortir' : 'Rien à rentrer'}</b>${S.onglet === 'Réservé' ? 'Les nouvelles commandes arriveront ici.' : 'Les commandes sorties apparaissent ici jusqu’à leur retour.'}</p>`);
 }
 
 // ---------- détail : pointage ligne par ligne

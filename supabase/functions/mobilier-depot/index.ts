@@ -13,7 +13,7 @@
 // ses lignes sont sorties, « Retourné » quand toutes sont rentrées ; dépointer une ligne la fait reculer.
 //
 // Actions (POST ?action=…) :
-//   moi     → nom + commandes « Réservé », « Sorti » et « Retourné » depuis 14 jours (sans prix)
+//   moi     → nom + commandes « Réservé » et « Sorti » (sans prix) ; une commande rentrée quitte l'appli
 //   pointer → { ligne, etape: "sortie" | "retour", ok: boolean, qte } : pointe ou dépointe une ligne ;
 //             une sortie inférieure à la quantité commandée prévient le créateur du projet (alerteQuantite)
 //   inventaire        → l'inventaire en cours (ou null) + tous les articles avec leur stock théorique au dépôt
@@ -105,11 +105,10 @@ const err = (m: string) => { throw new Error(m); };
 // ---------------------------------------------------------------- moi
 
 async function moi(dep: Depot) {
-  const depuis = new Date(Date.now() - 14 * 864e5).toISOString();
   const { data: cmds, error } = await sb.from("mobilier_commandes")
     .select("id, numero, statut, debut, fin, notes, sortie_le, retour_le, project_id, task_id")
     .eq("lieu_id", dep.lieu)
-    .or(`statut.in.("Réservé","Sorti"),retour_le.gte.${depuis}`)
+    .in("statut", ["Réservé", "Sorti"])
     .order("debut");
   if (error) err(error.message);
   const ids = (cmds ?? []).map((c) => c.id);
