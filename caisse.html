@@ -605,7 +605,7 @@ function viewBord(){
   const nbVal = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length + S.factures.filter(f => f.statut === 'a_valider').length;
   const rows = S.soldes.filter(s => s.actif || Number(s.avances) || Number(s.depenses)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const ech = echeances(), urgentes = [...ech.retard, ...ech.bientot].sort((a, b) => a.echeance.localeCompare(b.echeance));
-  return `<div class="head"><h2>Tableau de bord</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport du mois</button></div>${addButtons()}</div>
+  return `<div class="head"><h2>Tableau de bord</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport de caisse</button></div>${addButtons()}</div>
   ${viewAlertes()}
   <div class="kpis">
     <div class="kpi"><div class="l">Caisse principale</div><div class="v ${Number(p.solde) < 0 ? 'neg' : ''}">${dh(p.solde)}</div>
@@ -995,7 +995,7 @@ function viewArretes(){
   // Mois avec des mouvements de caisse, du premier au mois en cours, pas encore clôturés.
   const dates = [...S.alims, ...S.avances].map(x => x.date_op).concat(S.depenses.filter(x => toucheCaisse('depense', x)).map(x => x.date_op), S.paiements.filter(x => toucheCaisse('paiement', x)).map(x => x.date_op)).filter(Boolean).sort();
   if(dates.length) for(let m = moisDe(dates[0]); m < cur; m = moisSuivant(m)) if(!S.arretes.some(a => moisDe(a.mois) === m && a.statut === 'cloture')) aFaire.push(m);
-  return `<div class="head"><h2>Arrêtés de caisse</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport du mois</button>${canWrite() ? '<button class="btn primary" type="button" data-arreter>🔒 Arrêter un mois</button>' : ''}</div></div>
+  return `<div class="head"><h2>Arrêtés de caisse</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport de caisse</button>${canWrite() ? '<button class="btn primary" type="button" data-arreter>🔒 Arrêter un mois</button>' : ''}</div></div>
   <p class="muted small" style="margin-top:-6px">En fin de mois, compte l’argent de la caisse : l’outil compare au solde calculé. Une fois le mois arrêté, ses mouvements en espèces (alimentations, avances, paiements directs et fournisseurs en espèces) ne peuvent plus être ajoutés, modifiés ni supprimés, même par le super admin, sauf s’il rouvre le mois.</p>
   ${aFaire.length ? `<div class="alertes"><div class="alerte bleu"><span aria-hidden="true">ℹ️</span><span>Pas encore arrêté : ${aFaire.map(m => canWrite() ? `<button class="linkbtn" type="button" data-arreter="${m}">${esc(nomMois(m))}</button>` : esc(nomMois(m))).join(', ')}.</span></div></div>` : ''}
   ${S.arretes.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Mois</th><th class="num">Solde calculé</th><th class="num">Argent compté</th><th class="num">Écart</th><th>État</th><th>Arrêté par</th><th>Note</th><th></th></tr></thead><tbody>
@@ -1096,21 +1096,48 @@ $('#recherche').addEventListener('keydown', e => { if(e.key === 'Escape') finRec
 $('#rechercheX').addEventListener('click', () => finRecherche());
 function finRecherche(){ $('#recherche').value = ''; $('#rechercheX').hidden = true; S.recherche = ''; render(); }
 
-/* ---------- rapport du mois (à enregistrer en PDF) ---------- */
+/* ---------- choix de la période des rapports : raccourcis + date de début et de fin ---------- */
+const finMoisISO = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+// tout : première date connue (ajoute « Depuis le début ») ; defaut : 'tout' ou un mois AAAA-MM.
+function champsPeriode({tout = '', defaut = ''} = {}){
+  const cur = moisDe(todayISO()), mois = []; for(let m = cur, i = 0; i < 12; i++, m = moisPrecedent(m)) mois.push(m);
+  const sel = defaut || (Number(todayISO().slice(8, 10)) < 10 ? mois[1] : cur);
+  const [du, au] = sel === 'tout' ? [tout, todayISO()] : [sel + '-01', finMoisISO(sel)];
+  return `<label class="f"><span>Période</span><select name="periode">
+      ${tout ? `<option value="tout" data-du="${esc(tout)}" data-au="${esc(todayISO())}" ${sel === 'tout' ? 'selected' : ''}>Depuis le début (${esc(fmtDate(tout))})</option>` : ''}
+      ${mois.map(m => `<option value="${m}" data-du="${m}-01" data-au="${finMoisISO(m)}" ${m === sel ? 'selected' : ''}>${esc(nomMois(m))}${m === cur ? ' (en cours)' : ''}</option>`).join('')}
+      <option value="libre">Dates au choix</option></select></label>
+    <div class="frow"><label class="f"><span>Date de début</span><input type="date" name="du" value="${esc(du)}" required></label><label class="f"><span>Date de fin</span><input type="date" name="au" value="${esc(au)}" required></label></div>`;
+}
+// À appeler dans form.onchange : un raccourci remplit les dates, une date modifiée passe en « Dates au choix ».
+function majPeriode(e){
+  const t = e.target, f = t.form; if(!f || !f.periode) return;
+  if(t.name === 'periode'){ const o = t.selectedOptions[0]; if(o && o.dataset.du){ f.du.value = o.dataset.du; f.au.value = o.dataset.au; } }
+  else if(t.name === 'du' || t.name === 'au') f.periode.value = 'libre';
+}
+// Renvoie {du, au, mois} (mois = AAAA-MM si la période est exactement un mois), ou null si les dates sont invalides.
+function lirePeriode(f){
+  const du = f.du.value, au = f.au.value; if(!du || !au || du > au) return null;
+  const m = du.slice(0, 7); return {du, au, mois:du.endsWith('-01') && au === finMoisISO(m) ? m : ''};
+}
+const premiereDate = l => l.map(x => x.date_op || x.date_facture || '').filter(Boolean).sort()[0] || todayISO();
+
+/* ---------- rapport de caisse sur une période (à enregistrer en PDF) ---------- */
 function ouvrirRapport(){
-  const cur = moisDe(todayISO()), choix = [];
-  for(let m = cur, i = 0; i < 12; i++, m = moisPrecedent(m)) choix.push(m);
-  form.innerHTML = `<h3>📄 Rapport du mois</h3>
-    <label class="f"><span>Mois</span><select name="mois">${choix.map((m, i) => `<option value="${m}" ${i === (Number(todayISO().slice(8, 10)) < 10 ? 1 : 0) ? 'selected' : ''}>${esc(nomMois(m))}${m === cur ? ' (en cours)' : ''}</option>`).join('')}</select></label>
-    <p class="muted small" style="margin:0">Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » dans la fenêtre d’impression.</p>
+  form.innerHTML = `<h3>📄 Rapport de caisse</h3>
+    ${champsPeriode({tout:premiereDate([...S.alims, ...S.avances, ...S.depenses, ...S.paiements, ...S.factures])})}
+    <p class="muted small" style="margin:0">Choisis un mois ou saisis la date de début et la date de fin. Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » dans la fenêtre d’impression.</p>
+    <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le rapport</button></div>`;
-  form.onchange = null; form.oninput = null; form.onclick = null;
+  form.oninput = null; form.onclick = null; form.onchange = majPeriode;
   $('#dlgCancel').onclick = () => dlg.close();
-  form.onsubmit = e => { e.preventDefault(); const m = form.mois.value; dlg.close(); rapportMois(m); };
+  form.onsubmit = e => { e.preventDefault(); const p = lirePeriode(form); if(!p){ $('#dlgErr').textContent = 'La date de début doit être avant la date de fin.'; return; } dlg.close(); rapportMois(p.mois, p.du, p.au); };
   if(!dlg.open) dlg.showModal();
 }
-function rapportMois(m){
-  const d0 = m + '-01', d1 = moisSuivant(m) + '-01', dans = d => d >= d0 && d < d1;
+function rapportMois(m, du, au){
+  if(!du){ du = m + '-01'; au = finMoisISO(m); }
+  const d0 = du, d1 = new Date(Date.parse(au) + 864e5).toISOString().slice(0, 10), dans = d => d >= d0 && d < d1;
+  const DM = m ? 'du mois' : 'de la période', CM = m ? 'ce mois' : 'cette période', titreP = m ? nomMois(m) : `du ${fmtDate(du)} au ${fmtDate(au)}`;
   const veille = new Date(Date.parse(d0) - 864e5).toISOString().slice(0, 10), finM = new Date(Date.parse(d1) - 864e5).toISOString().slice(0, 10);
   const somme = (l, f = x => Number(x.montant || 0)) => l.reduce((a, x) => a + f(x), 0);
   const alims = S.alims.filter(x => dans(x.date_op)), avs = S.avances.filter(x => dans(x.date_op));
@@ -1138,7 +1165,7 @@ function rapportMois(m){
   const attente = S.depenses.filter(x => x.statut === 'a_valider' && dans(x.date_op));
   const tr = (cells, cls = '') => `<tr class="${cls}">${cells.map((x, i) => `<td${i && typeof x === 'number' ? ' class="n"' : ''}>${typeof x === 'number' ? esc(dh(x)) : x}</td>`).join('')}</tr>`;
   const table = (head, rows, foot) => `<table><thead><tr>${head.map((h, i) => `<th${i && /DH|Montant|Solde|Reçu|Dépensé|Total|Payé|Reste/.test(h) ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table>`;
-  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Caisse Clic Event · ${esc(nomMois(m))}</title>
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Caisse Clic Event · ${esc(titreP)}</title>
   <style>
     @page{size:A4;margin:14mm}
     body{font:12px/1.45 "Segoe UI",system-ui,sans-serif;color:#1C2321;margin:0}
@@ -1156,35 +1183,35 @@ function rapportMois(m){
     @media screen{body{padding:60px 16px 24px;max-width:1000px;margin:0 auto}}
   </style></head><body>
   <button class="imprimer" onclick="window.print()">Enregistrer en PDF / Imprimer</button>
-  <header><div><h1>Rapport de caisse · ${esc(nomMois(m))}</h1><div class="muted">Du ${fmtDate(d0)} au ${fmtDate(finM)} · édité le ${new Date().toLocaleString('fr-FR')}</div></div><img src="${esc(new URL('logo-clic-events.png', location.href).href)}" alt="Clic Events"></header>
+  <header><div><h1>Rapport de caisse · ${esc(titreP)}</h1><div class="muted">Du ${fmtDate(d0)} au ${fmtDate(finM)} · édité le ${new Date().toLocaleString('fr-FR')}</div></div><img src="${esc(new URL('logo-clic-events.png', location.href).href)}" alt="Clic Events"></header>
   <div class="kpis">
-    <div class="kpi"><span class="muted">Caisse au début du mois</span><b>${esc(dh(debut))}</b></div>
-    <div class="kpi"><span class="muted">Caisse à la fin du mois</span><b class="${fin < 0 ? 'neg' : ''}">${esc(dh(fin))}</b></div>
-    <div class="kpi"><span class="muted">Coût du mois (dépenses + factures)</span><b>${esc(dh(totC))}</b></div>
+    <div class="kpi"><span class="muted">Caisse au début ${DM}</span><b>${esc(dh(debut))}</b></div>
+    <div class="kpi"><span class="muted">Caisse à la fin ${DM}</span><b class="${fin < 0 ? 'neg' : ''}">${esc(dh(fin))}</b></div>
+    <div class="kpi"><span class="muted">Coût ${DM} (dépenses + factures)</span><b>${esc(dh(totC))}</b></div>
   </div>
   <h2>Caisse principale (espèces)</h2>
-  ${table(['', 'Montant DH'], [tr(['Solde au début du mois', debut]), tr(['+ Alimentations (' + alims.length + ')', somme(alims)]), tr(['− Avances aux intervenants (' + avs.length + ')', -somme(avs)]),
-    tr(['− Paiements directs en espèces (' + depDirEsp.length + ')', -somme(depDirEsp)]), tr(['− Paiements fournisseurs en espèces (' + payEsp.length + ')', -somme(payEsp)]), tr(['Solde à la fin du mois', fin], 'fort')])}
-  <div class="muted">${arr ? `Arrêté ${arr.statut === 'cloture' ? 'clôturé' : 'rouvert'} : argent compté ${esc(dh(arr.solde_compte))}, écart ${esc(dh(arr.ecart))}${arr.note ? ' (' + esc(arr.note) + ')' : ''}.` : 'Mois non arrêté.'}
+  ${table(['', 'Montant DH'], [tr(['Solde au début ' + DM, debut]), tr(['+ Alimentations (' + alims.length + ')', somme(alims)]), tr(['− Avances aux intervenants (' + avs.length + ')', -somme(avs)]),
+    tr(['− Paiements directs en espèces (' + depDirEsp.length + ')', -somme(depDirEsp)]), tr(['− Paiements fournisseurs en espèces (' + payEsp.length + ')', -somme(payEsp)]), tr(['Solde à la fin ' + DM, fin], 'fort')])}
+  <div class="muted">${arr ? `Arrêté ${arr.statut === 'cloture' ? 'clôturé' : 'rouvert'} : argent compté ${esc(dh(arr.solde_compte))}, écart ${esc(dh(arr.ecart))}${arr.note ? ' (' + esc(arr.note) + ')' : ''}.` : (m ? 'Mois non arrêté.' : 'Période libre : les arrêtés se font par mois entier.')}
     ${horsCaisse.length ? ` Hors caisse : ${esc(dh(somme(horsCaisse)))} payés par chèque ou virement (${horsCaisse.length}).` : ''}</div>
   <h2>Coût par projet</h2>
-  ${parProjet.length ? table(['Projet', 'Montant DH', '%'], parProjet.map(([p, v]) => tr([esc(p ? projName(p) : 'Sans projet'), v, `<span class="n">${Math.round(v / totC * 100)} %</span>`])), tr(['Total', totC, ''])) : '<p class="muted">Aucun coût ce mois.</p>'}
+  ${parProjet.length ? table(['Projet', 'Montant DH', '%'], parProjet.map(([p, v]) => tr([esc(p ? projName(p) : 'Sans projet'), v, `<span class="n">${Math.round(v / totC * 100)} %</span>`])), tr(['Total', totC, ''])) : '<p class="muted">Aucun coût sur ' + CM + '.</p>'}
   ${(() => { // P&L du mois : recettes datées du mois face aux coûts du mois, par projet.
     const recM = S.recettes.filter(r => dans(r.date_op)); if(!recM.length) return '';
     const g = new Map(); const get = id => { if(!g.has(id)) g.set(id, {r:0, c:0}); return g.get(id); };
     recM.forEach(r => { get(r.project_id).r += Number(r.montant); });
     c.forEach(x => { get(x.projet || '').c += x.montant; });
     const l = [...g.entries()].sort((a, b) => b[1].r - a[1].r || b[1].c - a[1].c), tR = somme(recM);
-    return `<h2>Recettes et marge du mois</h2>` + table(['Projet', 'Recettes DH', 'Coûts DH', 'Marge DH'],
+    return `<h2>Recettes et marge ${DM}</h2>` + table(['Projet', 'Recettes DH', 'Coûts DH', 'Marge DH'],
       l.map(([p, v]) => tr([esc(p ? projName(p) : 'Sans projet'), v.r, v.c, v.r - v.c])), tr(['Total', tR, totC, tR - totC]))
-      + '<div class="muted">Recettes et coûts datés de ce mois. Pour la marge complète d’un projet sur plusieurs mois, ouvre son rapport détaillé.</div>'; })()}
+      + '<div class="muted">Recettes et coûts datés de ' + CM + '. Pour la marge complète d’un projet sur plusieurs mois, ouvre son rapport détaillé.</div>'; })()}
   <h2>Coût par catégorie</h2>
-  ${parCat.length ? table(['Catégorie', 'Montant DH', '%'], parCat.map(([k, v]) => tr([esc(k ? catName(k) : 'Sans catégorie'), v, `<span class="n">${Math.round(v / totC * 100)} %</span>`])), tr(['Total', totC, ''])) : '<p class="muted">Aucun coût ce mois.</p>'}
+  ${parCat.length ? table(['Catégorie', 'Montant DH', '%'], parCat.map(([k, v]) => tr([esc(k ? catName(k) : 'Sans catégorie'), v, `<span class="n">${Math.round(v / totC * 100)} %</span>`])), tr(['Total', totC, ''])) : '<p class="muted">Aucun coût sur ' + CM + '.</p>'}
   <h2>Intervenants</h2>
-  ${ouvs.length ? table(['Intervenant', 'Reçu (avances) DH', 'Dépensé DH', 'Solde fin de mois DH'], ouvs.map(x => tr([esc(x.o.nom), x.av, x.dep, x.fin]))) : '<p class="muted">Aucun mouvement.</p>'}
-  ${attente.length ? `<div class="muted">${attente.length} dépense${attente.length > 1 ? 's' : ''} de ce mois encore à valider (${esc(dh(somme(attente)))}) : non comptée${attente.length > 1 ? 's' : ''}.</div>` : ''}
+  ${ouvs.length ? table(['Intervenant', 'Reçu (avances) DH', 'Dépensé DH', (m ? 'Solde fin de mois DH' : 'Solde fin de période DH')], ouvs.map(x => tr([esc(x.o.nom), x.av, x.dep, x.fin]))) : '<p class="muted">Aucun mouvement.</p>'}
+  ${attente.length ? `<div class="muted">${attente.length} dépense${attente.length > 1 ? 's' : ''} de ${CM} encore à valider (${esc(dh(somme(attente)))}) : non comptée${attente.length > 1 ? 's' : ''}.</div>` : ''}
   <h2>Fournisseurs</h2>
-  ${table(['', 'Montant DH'], [tr(['Factures du mois (' + factsM.length + ')', somme(factsM)]), tr(['Paiements du mois (' + paysM.length + ')', somme(paysM)]),
+  ${table(['', 'Montant DH'], [tr(['Factures ' + DM + ' (' + factsM.length + ')', somme(factsM)]), tr(['Paiements ' + DM + ' (' + paysM.length + ')', somme(paysM)]),
     tr([`Reste à payer à ce jour (${ech.aPayer.length} facture${ech.aPayer.length > 1 ? 's' : ''}${ech.retard.length ? ', dont ' + ech.retard.length + ' en retard' : ''})`, ech.total], 'fort')])}
   ${ch.length ? `<h2>Chèques sans numéro (${ch.length})</h2>${table(['Date', 'Bénéficiaire', 'Montant DH'], ch.map(x => tr([fmtDate(x.date_op), esc(x.fournisseur_id ? fourName(x.fournisseur_id) : (x.libelle || 'Paiement direct')), Number(x.montant || 0)])))}` : ''}
   <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));<\/script>
@@ -1210,26 +1237,18 @@ function mouvementsOuvrier(id){
 function ouvrirReleveOuvrier(id){
   const o = S.ouvriers.find(x => x.id === id); if(!o) return;
   const tous = mouvementsOuvrier(id), premier = tous.length ? tous[0].date : todayISO();
-  const cur = moisDe(todayISO()), mois = []; for(let m = cur, i = 0; i < 12; i++, m = moisPrecedent(m)) mois.push(m);
   form.innerHTML = `<h3>📄 Relevé de compte · ${esc(o.nom)}</h3>
-    <label class="f"><span>Période</span><select name="periode">
-      <option value="tout">Depuis le début (${esc(fmtDate(premier))})</option>
-      ${mois.map(m => `<option value="${m}">${esc(nomMois(m))}${m === cur ? ' (en cours)' : ''}</option>`).join('')}
-      <option value="libre">Autre période…</option></select></label>
-    <div class="frow" id="rvLibre" hidden><label class="f"><span>Du</span><input type="date" name="du" value="${esc(monthStart())}"></label><label class="f"><span>Au</span><input type="date" name="au" value="${esc(todayISO())}"></label></div>
-    <p class="muted small" style="margin:0">Le relevé s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » pour le garder ou l'envoyer à l'intervenant.</p>
+    ${champsPeriode({tout:premier, defaut:'tout'})}
+    <p class="muted small" style="margin:0">Choisis un raccourci ou saisis la date de début et la date de fin. Le relevé s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » pour le garder ou l'envoyer à l'intervenant.</p>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le relevé</button></div>`;
   form.oninput = null; form.onclick = null;
-  form.onchange = e => { if(e.target.name === 'periode') $('#rvLibre').hidden = e.target.value !== 'libre'; };
+  form.onchange = majPeriode;
   $('#dlgCancel').onclick = () => dlg.close();
   form.onsubmit = e => {
     e.preventDefault();
-    const p = form.periode.value, finMois = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
-    let du = '', au = todayISO();
-    if(p === 'libre'){ du = form.du.value; au = form.au.value; if(!du || !au || du > au){ $('#dlgErr').textContent = 'Choisis une période valide.'; return; } }
-    else if(p !== 'tout'){ du = p + '-01'; au = finMois(p); }
-    dlg.close(); releveOuvrier(id, du, au);
+    const p = lirePeriode(form); if(!p){ $('#dlgErr').textContent = 'La date de début doit être avant la date de fin.'; return; }
+    dlg.close(); releveOuvrier(id, p.du, p.au);
   };
   if(!dlg.open) dlg.showModal();
 }
@@ -1292,30 +1311,22 @@ function releveOuvrier(id, du, au){
 // Frais = dépenses validées payées par l'intervenant + paiements fournisseurs qu'il a réglés.
 // Solde = même calcul que le relevé : négatif, la société lui doit la somme ; positif, il garde de l'argent de la caisse.
 function ouvrirDefraiement(){
-  const cur = moisDe(todayISO()), mois = []; for(let m = cur, i = 0; i < 12; i++, m = moisPrecedent(m)) mois.push(m);
   const ouvs = S.ouvriers.slice().sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr'));
   form.innerHTML = `<h3>📄 Rapport de défraiement</h3>
     <label class="f"><span>Intervenant</span><select name="ouv"><option value="">Tous les intervenants (ceux qui ont des mouvements)</option>
       ${ouvs.map(o => `<option value="${esc(o.id)}">${esc(o.nom)}${o.actif ? '' : ' (inactif)'}</option>`).join('')}</select></label>
-    <label class="f"><span>Période</span><select name="periode">
-      ${mois.map((m, i) => `<option value="${m}" ${i === (Number(todayISO().slice(8, 10)) < 10 ? 1 : 0) ? 'selected' : ''}>${esc(nomMois(m))}${m === cur ? ' (en cours)' : ''}</option>`).join('')}
-      <option value="tout">Depuis le début</option>
-      <option value="libre">Autre période…</option></select></label>
-    <div class="frow" id="dfLibre" hidden><label class="f"><span>Du</span><input type="date" name="du" value="${esc(monthStart())}"></label><label class="f"><span>Au</span><input type="date" name="au" value="${esc(todayISO())}"></label></div>
-    <p class="muted small" style="margin:0">Pour chaque intervenant : avances reçues, frais engagés (par projet, par catégorie, en détail) et somme à lui rembourser ou à restituer. Le rapport s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
+    ${champsPeriode({tout:premiereDate([...S.avances, ...S.depenses.filter(x => x.payeur === 'ouvrier'), ...S.transferts, ...S.paiements.filter(x => x.payeur === 'ouvrier')])})}
+    <p class="muted small" style="margin:0">Choisis un mois ou saisis la date de début et la date de fin. Pour chaque intervenant : avances reçues, frais engagés (par projet, par catégorie, en détail) et somme à lui rembourser ou à restituer. Le rapport s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le rapport</button></div>`;
   form.oninput = null; form.onclick = null;
-  form.onchange = e => { if(e.target.name === 'periode') $('#dfLibre').hidden = e.target.value !== 'libre'; };
+  form.onchange = majPeriode;
   $('#dlgCancel').onclick = () => dlg.close();
   form.onsubmit = e => {
     e.preventDefault();
-    const p = form.periode.value, finMois = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
-    let du = '', au = todayISO();
-    if(p === 'libre'){ du = form.du.value; au = form.au.value; if(!du || !au || du > au){ $('#dlgErr').textContent = 'Choisis une période valide.'; return; } }
-    else if(p !== 'tout'){ du = p + '-01'; au = finMois(p); }
+    const p = lirePeriode(form); if(!p){ $('#dlgErr').textContent = 'La date de début doit être avant la date de fin.'; return; }
     const ids = form.ouv.value ? [form.ouv.value] : ouvs.map(o => o.id);
-    dlg.close(); rapportDefraiement(ids, du, au, !form.ouv.value);
+    dlg.close(); rapportDefraiement(ids, p.du, p.au, !form.ouv.value);
   };
   if(!dlg.open) dlg.showModal();
 }
@@ -1395,18 +1406,36 @@ function rapportDefraiement(ids, du, au, tous){
 /* ---------- rapport détaillé d'un projet (à enregistrer en PDF) ---------- */
 // Coût = dépenses validées (intervenants et paiements directs) + factures fournisseurs validées,
 // comme l'onglet Projets. Les lignes « à valider » sont listées à part, sans compter.
-function rapportProjet(pid){
+function ouvrirRapportProjet(pid){
+  const p = S.projets.get(pid) || {};
+  const tout = premiereDate([...S.depenses, ...S.factures, ...S.avances, ...S.recettes].filter(x => x.project_id === pid));
+  form.innerHTML = `<h3>📄 Rapport du projet · ${esc((p.name || 'Projet').trim())}</h3>
+    ${champsPeriode({tout, defaut:'tout'})}
+    <p class="muted small" style="margin:0">« Depuis le début » donne le projet complet. Avec des dates, seuls les recettes, dépenses, factures et avances datées dans la période sont comptées. Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
+    <p class="err" id="dlgErr" role="alert"></p>
+    <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le rapport</button></div>`;
+  form.oninput = null; form.onclick = null; form.onchange = majPeriode;
+  $('#dlgCancel').onclick = () => dlg.close();
+  form.onsubmit = e => {
+    e.preventDefault();
+    const r = lirePeriode(form); if(!r){ $('#dlgErr').textContent = 'La date de début doit être avant la date de fin.'; return; }
+    dlg.close(); form.periode.value === 'tout' ? rapportProjet(pid) : rapportProjet(pid, r.du, r.au);
+  };
+  if(!dlg.open) dlg.showModal();
+}
+function rapportProjet(pid, du = '', au = ''){
   const p = S.projets.get(pid) || {}, a = S.actifs.find(y => y.id === pid) || {};
   const budget = a.budget != null && Number(a.budget) > 0 ? Number(a.budget) : null;
   const somme = (l, f = x => Number(x.montant || 0)) => l.reduce((s, x) => s + f(x), 0);
-  const deps = S.depenses.filter(d => d.project_id === pid && d.statut === 'validee').sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
-  const facts = S.factures.filter(f => f.project_id === pid && f.statut === 'validee').sort((x, y) => (x.date_facture || '').localeCompare(y.date_facture || ''));
-  const attenteD = S.depenses.filter(d => d.project_id === pid && d.statut === 'a_valider');
-  const attenteF = S.factures.filter(f => f.project_id === pid && f.statut === 'a_valider');
-  const avs = S.avances.filter(x => x.project_id === pid).sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
+  const dansP = d => !du || (d >= du && d <= au);
+  const deps = S.depenses.filter(d => d.project_id === pid && d.statut === 'validee' && dansP(d.date_op)).sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
+  const facts = S.factures.filter(f => f.project_id === pid && f.statut === 'validee' && dansP(f.date_facture)).sort((x, y) => (x.date_facture || '').localeCompare(y.date_facture || ''));
+  const attenteD = S.depenses.filter(d => d.project_id === pid && d.statut === 'a_valider' && dansP(d.date_op));
+  const attenteF = S.factures.filter(f => f.project_id === pid && f.statut === 'a_valider' && dansP(f.date_facture));
+  const avs = S.avances.filter(x => x.project_id === pid && dansP(x.date_op)).sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
   const et = etatFactures();
   const totD = somme(deps), totF = somme(facts), total = totD + totF;
-  const recs = S.recettes.filter(r => r.project_id === pid).sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
+  const recs = S.recettes.filter(r => r.project_id === pid && dansP(r.date_op)).sort((x, y) => (x.date_op || '').localeCompare(y.date_op || ''));
   const totR = somme(recs), marge = totR - total;
   const lignes = [...deps.map(d => ({date:d.date_op, cat:d.categorie_id, m:Number(d.montant || 0), qui:d.payeur === 'direct' ? 'Paiement direct' : ouvName(d.ouvrier_id)})),
     ...facts.map(f => ({date:f.date_facture, cat:f.categorie_id, m:Number(f.montant || 0), qui:'Fournisseur · ' + fourName(f.fournisseur_id)}))];
@@ -1442,13 +1471,13 @@ function rapportProjet(pid){
   </style></head><body>
   <button class="imprimer" onclick="window.print()">Enregistrer en PDF / Imprimer</button>
   <header><div><h1>Rapport du projet · ${esc((p.name || 'Projet').trim())}</h1>
-    <div class="muted">${esc([p.code, p.client, p.status].filter(Boolean).join(' · '))}${lignes.length ? ` · du ${fmtDate(lignes.map(l => l.date).sort()[0])} au ${fmtDate(lignes.map(l => l.date).sort().pop())}` : ''} · édité le ${new Date().toLocaleString('fr-FR')}</div></div>
+    <div class="muted">${esc([p.code, p.client, p.status].filter(Boolean).join(' · '))}${du ? ` · période du ${fmtDate(du)} au ${fmtDate(au)}` : lignes.length ? ` · du ${fmtDate(lignes.map(l => l.date).sort()[0])} au ${fmtDate(lignes.map(l => l.date).sort().pop())}` : ''} · édité le ${new Date().toLocaleString('fr-FR')}</div></div>
     <img src="${esc(new URL('logo-clic-events.png', location.href).href)}" alt="Clic Events"></header>
   <div class="kpis">
     <div class="kpi pl"><span class="muted">Recettes (TTC)</span><b>${totR ? n(totR) : '—'}</b><span class="muted">${recs.length ? `${recs.length} recette${recs.length > 1 ? 's' : ''}` : 'aucune recette saisie'}</span></div>
     <div class="kpi pl"><span class="muted">Coût total</span><b>${n(total)}</b><span class="muted">${deps.length} dépense${deps.length > 1 ? 's' : ''} · ${facts.length} facture${facts.length > 1 ? 's' : ''}</span></div>
     <div class="kpi pl"><span class="muted">Marge</span><b class="${totR ? (marge < 0 ? 'neg' : 'ok') : ''}">${totR ? n(marge) : '—'}</b><span class="muted">${totR ? Math.round(marge / totR * 100) + ' % des recettes' : 'saisis les recettes pour la calculer'}</span></div>
-    <div class="kpi"><span class="muted">Budget</span><b>${budget ? n(budget) : '—'}</b>${budget ? `<span class="muted ${total > budget ? 'neg' : 'ok'}">${total > budget ? 'dépassé de ' + n(total - budget) : 'reste ' + n(budget - total)} (${Math.round(total / budget * 100)} %)</span>` : '<span class="muted">non renseigné</span>'}</div>
+    <div class="kpi"><span class="muted">Budget${du ? " (face au coût de la période)" : ""}</span><b>${budget ? n(budget) : '—'}</b>${budget ? `<span class="muted ${total > budget ? 'neg' : 'ok'}">${total > budget ? 'dépassé de ' + n(total - budget) : 'reste ' + n(budget - total)} (${Math.round(total / budget * 100)} %)</span>` : '<span class="muted">non renseigné</span>'}</div>
     <div class="kpi"><span class="muted">Avances données pour ce projet</span><b>${n(somme(avs))}</b><span class="muted">${avs.length} avance${avs.length > 1 ? 's' : ''}</span></div>
     <div class="kpi"><span class="muted">Factures : reste à payer</span><b class="${facts.some(f => et.get(f.id).reste > 0) ? 'neg' : ''}">${n(somme(facts, f => et.get(f.id).reste))}</b><span class="muted">payé ${n(somme(facts, f => et.get(f.id).paye))}</span></div>
   </div>
@@ -1618,7 +1647,7 @@ function bindView(){
       return;
     }
     if(t.closest('[data-rapport]')){ ouvrirRapport(); return; }
-    const rp = t.closest('[data-rapport-projet]'); if(rp){ rapportProjet(rp.dataset.rapportProjet); return; }
+    const rp = t.closest('[data-rapport-projet]'); if(rp){ ouvrirRapportProjet(rp.dataset.rapportProjet); return; }
     const rc = t.closest('[data-recette-projet]'); if(rc){ openForm('recette', null, {project_id:rc.dataset.recetteProjet}); return; }
     const ct = t.closest('[data-cat-tout]'); if(ct){ S.catTout = ct.dataset.catTout === '1'; render(); return; }
     if(t.id === 'rechercheFin'){ finRecherche(); return; }
