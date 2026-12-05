@@ -2483,7 +2483,7 @@ document.addEventListener('drop', e => {
 // La base refuse une réservation qui dépasse le stock (trigger mobilier_controle_stock) : l'interface prévient avant.
 const MSTAT = [{n:'Réservé',c:'blue'},{n:'Sorti',c:'purple'},{n:'Retourné',c:'green'}];
 const MVIEWS = [['catalogue','Catalogue'],['reservations','Réservations'],['planning','Planning'],['inventaire','Inventaire'],['alertes','Alertes'],['tarifs','Tarifs']];
-const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées'],['toutes','Toutes']];
+const MRESF = [['avenir','En cours et à venir'],['reserve','À sortir (réservées)'],['sortis','Sorties (à rentrer)'],['retour','Retournées (historique)']];
 const MBUCKET = 'mobilier-photos';
 S.mArt = new Map(); S.mRes = new Map(); S.mCmd = new Map(); S.mInv = new Map(); S.mInvL = new Map(); S.mProp = new Map(); S.mLoaded = false; S.mLd = 0; S.mErr = null; S.mNotif = new Map(); S.mNotifOk = false; S.mPush = 'off'; S.mAOuvrir = null; S.mFamO = new Map();
 // Plusieurs dépôts : mobilier_lieux (liste), mobilier_stock (quantité par article et par dépôt), mobilier_transferts
@@ -3032,7 +3032,10 @@ function mSection(kind, it){
   const can = canEditM() && !it.archivedAt;
   const btn = !can ? '' : kind === 't' && !it.project ? '<p class="muted small">Rattache la tâche à un projet pour réserver du mobilier.</p>'
     : `<div><button class="btn mbtn" type="button" data-mact="newres">+ Réserver du mobilier</button></div>`;
-  return `<div class="sect"><h3>Mobilier réservé${cs.length ? ` <span class="mono">· ${plural(cs.length, 'commande')} · ${esc(fmtDH(mt))}</span>` : ''}</h3><div class="mcmds">${cs.map(c => mCmdRow(c, false)).join('') || '<span class="muted">Aucun mobilier réservé.</span>'}</div>${btn}</div>`;
+  // les commandes retournées sortent de la liste (repliées dans « Retournées » pour l'historique)
+  const enCours = cs.filter(c => c.statut !== 'Retourné'), ret = cs.filter(c => c.statut === 'Retourné').sort((a, b) => b.fin.localeCompare(a.fin));
+  return `<div class="sect"><h3>Mobilier réservé${cs.length ? ` <span class="mono">· ${plural(cs.length, 'commande')} · ${esc(fmtDH(mt))}</span>` : ''}</h3><div class="mcmds">${enCours.map(c => mCmdRow(c, false)).join('') || `<span class="muted">${ret.length ? 'Aucune réservation en cours.' : 'Aucun mobilier réservé.'}</span>`}</div>
+    ${ret.length ? `<details class="mpast"><summary class="muted">Retournées (${ret.length})</summary><div class="mcmds">${ret.map(c => mCmdRow(c, false)).join('')}</div></details>` : ''}${btn}</div>`;
 }
 function mRenderPanel(){
   panel.classList.remove('wide'); S.panelDirty = false;
