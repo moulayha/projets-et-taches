@@ -130,7 +130,8 @@ body.inv .onglets{display:none}
 .bande button[aria-pressed="true"] .im{border-color:var(--accent)}
 .bande button[aria-pressed="true"]::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px;background:var(--accent)}
 .grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px;grid-auto-rows:1fr}
-.produit{display:flex;flex-direction:column;text-align:left}
+.produit{display:flex;flex-direction:column;text-align:left;padding:0}
+.produit.fait{border-top:0;color:inherit;font-size:inherit}
 .produit .im{position:relative;width:100%;aspect-ratio:1;border-radius:14px;background:#fff;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;color:var(--muted)}
 .produit .im img{width:100%;height:100%;object-fit:contain;padding:4px}
 .produit .theo{position:absolute;left:4px;top:4px;background:rgba(28,35,33,.85);color:#fff;font-size:12px;font-weight:800;border-radius:8px;padding:3px 7px}
@@ -174,6 +175,17 @@ body.inv .onglets{display:none}
 .notif.bloq{background:var(--warn-bg);color:var(--warn);font-weight:600}
 .reseau{position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:14;background:var(--blue);color:#fff;border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 .reseau.off{background:#7A4E1A}
+/* nouvelle sortie */
+.nouvsortie{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:12px;padding:14px;border-radius:16px;border:2px dashed var(--ok);color:var(--ok);background:var(--surface);font-weight:800;font-size:16.5px}
+.etape{margin:18px 2px 8px;font-size:16px}
+.choisi{display:flex;align-items:center;gap:12px;background:var(--ok-bg);border:1px solid color-mix(in srgb, var(--ok) 35%, var(--line));border-radius:14px;padding:12px 14px}
+.choisi > div{flex:1;min-width:0}
+.choisi .lien{padding:0;font-weight:700;color:var(--accent)}
+.projs{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto}
+.proj{display:flex;flex-direction:column;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.panier{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.panier .attp{text-align:left;width:100%}
+.panier .info{display:flex;flex-direction:column;min-width:0}
 #sansLien{max-width:480px;margin:60px auto;padding:24px;text-align:center}
 </style>
 <script src="config.js"></script>
@@ -194,6 +206,7 @@ body.inv .onglets{display:none}
 <main id="detail" class="detail" hidden></main>
 <main id="inv" hidden></main>
 <main id="nouv" hidden></main>
+<main id="sortie" hidden></main>
 <button class="fab" id="fab" type="button" hidden>＋ Article</button>
 <div class="voile" id="voile" hidden></div>
 <div class="bas" id="bas" hidden></div>
@@ -240,7 +253,7 @@ async function api(action, corps){
   if(!r.ok || d.erreur) throw new Error('serveur');
   return d;
 }
-function sansLien(){ ['#tete', '#liste', '#detail', '#bas'].forEach(s => $(s).hidden = true); $('#sansLien').hidden = false; }
+function sansLien(){ ['#tete', '#liste', '#detail', '#bas', '#sortie'].forEach(s => $(s).hidden = true); $('#sansLien').hidden = false; }
 function toast(t, annuler){
   $('#toastT').textContent = t; const b = $('#toastB'); b.hidden = !annuler; b.onclick = annuler ? () => { $('#toast').hidden = true; annuler(); } : null;
   $('#toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { $('#toast').hidden = true; }, annuler ? 7000 : 3500);
@@ -360,7 +373,7 @@ function afficher(){
   if(S.ouverte){ const c = S.moi.commandes.find(x => x.id === S.ouverte); if(c && c.statut !== 'Retourné'){ detail(c); return; } S.ouverte = null; }   // rentrée : la commande quitte l'appli
   $('#detail').hidden = true; $('#bas').hidden = true; $('#liste').hidden = false;
   const cs = parOnglet(S.onglet);
-  $('#liste').innerHTML = carteNotif() + (cs.length ? cs.map(carte).join('')
+  $('#liste').innerHTML = carteNotif() + '<button class="nouvsortie" type="button" data-sonouvelle>⬆ Nouvelle sortie</button>' + (cs.length ? cs.map(carte).join('')
     : `<p class="vide"><b>${S.onglet === 'Réservé' ? 'Rien à sortir' : 'Rien à rentrer'}</b>${S.onglet === 'Réservé' ? 'Les nouvelles commandes arriveront ici.' : 'Les commandes sorties apparaissent ici jusqu’à leur retour.'}</p>`);
 }
 
@@ -474,7 +487,7 @@ document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.dat
 S.inv = null; S.invFam = null; S.invQ = ''; S.invFiltre = 'tous'; S.invArt = null;
 const GRILLEI = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>';
 const sansAccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-function ouvrirInv(){ $('#nouv').hidden = true; S.ouverte = null; S.mode = 'inv'; document.body.classList.add('inv'); $('#liste').hidden = true; $('#detail').hidden = true; $('#bas').hidden = true; $('#inv').hidden = false; $('#inv').innerHTML = '<p class="vide">Chargement…</p>'; scrollTo(0, 0); majFab(); chargerInv(); }
+function ouvrirInv(){ $('#nouv').hidden = true; $('#sortie').hidden = true; $('#voile').hidden = true; S.ouverte = null; S.mode = 'inv'; document.body.classList.add('inv'); $('#liste').hidden = true; $('#detail').hidden = true; $('#bas').hidden = true; $('#inv').hidden = false; $('#inv').innerHTML = '<p class="vide">Chargement…</p>'; scrollTo(0, 0); majFab(); chargerInv(); }
 function fermerInv(){ S.mode = null; S.invArt = null; document.body.classList.remove('inv'); $('#inv').hidden = true; $('#voile').hidden = true; afficher(); }
 async function chargerInv(){
   await viderFile();
@@ -606,7 +619,7 @@ document.addEventListener('keydown', e => {
 S.nouv = {blob:null, apercu:null, qte:1, note:'', envoi:false}; S.props = null;
 function ouvrirNouv(){
   S.retourMode = S.mode; S.mode = 'nouv'; document.body.classList.add('inv');
-  ['#liste', '#detail', '#inv', '#bas'].forEach(s => $(s).hidden = true); $('#nouv').hidden = false; $('#fab').hidden = true;
+  ['#liste', '#detail', '#inv', '#bas', '#sortie'].forEach(s => $(s).hidden = true); $('#nouv').hidden = false; $('#fab').hidden = true;
   scrollTo(0, 0); afficherNouv(); chargerProps();
 }
 function fermerNouv(){
@@ -655,7 +668,7 @@ async function envoyerNouv(){
     await chargerProps();
   } catch(e){ n.envoi = false; afficherNouv(); erreur(e); }
 }
-function majFab(){ $('#fab').hidden = !(S.moi || S.inv) || S.mode === 'nouv' || !!S.ouverte; }
+function majFab(){ $('#fab').hidden = !(S.moi || S.inv) || S.mode === 'nouv' || S.mode === 'sortie' || !!S.ouverte; }
 document.addEventListener('click', e => {
   if(e.target.closest('#fab')){ ouvrirNouv(); return; }
   if(S.mode !== 'nouv') return;
@@ -675,6 +688,143 @@ document.addEventListener('change', async e => {
   if(e.target.id === 'nouvQte') S.nouv.qte = Math.max(1, parseInt(e.target.value, 10) || 1);
 });
 document.addEventListener('input', e => { if(e.target.id === 'nouvNote') S.nouv.note = e.target.value; });
+// ---------- nouvelle sortie : projet, date de retour, mobilier ; tout part maintenant (directement « À rentrer »)
+S.so = null; S.soInfos = null;
+const soVide = () => ({projet:null, pq:'', fin:'', notes:'', panier:new Map(), q:'', fam:null, art:null, envoi:false});
+function ouvrirSortie(){
+  S.mode = 'sortie'; S.ouverte = null; document.body.classList.add('inv');
+  ['#liste', '#detail', '#inv', '#nouv', '#bas'].forEach(s => $(s).hidden = true); $('#sortie').hidden = false; majFab();
+  if(!S.so) S.so = soVide();
+  scrollTo(0, 0); afficherSortie(); chargerSortie();
+}
+function fermerSortie(){
+  S.mode = null; document.body.classList.remove('inv'); $('#sortie').hidden = true; $('#voile').hidden = true; $('#bas').hidden = true; afficher();
+}
+async function chargerSortie(){
+  try { S.soInfos = await api('sortie_infos'); }
+  catch(e){ if(e.message === 'lien') return; erreur(e); }
+  if(S.so && !S.so.fin && S.soInfos) S.so.fin = S.soInfos.aujourdhui;
+  if(S.mode === 'sortie') afficherSortie();
+}
+// Disponible au dépôt sur toute la période (aujourd'hui → retour) : stock − pic des pièces déjà prises
+function soDispo(a){
+  const I = S.soInfos, d0 = I.aujourdhui, d1 = S.so.fin && S.so.fin >= d0 ? S.so.fin : d0;
+  const ps = I.prises.filter(p => p.article === a.id && p.debut <= d1 && p.fin >= d0);
+  let pic = 0;
+  for(let d = jour(d0); d <= jour(d1); d.setDate(d.getDate() + 1)){
+    const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const s = ps.reduce((t, p) => t + (p.debut <= k && p.fin >= k ? p.q : 0), 0); if(s > pic) pic = s;
+  }
+  return Math.max(a.stock - pic, 0);
+}
+function afficherSortie(){
+  if(S.mode !== 'sortie') return;
+  const so = S.so, I = S.soInfos, box = $('#sortie');
+  const tete = `<button class="retour" type="button" data-sofermer>‹ Commandes</button>
+    <div class="invtete"><h2>Nouvelle sortie${I && I.depot ? ' · ' + esc(I.depot) : ''}</h2><p class="sous">Le mobilier part maintenant du dépôt. Choisis le projet, la date de retour et les articles : la commande ira directement dans « À rentrer ».</p></div>`;
+  if(!I){ box.innerHTML = tete + '<p class="vide">Chargement…</p>'; $('#bas').hidden = true; return; }
+  // 1. projet
+  let html = tete + '<h3 class="etape">1. Projet</h3>';
+  const p = so.projet && I.projets.find(x => x.id === so.projet);
+  if(p) html += `<div class="choisi"><div><b>${esc(p.nom)}</b><div class="sous">${[p.code, p.client].filter(Boolean).map(esc).join(' · ')}</div></div><button type="button" class="lien" data-soprojet="">Changer</button></div>`;
+  else {
+    const w = sansAccent(so.pq.trim()).split(/\s+/).filter(Boolean);
+    const ps = I.projets.filter(x => w.every(t => sansAccent([x.code, x.nom, x.client].join(' ')).includes(t))).slice(0, 25);
+    html += `<input type="search" class="recherche" id="soPq" placeholder="Rechercher un projet (nom, code, client)" value="${esc(so.pq)}" autocomplete="off" aria-label="Rechercher un projet">
+      <div class="projs">${ps.length ? ps.map(x => `<button type="button" class="proj" data-soprojet="${esc(x.id)}"><b>${esc(x.nom)}</b><span class="sous">${[x.code, x.client].filter(Boolean).map(esc).join(' · ')}</span></button>`).join('') : '<p class="vide">Aucun projet.</p>'}</div>`;
+  }
+  // 2. retour
+  html += `<h3 class="etape">2. Retour prévu le</h3><input type="date" class="recherche" id="soFin" min="${esc(I.aujourdhui)}" value="${esc(so.fin)}" aria-label="Date de retour prévue">`;
+  // 3. mobilier
+  const panier = [...so.panier].map(([id, q]) => ({a:I.articles.find(x => x.id === id), q})).filter(x => x.a);
+  const pcs = panier.reduce((s, x) => s + x.q, 0);
+  html += `<h3 class="etape">3. Mobilier${pcs ? ` · ${pl(pcs, 'pièce')}` : ''}</h3>`;
+  if(panier.length) html += `<div class="panier">${panier.map(({a, q}) => { const d = soDispo(a);
+      return `<button type="button" class="attp" data-soart="${esc(a.id)}"><span class="vg">${a.photo ? `<img src="${esc(a.photo)}" alt="" loading="lazy">` : CHAISE}<b>${q}</b></span><span class="info"><b>${esc(a.nom)}</b>${q > d ? `<span class="ecartt">Seulement ${d} disponible${d > 1 ? 's' : ''} sur la période</span>` : ''}</span></button>`; }).join('')}</div>`;
+  const q = sansAccent(so.q.trim()), w = q ? q.split(/\s+/) : [];
+  const arts = I.articles, rang = f => { const i = (I.familles || []).indexOf(f); return i < 0 ? 1e9 : i; };
+  const fams = [...new Set(arts.map(famille))].sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'fr'));
+  const cur = so.fam && so.fam !== '*' ? so.fam : null;
+  const as = arts.filter(a => (!cur || famille(a) === cur) && w.every(x => sansAccent([a.nom, a.ref, a.categorie, a.emplacement].join(' ')).includes(x)));
+  html += `<input type="search" class="recherche" id="soQ" placeholder="Rechercher un article" value="${esc(so.q)}" autocomplete="off" aria-label="Rechercher un article">
+    <div class="bande" role="group" aria-label="Familles"><button type="button" data-sofam="*" aria-pressed="${!cur}"><span class="im">${GRILLEI}</span>Tout</button>${fams.map(f => `<button type="button" data-sofam="${esc(f)}" aria-pressed="${cur === f}"><span class="im">${imgFam(f)}</span>${esc(f)}</button>`).join('')}</div>
+    ${as.length ? `<div class="grille">${as.map(a => { const n = so.panier.get(a.id), d = soDispo(a);
+      return `<button type="button" class="produit${n ? ' fait' : ''}${n > d ? ' ecart' : ''}" data-soart="${esc(a.id)}"><span class="im">${a.photo ? `<img src="${esc(a.photo)}" alt="" loading="lazy">` : CHAISE}<span class="theo">Dispo ${d}</span>${n ? `<span class="cpte${n > d ? ' ecart' : ''}">✓ ${n}</span>` : ''}</span><span class="nm">${esc(a.nom)}</span></button>`; }).join('')}</div>` : '<p class="vide">Aucun article disponible dans ce dépôt.</p>'}
+    <h3 class="etape">Note (facultatif)</h3><textarea id="soNotes" class="nnote" rows="2" maxlength="500" placeholder="Ex. : livré par le camion de 14 h, contact sur place…">${esc(so.notes)}</textarea>`;
+  box.innerHTML = html;
+  const pret = p && so.fin && pcs && !so.envoi;
+  $('#bas').innerHTML = `<button class="agir sortir" type="button" data-sovalider${pret ? '' : ' disabled'}>${so.envoi ? 'Enregistrement…' : `⬆ Valider la sortie${pcs ? ' · ' + pl(pcs, 'pièce') : ''}`}</button>`;
+  $('#bas').hidden = false;
+}
+function soFeuille(a){
+  S.so.art = a.id;
+  const d = soDispo(a), v = S.so.panier.get(a.id) || Math.min(1, d);
+  $('#voile').innerHTML = `<div class="feuille" role="dialog" aria-modal="true" aria-label="Sortir ${esc(a.nom)}">
+      <div class="grand">${a.photo ? `<img src="${esc(a.photo)}" alt="">` : CHAISE}</div>
+      <h3>${esc(a.nom)}</h3><div class="sous">${[a.ref, a.categorie, a.emplacement].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="theo2">Disponible au dépôt jusqu’au retour : <b>${d}</b></div>
+      <div class="sous" style="text-align:center;font-weight:700">Combien en sors-tu ?</div>
+      <div class="saisie"><button type="button" data-sopas="-1" aria-label="Un de moins">−</button><input type="number" inputmode="numeric" id="soQte" value="${v}" min="0" max="${d}" aria-label="Quantité sortie"><button type="button" data-sopas="1" aria-label="Un de plus">+</button></div>
+      <div class="btns"><button class="non" type="button" data-soannuler>Annuler</button><button class="ok" type="button" data-sook>${S.so.panier.has(a.id) ? 'Modifier' : 'Ajouter'}</button></div>
+      ${S.so.panier.has(a.id) ? '<button class="effacer" type="button" data-soretirer>Retirer de la sortie</button>' : ''}
+    </div>`;
+  $('#voile').hidden = false;
+  const i = $('#soQte'); i.focus(); i.select();
+}
+function soFermerFeuille(){ $('#voile').hidden = true; if(S.so) S.so.art = null; }
+async function validerSortie(){
+  const so = S.so; if(!so || so.envoi) return;
+  const lignes = [...so.panier].map(([article, qte]) => ({article, qte}));
+  so.envoi = true; afficherSortie();
+  try {
+    const r = await api('sortie_nouvelle', {projet:so.projet, fin:so.fin, notes:so.notes, lignes});
+    if(r.erreur) throw new Error(r.erreur === 'date' ? 'Vérifie la date de retour (pas avant aujourd’hui).' : r.erreur === 'projet' ? 'Ce projet n’est plus disponible : choisis-en un autre.' : 'Vérifie les quantités.');
+    S.so = null; S.soInfos = null;
+    S.onglet = 'Sorti'; LS.set('depot_onglet', 'Sorti');
+    fermerSortie(); toast(`Sortie ${numero(r)} enregistrée : elle est dans « À rentrer ».`);
+    charger();
+  } catch(e){ so.envoi = false; afficherSortie(); erreur(e); if(/Stock insuffisant/.test(e.message)) chargerSortie(); }
+}
+document.addEventListener('click', e => {
+  if(e.target.closest('[data-sonouvelle]')){ if(S.horsLigne){ toast('Pas de réseau : la nouvelle sortie a besoin du réseau.'); return; } ouvrirSortie(); return; }
+  if(S.mode !== 'sortie') return;
+  const so = S.so;
+  if(e.target.closest('[data-sofermer]')){
+    if((so.panier.size || so.projet) && !confirm('Abandonner cette sortie ? Ce qui a été saisi sera perdu.')) return;
+    S.so = null; fermerSortie(); return; }
+  const pj = e.target.closest('[data-soprojet]');
+  if(pj){ so.projet = pj.dataset.soprojet || null;
+    const p = so.projet && S.soInfos.projets.find(x => x.id === so.projet);
+    if(p && p.fin && p.fin >= S.soInfos.aujourdhui && so.fin === S.soInfos.aujourdhui) so.fin = p.fin;   // retour proposé : fin du projet
+    afficherSortie(); return; }
+  const f = e.target.closest('[data-sofam]'); if(f){ so.fam = f.dataset.sofam; afficherSortie(); return; }
+  const ar = e.target.closest('[data-soart]'); if(ar){ const a = S.soInfos.articles.find(x => x.id === ar.dataset.soart); if(a) soFeuille(a); return; }
+  const ps = e.target.closest('[data-sopas]'); if(ps){ const i = $('#soQte'); i.value = Math.max(0, Math.min(Number(i.max), (parseInt(i.value, 10) || 0) + Number(ps.dataset.sopas))); return; }
+  if(e.target.closest('[data-sook]')){
+    const a = S.soInfos.articles.find(x => x.id === so.art), v = parseInt($('#soQte').value, 10), d = a ? soDispo(a) : 0;
+    if(!(v >= 0)){ toast('Saisis un nombre.'); return; }
+    if(v > d){ toast(`Seulement ${d} disponible${d > 1 ? 's' : ''} sur la période.`); return; }
+    if(v) so.panier.set(so.art, v); else so.panier.delete(so.art);
+    soFermerFeuille(); afficherSortie(); return; }
+  if(e.target.closest('[data-soretirer]')){ so.panier.delete(so.art); soFermerFeuille(); afficherSortie(); return; }
+  if(e.target.closest('[data-soannuler]') || e.target.id === 'voile'){ soFermerFeuille(); return; }
+  if(e.target.closest('[data-sovalider]')) validerSortie();
+});
+document.addEventListener('input', e => {
+  if(S.mode !== 'sortie') return;
+  const id = e.target.id;
+  if(id === 'soNotes'){ S.so.notes = e.target.value; return; }
+  if(id === 'soPq' || id === 'soQ'){
+    if(id === 'soPq') S.so.pq = e.target.value; else { S.so.q = e.target.value; if(S.so.q.trim() && S.so.fam == null) S.so.fam = '*'; }
+    const p = e.target.selectionStart; afficherSortie(); const i = $('#' + id); if(i){ i.focus(); try { i.setSelectionRange(p, p); } catch(_){} }
+  }
+});
+document.addEventListener('change', e => { if(S.mode === 'sortie' && e.target.id === 'soFin'){ S.so.fin = e.target.value; afficherSortie(); } });
+document.addEventListener('keydown', e => {
+  if(S.mode !== 'sortie') return;
+  if(e.key === 'Enter' && e.target.id === 'soQte'){ e.preventDefault(); $('[data-sook]').click(); }
+  if(e.key === 'Escape' && !$('#voile').hidden) soFermerFeuille();
+});
 // ---------- notifications « nouvelle commande »
 const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 function carteNotif(){
@@ -708,7 +858,7 @@ function signalerNouvelles(){
     if(neuves.length){ toast(neuves.length > 1 ? `${neuves.length} nouvelles commandes à sortir` : `Nouvelle commande ${numero(neuves[0])} · ${(neuves[0].projet || {}).nom || ''}`); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch(_){} } }
   S.vues = new Set([...(S.vues || []), ...ids]);
 }
-$("#maj").addEventListener("click", () => S.mode === "inv" ? chargerInv() : S.mode === "nouv" ? chargerProps() : charger());
+$("#maj").addEventListener("click", () => S.mode === "inv" ? chargerInv() : S.mode === "nouv" ? chargerProps() : S.mode === "sortie" ? chargerSortie() : charger());
 document.addEventListener('visibilitychange', () => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); });
 setInterval(() => { if(!document.hidden && S.moi && !S.attente.size && !S.envoi && !S.saisie.size) charger(); }, 60000);
 window.addEventListener('popstate', () => { if(S.ouverte){ S.ouverte = null; afficher(); } });

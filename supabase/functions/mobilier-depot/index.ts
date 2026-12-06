@@ -21,6 +21,9 @@
 //   inv_demarrer      → ouvre un inventaire (un seul « En cours » à la fois)
 //   inv_compter       → { article, qte } : quantité comptée (qte null = effacer le comptage)
 //   inv_terminer      → l'inventaire passe « Terminé » : un admin l'applique ensuite au stock, au bureau
+//   sortie_infos      → projets en cours + mobilier du dépôt (stock) + pièces déjà prises (pour le disponible)
+//   sortie_nouvelle   → { projet, fin, notes, lignes: [{ article, qte }] } : nouvelle sortie saisie au dépôt,
+//                       départ aujourd'hui, directement « Sorti » ; le créateur du projet est prévenu
 //   article_nouveau   → (multipart) photo + quantite (+ note) : proposition d'article « À valider » par le bureau
 //   propositions      → les propositions encore à valider
 //   push_cle          → clé publique VAPID (pour abonner le téléphone aux notifications)
@@ -74,6 +77,8 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     if (action === "pointer") return json(await pointer(dep, body));
     if (action === "inventaire") return json(await inventaire(dep));
+    if (action === "sortie_infos") return json(await sortieInfos(dep));
+    if (action === "sortie_nouvelle") return json(await sortieNouvelle(dep, body));
     if (action === "inv_demarrer") return json(await invDemarrer(dep));
     if (action === "inv_compter") return json(await invCompter(dep, body));
     if (action === "inv_terminer") return json(await invTerminer(dep));
@@ -309,6 +314,86 @@ async function invTerminer(dep: Depot) {
   return { ok: true };
 }
 
+// ---------------------------------------------------------------- nouvelle sortie saisie au dépôt
+// Le responsable choisit un projet, la date de retour et le mobilier qui part maintenant de son dépôt.
+// La commande est créée (départ aujourd'hui), puis passée « Sorti » : elle va directement dans « À rentrer ».
+// Le contrôle de stock de la base s'applique (pas plus que le disponible au dépôt sur la période).
+
+const aujourdhui = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Casablanca" }).format(new Date());
+
+async function sortieInfos(dep: Depot) {
+  const auj = aujourdhui();
+  const [{ data: projs, error: e1 }, { data: arts, error: e2 }, { data: stk, error: e3 }, { data: res, error: e4 }, { data: fams }] = await Promise.all([
+    sb.from("projects").select("id, code, name, client, start_date, end_date, status").is("archived_at", null),
+    sb.from("mobilier_articles").select("id, nom, ref, categorie, emplacement, photo_path").is("archived_at", null),
+    sb.from("mobilier_stock").select("article_id, quantite, hors_service").eq("lieu_id", dep.lieu),
+    sb.from("mobilier_reservations").select("article_id, quantite, qte_sortie, debut, fin").eq("lieu_id", dep.lieu).neq("statut", "Retourné").gte("fin", auj),
+    sb.from("mobilier_familles").select("nom, ordre").order("ordre"),
+  ]);
+  const e = e1 || e2 || e3 || e4; if (e) err(e.message);
+  const S = new Map((stk ?? []).map((s) => [s.article_id, Math.max(s.quantite - (s.hors_service ?? 0), 0)]));
+  return {
+    aujourdhui: auj,
+    depot: dep.lieuNom,
+    familles: (fams ?? []).map((f: { nom: string }) => f.nom),
+    projets: (projs ?? []).filter((p) => p.status !== "Projets Annulés")
+      .map((p) => ({ id: p.id, code: p.code, nom: p.name, client: p.client, debut: p.start_date, fin: p.end_date }))
+      .sort((a, b) => String(b.code).localeCompare(String(a.code), "fr", { numeric: true })),
+    articles: (arts ?? []).filter((a) => (S.get(a.id) ?? 0) > 0).map((a) => ({
+      id: a.id, nom: a.nom, ref: a.ref, categorie: a.categorie, emplacement: a.emplacement, photo: photo(a.photo_path), stock: S.get(a.id) ?? 0,
+    })).sort((x, y) => String(x.categorie ?? "").localeCompare(String(y.categorie ?? ""), "fr") || x.nom.localeCompare(y.nom, "fr")),
+    // pièces déjà prises sur ce dépôt (commandes non rentrées) : l'appli calcule le disponible sur la période
+    prises: (res ?? []).map((r) => ({ article: r.article_id, q: r.qte_sortie ?? r.quantite, debut: r.debut, fin: r.fin })),
+  };
+}
+
+async function sortieNouvelle(dep: Depot, b: { projet?: string; fin?: string; notes?: string; lignes?: { article?: string; qte?: number }[] }) {
+  const auj = aujourdhui();
+  if (!b.projet || typeof b.projet !== "string") return { erreur: "projet" };
+  if (!b.fin || !/^\d{4}-\d{2}-\d{2}$/.test(b.fin) || b.fin < auj) return { erreur: "date" };
+  const maxFin = new Date(auj + "T12:00:00Z"); maxFin.setUTCFullYear(maxFin.getUTCFullYear() + 1);
+  if (b.fin > maxFin.toISOString().slice(0, 10)) return { erreur: "date" };
+  const L = new Map<string, number>();
+  for (const l of Array.isArray(b.lignes) ? b.lignes : []) {
+    const q = Math.floor(Number(l?.qte));
+    if (!l?.article || typeof l.article !== "string" || !(q >= 1) || q > 100000) return { erreur: "quantite" };
+    L.set(l.article, (L.get(l.article) ?? 0) + q);
+  }
+  if (!L.size || L.size > 200) return { erreur: "quantite" };
+  const { data: p } = await sb.from("projects").select("id, name, created_by").eq("id", b.projet).is("archived_at", null).maybeSingle();
+  if (!p) return { erreur: "projet" };
+  const { data: arts } = await sb.from("mobilier_articles").select("id").in("id", [...L.keys()]).is("archived_at", null);
+  if ((arts ?? []).length !== L.size) return { erreur: "quantite" };
+  const notes = String(b.notes ?? "").trim().slice(0, 500) || null;
+
+  const { data: c, error } = await sb.from("mobilier_commandes")
+    .insert({ project_id: p.id, debut: auj, fin: b.fin, notes, lieu_id: dep.lieu }).select("id, numero").single();
+  if (error) err(error.message);
+  const { error: e2 } = await sb.from("mobilier_reservations").insert(
+    [...L].map(([article_id, quantite]) => ({ commande_id: c.id, article_id, project_id: p.id, quantite, debut: auj, fin: b.fin })));
+  if (e2) { await sb.from("mobilier_commandes").delete().eq("id", c.id); err(e2.message); }
+  // tout part maintenant : la commande passe « Sorti » (la base pointe chaque ligne sortie)
+  const { error: e3 } = await sb.from("mobilier_commandes").update({ statut: "Sorti", sortie_par: dep.nom }).eq("id", c.id);
+  if (e3) err(e3.message);
+
+  // le créateur du projet est prévenu (sans retarder le dépôt)
+  const pcs = [...L.values()].reduce((s, q) => s + q, 0);
+  const job = (async () => {
+    const pour = (p as { created_by?: string | null }).created_by;
+    if (!pour) return;
+    const num = `C-${String(c.numero).padStart(4, "0")}`;
+    const titre = `${num} : sortie saisie au dépôt`;
+    const texte = `${pcs} pièce${pcs > 1 ? "s" : ""} sortie${pcs > 1 ? "s" : ""} pour ${p.name} · retour ${jourFr(b.fin!)} (dépôt : ${dep.nom})`;
+    const { error: e4 } = await sb.from("mobilier_notifs").insert({ person_id: pour, commande_id: c.id, titre, texte });
+    if (e4) err(e4.message);
+    const { data: subs } = await sb.from("mobilier_bureau_push").select("id, endpoint, p256dh, auth").eq("person_id", pour);
+    if (subs?.length) await envoyer(subs as Abonnement[], { titre, texte, url: `index.html#mc=${c.id}`, tag: "sortie-" + c.id }, "mobilier_bureau_push");
+  })().catch((e) => console.error("sortie notif", String((e as Error)?.message ?? e)));
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (rt) rt.waitUntil(job); else await job;
+  return { ok: true, id: c.id, numero: c.numero };
+}
+
 // ---------------------------------------------------------------- nouvel article proposé par le dépôt
 
 const PHOTO_MAX = 10 * 1024 * 1024;
@@ -396,8 +481,9 @@ async function pushNouvelle(req: Request) {
   const v = await vapid();
   if (req.headers.get("x-push-secret") !== v.secret) return json({ erreur: "secret" }, 401);
   const { commande } = await req.json().catch(() => ({}));
-  const { data: c } = await sb.from("mobilier_commandes").select("id, numero, debut, fin, project_id, lieu_id").eq("id", commande).maybeSingle();
+  const { data: c } = await sb.from("mobilier_commandes").select("id, numero, debut, fin, project_id, lieu_id, created_by").eq("id", commande).maybeSingle();
   if (!c) return json({ ok: false });
+  if (!c.created_by) return json({ ok: true, envoyes: 0 });   // sortie saisie au dépôt : le dépôt la connaît déjà
   // seuls les responsables du dépôt de la commande sont prévenus
   const { data: deps } = await sb.from("mobilier_depot").select("id").eq("lieu_id", c.lieu_id);
   const depIds = (deps ?? []).map((d) => d.id);
