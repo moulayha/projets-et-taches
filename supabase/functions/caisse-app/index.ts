@@ -15,6 +15,9 @@
 //   facture    → (multipart) photo d'une facture + mode (especes/cheque/virement/non_payee) + projet → facture « à valider »
 //   annuler_facture → { id } : supprime une facture encore à valider, envoyée il y a moins de 3 h
 //   releve     → { mois: "AAAA-MM" } : relevé du mois (solde au début, entrées, sorties, solde à la fin)
+//   lire_facture → (multipart, bureau) photo ou PDF d'une facture → champs lus (fournisseur, n°, date, montant,
+//                  catégorie), rien n'est enregistré. Authentification par la session Supabase (en-tête
+//                  Authorization) : réservé aux comptes qui gèrent la caisse (super admin, gestion).
 //   push_cle / push_abonner { sub } / push_desabonner { endpoint } : notifications du téléphone
 //   push_evenement → appelée par la base (en-tête x-push-secret) : avance reçue, dépense ou
 //                    facture refusée, argent d'un collègue à confirmer → notification à l'intervenant
@@ -25,7 +28,8 @@
 //
 // Secrets : ANTHROPIC_API_KEY (lecture des messages et tickets), GROQ_API_KEY (vocaux).
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
-// Déployer avec verify_jwt = false : l'authentification se fait par le jeton du lien.
+// Déployer avec verify_jwt = false : l'authentification se fait par le jeton du lien
+// (ou, pour lire_facture, par la session Supabase vérifiée avec caisse_mon_acces).
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -70,6 +74,12 @@ Deno.serve(async (req) => {
   if (action === "push_evenement") {
     try { return await pushEvenement(req); }
     catch (e) { console.error("push_evenement", String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
+  }
+
+  // Formulaire « Nouvelle facture fournisseur » de la caisse (bureau) : session Supabase, pas de lien.
+  if (action === "lire_facture") {
+    try { return await lireFactureBureau(req); }
+    catch (e) { console.error("lire_facture", String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
   }
 
   const ouv = await intervenant(req.headers.get("x-caisse-jeton"));
@@ -468,6 +478,45 @@ async function annulerFacture(ouv: Ouvrier, corps: any) {
   return { ok: true };
 }
 
+// Formulaire « Nouvelle facture fournisseur » du bureau : lit la photo (ou le PDF) et renvoie les champs
+// pour pré-remplir le formulaire. Rien n'est enregistré ici : la facture et son fichier sont enregistrés
+// par la caisse quand l'utilisateur valide. Réservé aux comptes qui écrivent dans la caisse.
+async function lireFactureBureau(req: Request) {
+  const auth = req.headers.get("authorization") ?? "";
+  if (!/^Bearer\s+\S+$/.test(auth)) return json({ erreur: "session" }, 401);
+  const cle = env("SUPABASE_ANON_KEY") || (req.headers.get("apikey") ?? "");
+  const client = createClient(env("SUPABASE_URL"), cle, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: auth } },
+  });
+  const { data: niveau, error } = await client.rpc("caisse_mon_acces");
+  if (error) return json({ erreur: "session" }, 401);
+  if (niveau !== "super" && niveau !== "gestionnaire") return json({ erreur: "interdit" }, 403);
+
+  const f = await req.formData();
+  const fichier = f.get("fichier");
+  if (!(fichier instanceof File) || !fichier.size) return json({ erreur: "fichier" }, 400);
+  if (fichier.size > 5 * 1024 * 1024) return json({ erreur: "trop_gros" }, 400);
+  const mime = (fichier.type || "").split(";")[0].trim().toLowerCase();
+  if (!/^image\/(jpeg|png|gif|webp)$/.test(mime) && mime !== "application/pdf") return json({ erreur: "format" }, 400);
+  const bytes = new Uint8Array(await fichier.arrayBuffer());
+  const categories = await chargerCategories();
+  const aujourdhui = dateMaroc(new Date());
+  const lu = await lireFacture({ mime, bytes }, categories, aujourdhui);
+  if (!lu.est_facture) return json({ ok: true, est_facture: false });
+  const fournisseurId = await reconnaitreFournisseur(lu.fournisseur, lu.ice);
+  const cat = categories.find((c) => c.nom.toLowerCase() === lu.categorie.toLowerCase());
+  return json({
+    ok: true, est_facture: true,
+    fournisseur_id: fournisseurId, fournisseur_nom: lu.fournisseur.slice(0, 200), ice: lu.ice.replace(/\D/g, "").slice(0, 20),
+    numero: lu.numero.slice(0, 60),
+    // Date lue gardée si elle est plausible (jusqu'à un an en arrière), sinon laissée vide.
+    date: dateValide(lu.date, aujourdhui, 366) === lu.date ? lu.date : "",
+    montant: lu.montant_ttc > 0 ? Math.round(lu.montant_ttc * 100) / 100 : null,
+    categorie_id: cat?.id ?? null,
+  });
+}
+
 const normNom = (s: string) => (s || "").toLowerCase()
   .replace(/\b(sarl|s\.a\.r\.l|sa|sarlau|ste|société|societe|ets|etablissements?)\b/g, " ")
   .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -517,12 +566,15 @@ const OUTIL_FACTURE = {
 
 async function lireFacture(media: { mime: string; bytes: Uint8Array }, categories: Categorie[], aujourdhui: string): Promise<LectureFacture> {
   if (!claude) throw new Error("ANTHROPIC_API_KEY manquant");
-  if (media.bytes.length > 5 * 1024 * 1024 || !/^image\/(jpeg|png|gif|webp)$/.test(media.mime)) throw new Error("image non lisible");
+  const pdf = media.mime === "application/pdf";
+  if (media.bytes.length > 5 * 1024 * 1024 || (!pdf && !/^image\/(jpeg|png|gif|webp)$/.test(media.mime))) throw new Error("image non lisible");
   const reponse: any = await (claude.messages.create as any)({
     model: MODEL, max_tokens: 4000, output_config: { effort: "medium" },
     system: SYSTEME_FACTURE, tools: [OUTIL_FACTURE], tool_choice: { type: "auto" },
     messages: [{ role: "user", content: [
-      { type: "image", source: { type: "base64", media_type: media.mime, data: encodeBase64(media.bytes) } },
+      pdf
+        ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: encodeBase64(media.bytes) } }
+        : { type: "image", source: { type: "base64", media_type: media.mime, data: encodeBase64(media.bytes) } },
       { type: "text", text: `Date du jour : ${aujourdhui}\n\nCatégories :\n${categories.map((c) => c.nom).join("\n")}\n\nLis cette facture.` },
     ] }],
   });
