@@ -4204,6 +4204,30 @@ $('#acctBtn').addEventListener('click', e => {
 });
 document.addEventListener('click', e => { if($('#acctMenu') && !e.target.closest('#acctMenu')) closeAcct(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#acctMenu')) closeAcct(); });
+// Bouton « Précédent » (téléphone ou navigateur) : ferme la fenêtre ouverte au lieu de quitter la page.
+// Tant qu'une fenêtre est ouverte, une entrée d'historique « ov » est posée ; Précédent la consomme
+// et referme la fenêtre du dessus comme la touche Échap (avec la question de sauvegarde si besoin).
+(() => {
+  let skip = 0, queued = false;
+  const gres = () => $('#gresults');
+  const overlayOpen = () => !!(document.querySelector('.mcrop') || S.shop || !panel.hidden || $('#acctMenu') || (gres() && !gres().hidden));
+  const onOv = () => !!(history.state && history.state.ov);
+  const sync = () => {
+    queued = false;
+    const o = overlayOpen();
+    if(o && !onOv()) history.pushState({ov: 1}, '');
+    else if(!o && onOv()){ skip++; history.back(); }   // fenêtre fermée à la main : on retire l'entrée posée
+  };
+  const soon = () => { if(!queued){ queued = true; setTimeout(sync, 0); } };
+  new MutationObserver(soon).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
+  window.addEventListener('popstate', () => {
+    if(skip){ skip--; soon(); return; }
+    if(!overlayOpen()) return;
+    if(gres() && !gres().hidden){ gres().hidden = true; soon(); return; }
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    soon();   // la fenêtre reste ouverte (question « sauvegarder ? ») : on repose l'entrée
+  });
+})();
 $('#maintabs').addEventListener('click', e => {
   const b = e.target.closest('[data-sec]'); if(!b) return;
   if(S.open && S.open.kind === 's') closePanel();
