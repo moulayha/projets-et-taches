@@ -545,7 +545,7 @@ function afficherInv(){
       <div class="avance"><div class="barre"><i style="width:${arts.length ? Math.round(n / arts.length * 100) : 0}%"></i></div><span>${n}/${arts.length} comptés${ne ? ` · <span style="color:var(--bad)">${pl(ne, 'écart')}</span>` : ''}</span></div></div>
     <input type="search" class="recherche" id="invq" placeholder="Rechercher un article" value="${esc(S.invQ)}" autocomplete="off" aria-label="Rechercher un article">
     <div class="filtres" role="group" aria-label="Filtrer">${[['tous', 'Tout'], ['reste', 'Pas encore comptés'], ['ecart', 'Écarts']].map(([k, l]) => `<button type="button" data-invfiltre="${k}" aria-pressed="${S.invFiltre === k}">${l}</button>`).join('')}</div>`;
-  const fin = `<button class="finir" type="button" data-invterminer>Terminer l’inventaire</button>`;
+  const fin = `<button class="finir" type="button" data-invterminer>Terminer l’inventaire</button><button class="effacer" type="button" data-invsupprimer>Supprimer cet inventaire</button>`;
   // accueil : les familles en vignettes (sauf recherche ou filtre)
   if(S.invFam == null && !q && S.invFiltre === 'tous'){
     box.innerHTML = tete + `<div class="fams">${fams.map(f => { const as = arts.filter(a => famille(a) === f), c = as.filter(a => a.compte != null).length;
@@ -603,6 +603,17 @@ document.addEventListener('click', async e => {
   if(e.target.closest('[data-invok]')){ const v = parseInt($('#invqte').value, 10); if(!(v >= 0)){ toast('Saisis un nombre (0 si aucun).'); return; } compter(S.invArt, v); return; }
   if(e.target.closest('[data-inveffacer]')){ compter(S.invArt, null); return; }
   if(e.target.closest('[data-invannuler]') || e.target.id === 'voile'){ $('#voile').hidden = true; S.invArt = null; return; }
+  if(e.target.closest('[data-invsupprimer]')){
+    const n = S.inv.articles.filter(a => a.compte != null).length;
+    if(!confirm(`Supprimer l’inventaire n° ${S.inv.inventaire.numero} ? ${n ? pl(n, 'comptage') + (n > 1 ? ' seront effacés' : ' sera effacé') : 'Aucun comptage n’est encore saisi'}, le stock ne change pas. C’est définitif.`)) return;
+    try {
+      await api('inv_supprimer');
+      toast('Inventaire supprimé.');
+      // les comptages encore en attente (hors réseau) n'ont plus d'inventaire où aller
+      S.file = S.file.filter(x => x.action !== 'inv_compter'); LS.set('depot_file', JSON.stringify(S.file)); majReseau();
+    } catch(er){ erreur(er); }
+    S.invFam = null; chargerInv(); return;
+  }
   if(e.target.closest('[data-invterminer]')){
     const reste = S.inv.articles.filter(a => a.compte == null).length;
     if(!confirm(reste ? `${pl(reste, 'article')} pas encore compté${reste > 1 ? 's' : ''}. Terminer quand même ? Le bureau ne mettra à jour que les articles comptés.` : 'Terminer l’inventaire et l’envoyer au bureau ?')) return;

@@ -21,6 +21,7 @@
 //   inv_demarrer      → ouvre un inventaire (un seul « En cours » à la fois)
 //   inv_compter       → { article, qte } : quantité comptée (qte null = effacer le comptage)
 //   inv_terminer      → l'inventaire passe « Terminé » : un admin l'applique ensuite au stock, au bureau
+//   inv_supprimer     → supprime l'inventaire « En cours » du dépôt et ses comptages (le stock ne change pas)
 //   sortie_infos      → projets en cours + mobilier du dépôt (stock) + pièces déjà prises (pour le disponible)
 //   sortie_nouvelle   → { projet, fin, notes, lignes: [{ article, qte }] } : nouvelle sortie saisie au dépôt,
 //                       départ aujourd'hui, directement « Sorti » ; le créateur du projet est prévenu
@@ -82,6 +83,7 @@ Deno.serve(async (req) => {
     if (action === "inv_demarrer") return json(await invDemarrer(dep));
     if (action === "inv_compter") return json(await invCompter(dep, body));
     if (action === "inv_terminer") return json(await invTerminer(dep));
+    if (action === "inv_supprimer") return json(await invSupprimer(dep));
     if (action === "push_abonner") return json(await pushAbonner(dep, body));
     if (action === "push_desabonner") return json(await pushDesabonner(body));
     return json({ erreur: "action" }, 400);
@@ -310,6 +312,15 @@ async function invTerminer(dep: Depot) {
   const inv = await invEnCours(dep.lieu);
   if (!inv) return { erreur: "inventaire" };
   const { error } = await sb.from("mobilier_inventaires").update({ statut: "Terminé", termine_le: new Date().toISOString() }).eq("id", inv.id);
+  if (error) err(error.message);
+  return { ok: true };
+}
+
+// Abandon de l'inventaire en cours : ses comptages partent avec lui (cascade), le stock ne change pas
+async function invSupprimer(dep: Depot) {
+  const inv = await invEnCours(dep.lieu);
+  if (!inv) return { erreur: "inventaire" };
+  const { error } = await sb.from("mobilier_inventaires").delete().eq("id", inv.id).eq("statut", "En cours");
   if (error) err(error.message);
   return { ok: true };
 }

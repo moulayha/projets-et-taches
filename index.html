@@ -2785,7 +2785,7 @@ function mInvList(){
     html += `<div class="minv"><div class="minvh"><div><h3>Inventaire n° ${cur.numero}${mMulti() ? ' · ' + esc(mLieuNom(LI)) : ''} ${statusPill([{n:'En cours', c:'yellow'}, {n:'Terminé', c:'blue'}], cur.statut)}</h3>
         <span class="muted small">Ouvert${cur.ouvert_par ? ' par ' + esc(cur.ouvert_par) : ''} le ${esc(new Date(cur.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long'}))}${cur.termine_le ? ' · terminé le ' + esc(new Date(cur.termine_le).toLocaleDateString('fr-FR', {day:'numeric', month:'long'})) : ' · le dépôt compte encore'}</span></div>
         <div class="minvs"><span><strong>${ls.length}</strong>/${tot} comptés</span><span class="${ecarts.length ? 'errt' : ''}"><strong>${ecarts.length}</strong> écart${ecarts.length > 1 ? 's' : ''}</span></div>
-        ${canAdminM() ? `<button class="btn primary" type="button" data-minvapply="${esc(cur.id)}"${ls.length ? '' : ' disabled'}>Appliquer au stock</button>` : '<span class="muted small">Seul un admin applique l’inventaire au stock.</span>'}</div>
+        ${canAdminM() ? `<button class="btn primary" type="button" data-minvapply="${esc(cur.id)}"${ls.length ? '' : ' disabled'}>Appliquer au stock</button> <button class="btn danger" type="button" data-minvdel="${esc(cur.id)}">Supprimer</button>` : '<span class="muted small">Seul un admin applique ou supprime l’inventaire.</span>'}</div>
       <p class="muted small" style="margin:0">Appliquer remplace le stock ${mMulti() ? 'de ce dépôt ' : ''}pour chaque article compté par : quantité comptée + pièces de ce dépôt actuellement sorties sur un événement. Les articles non comptés ne changent pas.</p>
       ${S.mMsgInv && S.mMsgInv.id === cur.id ? `<p class="mmsg${S.mMsgInv.err ? ' err' : ''}">${esc(S.mMsgInv.t)}</p>` : ''}
       <h4>Écarts (${ecarts.filter(vis).length})</h4>${ecarts.filter(vis).length ? table(ecarts.filter(vis).sort(tri)) : '<p class="muted">Aucun écart.</p>'}
@@ -2795,6 +2795,19 @@ function mInvList(){
     return `<div class="item" style="cursor:default"><span><strong>N° ${i.numero}</strong>${mMulti() ? ' · ' + esc(mLieuNom(i.lieu_id)) : ''} <span class="muted small">· ${plural(n, 'article')} compté${n > 1 ? 's' : ''} · appliqué le ${esc(new Date(i.applique_le).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}${i.applique_par ? ' par ' + esc(mWho(i.applique_par)) : ''}</span></span></div>`; }).join('')}</div>`;
   return html;
 }
+// Supprimer un inventaire non appliqué (admins) : ses comptages sont effacés, le stock ne change pas
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-minvdel]'); if(!b || !canAdminM()) return;
+  const cur = S.mInv.get(b.dataset.minvdel); if(!cur || cur.statut === 'Appliqué') return;
+  const n = [...S.mInvL.values()].filter(l => l.inventaire_id === cur.id).length;
+  if(!confirm(`Supprimer l’inventaire n° ${cur.numero}${cur.statut === 'En cours' ? ' (le dépôt est encore en train de compter)' : ''} ? ${n ? plural(n, 'comptage') + (n > 1 ? ' seront' : ' sera') + ' effacé' + (n > 1 ? 's' : '') : 'Aucun comptage'}, le stock ne change pas. Cette suppression est définitive.`)) return;
+  b.disabled = true;
+  const r = await S.sb.from('mobilier_inventaires').delete().eq('id', cur.id).neq('statut', 'Appliqué').select('id');
+  if(r.error || !r.data.length) S.mMsgInv = {id:cur.id, err:true, t:r.error ? mErrText(r.error) : 'Inventaire introuvable ou déjà appliqué.'};
+  else { S.mInv.delete(cur.id); for(const [k, l] of S.mInvL) if(l.inventaire_id === cur.id) S.mInvL.delete(k);
+    S.mMsgInv = {t:`Inventaire n° ${cur.numero} supprimé.`}; setSync(S.mMsgInv.t); }
+  renderMobilier();
+});
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-minvapply]'); if(!b || !canAdminM()) return;
   const cur = S.mInv.get(b.dataset.minvapply); if(!cur) return;
