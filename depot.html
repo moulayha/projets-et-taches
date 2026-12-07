@@ -189,6 +189,7 @@ body.inv .onglets{display:none}
 #sansLien{max-width:480px;margin:60px auto;padding:24px;text-align:center}
 </style>
 <script src="config.js"></script>
+<script src="acces.js"></script>
 </head>
 <body>
 <header id="tete">
@@ -225,10 +226,8 @@ const LS = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
   set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} },
 };
-// Le lien personnel : #t=<jeton> la première fois, puis gardé sur le téléphone.
-const m = location.hash.match(/t=([0-9a-f]{64})/);
-if(m){ LS.set('depot_jeton', m[1]); history.replaceState(null, '', location.pathname); }
-const JETON = LS.get('depot_jeton');
+// Accès (acces.js) : le lien personnel sert une fois, puis le téléphone a sa clé et un code à 4 chiffres.
+const ACCES = Acces.creer({ api:API, nom:'depot', langue:'fr', ancien:'depot_jeton' });
 
 const S = { moi:null, onglet:LS.get('depot_onglet') === 'Sorti' ? 'Sorti' : 'Réservé', ouverte:null, attente:new Map(), saisie:new Map(), envoi:0 };
 const CHAISE = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>';
@@ -242,13 +241,13 @@ const pieces = c => c.lignes.reduce((s, l) => s + l.quantite, 0);
 const manquants = c => c.lignes.reduce((s, l) => s + (l.manquant || 0), 0);
 
 async function api(action, corps){
-  const opts = {method:'POST', headers:{'x-depot-jeton':JETON || ''}};
+  const opts = {method:'POST', headers:ACCES.entetes()};
   if(corps instanceof FormData) opts.body = corps;
   else if(corps){ opts.body = JSON.stringify(corps); opts.headers['Content-Type'] = 'application/json'; }
   let r;
   try { r = await fetch(API + '?action=' + action, opts); } catch(e){ throw new Error('reseau'); }
   const d = await r.json().catch(() => ({}));
-  if(r.status === 401 || d.erreur === 'lien'){ sansLien(); throw new Error('lien'); }
+  if(ACCES.estRefus(r.status, d)){ if(await ACCES.refus(r.status, d)) return api(action, corps); throw new Error('lien'); }
   if(d.erreur === 'stock') throw new Error(d.message || 'Stock insuffisant.');
   if(!r.ok || d.erreur) throw new Error('serveur');
   return d;
@@ -313,7 +312,7 @@ window.addEventListener('offline', () => { S.horsLigne = true; majReseau(); });
 setInterval(() => { if(S.file.length) viderFile(); }, 20000);
 
 async function charger(){
-  if(!JETON){ sansLien(); return; }
+  if(!(await ACCES.pret())) return;
   await viderFile();
   try { S.moi = await api('moi'); S.horsLigne = false; LS.set('depot_moi', JSON.stringify(S.moi)); }
   catch(e){

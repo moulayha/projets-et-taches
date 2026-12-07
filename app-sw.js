@@ -5,8 +5,8 @@
 // et affiche les notifications envoyées par le serveur.
 importScripts('app-file.js');
 
-const CACHE = 'caisse-app-v9';
-const FICHIERS = ['app.html', 'app.webmanifest', 'app-icone-192.png', 'app-icone-512.png', 'config.js', 'app-file.js'];
+const CACHE = 'caisse-app-v10';
+const FICHIERS = ['app.html', 'app.webmanifest', 'app-icone-192.png', 'app-icone-512.png', 'config.js', 'app-file.js', 'acces.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));

@@ -1,8 +1,10 @@
 // Application du responsable dépôt (depot.html) : commandes de mobilier à sortir et à rentrer.
 //
-// Le responsable ouvre l'application avec son lien personnel ; le jeton du lien est envoyé dans
-// l'en-tête « x-depot-jeton ». Seule son empreinte SHA-256 est en base (mobilier_depot.app_token_hash) ;
-// un nouveau lien créé par le super admin désactive l'ancien.
+// Le responsable ouvre l'application avec son lien personnel, valable une seule fois (acces.ts) :
+// à la première ouverture il choisit un code PIN et le téléphone reçoit sa propre clé. Ensuite chaque
+// appel porte les en-têtes x-acces-appareil et x-acces-session (session ouverte par le code, 12 h).
+// Un nouveau lien créé par le super admin remet tout à zéro.
+//   activer → (en-tête x-acces-jeton) { pin } → { appareil, session } ; ouvrir → { pin } → { session }
 // Les prix ne sont jamais envoyés à l'application.
 // Chaque responsable est rattaché à un dépôt (mobilier_depot.lieu_id) : il ne voit et ne pointe que les
 // commandes de ce dépôt, son inventaire porte sur ce dépôt, et seuls ses téléphones sont prévenus
@@ -34,11 +36,12 @@
 //                       nouvelle commande : notifie tous les téléphones abonnés
 //
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
-// Déployer avec verify_jwt = false : l'authentification se fait par le jeton du lien.
+// Déployer avec verify_jwt = false : l'authentification se fait par acces.ts (lien unique, téléphone, code).
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import { acces, ENTETES_ACCES } from "./acces.ts";
 
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 const URL_BASE = env("SUPABASE_URL");
@@ -48,7 +51,7 @@ const sb = createClient(URL_BASE, env("SUPABASE_SERVICE_ROLE_KEY"), {
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-depot-jeton",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, " + ENTETES_ACCES,
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (o: unknown, status = 200) =>
@@ -67,7 +70,16 @@ Deno.serve(async (req) => {
     catch (e) { console.error("push_nouvelle", String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
   }
 
-  const dep = await responsable(req.headers.get("x-depot-jeton"));
+  // Accès (acces.ts) : lien à usage unique → clé du téléphone + code PIN → session de 12 h.
+  try {
+    if (action === "activer" || action === "ouvrir") {
+      const r = action === "activer" ? await ACCES.activer(req) : await ACCES.ouvrir(req);
+      return "refus" in r ? json(r.corps, r.status) : json(r);
+    }
+  } catch (e) { console.error(action, String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
+  const v = await ACCES.verifier(req);
+  if ("refus" in v) return json(v.corps, v.status);
+  const dep = await responsable(v.id);
   if (!dep) return json({ erreur: "lien" }, 401);
 
   try {
@@ -96,12 +108,11 @@ Deno.serve(async (req) => {
   }
 });
 
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-const sha256 = async (s: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+const ACCES = acces(sb, "depot", "mobilier_depot");
 
-async function responsable(jeton: string | null): Promise<Depot | null> {
-  if (!jeton || !/^[0-9a-f]{64}$/.test(jeton)) return null;
-  const { data } = await sb.from("mobilier_depot").select("id, nom, actif, lieu_id, mobilier_lieux(nom)").eq("app_token_hash", await sha256(jeton)).maybeSingle();
+// Le responsable actif dont l'accès vient d'être vérifié.
+async function responsable(id: string): Promise<Depot | null> {
+  const { data } = await sb.from("mobilier_depot").select("id, nom, actif, lieu_id, mobilier_lieux(nom)").eq("id", id).maybeSingle();
   const l = (data as { mobilier_lieux?: { nom?: string } | null } | null)?.mobilier_lieux;
   return data && data.actif ? { id: data.id, nom: data.nom, lieu: data.lieu_id, lieuNom: l?.nom ?? "" } : null;
 }

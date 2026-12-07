@@ -1,8 +1,12 @@
 // Application intervenant de la caisse (app.html) : remplace le bot WhatsApp.
 //
-// Chaque intervenant ouvre l'application avec son lien personnel ; le jeton du lien
-// est envoyé dans l'en-tête « x-caisse-jeton ». Seule son empreinte SHA-256 est en base
-// (caisse_ouvriers.app_token_hash) ; un nouveau lien créé dans la caisse désactive l'ancien.
+// Chaque intervenant ouvre l'application avec son lien personnel, valable une seule fois (acces.ts) :
+// à la première ouverture il choisit un code PIN et le téléphone reçoit sa propre clé. Ensuite chaque
+// appel porte les en-têtes x-acces-appareil et x-acces-session (session ouverte par le code, 12 h).
+// Un nouveau lien créé dans la caisse remet tout à zéro.
+//
+//   activer    → (en-tête x-acces-jeton) { pin } : première ouverture → { appareil, session }
+//   ouvrir     → (en-tête x-acces-appareil) { pin } → { session } ; 5 codes faux bloquent l'accès
 //
 // Actions (POST ?action=…) :
 //   moi        → nom, solde, projets proposés, historique récent
@@ -28,7 +32,7 @@
 //
 // Secrets : ANTHROPIC_API_KEY (lecture des messages et tickets), GROQ_API_KEY (vocaux).
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
-// Déployer avec verify_jwt = false : l'authentification se fait par le jeton du lien
+// Déployer avec verify_jwt = false : l'authentification se fait par acces.ts (lien unique, téléphone, code)
 // (ou, pour lire_facture, par la session Supabase vérifiée avec caisse_mon_acces).
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -36,6 +40,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import webpush from "npm:web-push@3.6.7";
+import { acces, ENTETES_ACCES } from "./acces.ts";
 
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 // Le modèle le moins cher (choix de l'utilisateur).
@@ -53,7 +58,7 @@ const claude = env("ANTHROPIC_API_KEY") ? new Anthropic() : null;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-caisse-jeton",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, " + ENTETES_ACCES,
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (o: unknown, status = 200) =>
@@ -82,7 +87,16 @@ Deno.serve(async (req) => {
     catch (e) { console.error("lire_facture", String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
   }
 
-  const ouv = await intervenant(req.headers.get("x-caisse-jeton"));
+  // Accès (acces.ts) : lien à usage unique → clé du téléphone + code PIN → session de 12 h.
+  try {
+    if (action === "activer" || action === "ouvrir") {
+      const r = action === "activer" ? await ACCES.activer(req) : await ACCES.ouvrir(req);
+      return "refus" in r ? json(r.corps, r.status) : json(r);
+    }
+  } catch (e) { console.error(action, String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
+  const v = await ACCES.verifier(req);
+  if ("refus" in v) return json(v.corps, v.status);
+  const ouv = await intervenant(v.id);
   if (!ouv) return json({ erreur: "lien" }, 401);
 
   try {
@@ -110,11 +124,12 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
 const sha256 = async (s: string | Uint8Array) =>
   hex(new Uint8Array(await crypto.subtle.digest("SHA-256", typeof s === "string" ? new TextEncoder().encode(s) : s)));
 
-// L'intervenant actif dont le lien correspond au jeton reçu.
-async function intervenant(jeton: string | null): Promise<Ouvrier | null> {
-  if (!jeton || !/^[0-9a-f]{64}$/.test(jeton)) return null;
+const ACCES = acces(sb, "caisse", "caisse_ouvriers");
+
+// L'intervenant actif dont l'accès vient d'être vérifié.
+async function intervenant(id: string): Promise<Ouvrier | null> {
   const { data } = await sb.from("caisse_ouvriers").select("id, nom, telephone, actif, peut_factures")
-    .eq("app_token_hash", await sha256(jeton)).maybeSingle();
+    .eq("id", id).maybeSingle();
   return data && data.actif ? { id: data.id, nom: data.nom, telephone: data.telephone, peut_factures: !!data.peut_factures } : null;
 }
 

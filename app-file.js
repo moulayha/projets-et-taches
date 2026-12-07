@@ -47,20 +47,20 @@
     // une erreur passagère du serveur laisse l'envoi dans la file pour plus tard.
     async vider() {
       const tourner = async () => {
-        const api = await F.reglage('api'), jeton = await F.reglage('jeton');
+        const api = await F.reglage('api'), entetes = await F.reglage('entetes');
         const resultats = [];
         let horsReseau = false;
-        if (api && jeton) {
+        if (api && entetes && entetes['x-acces-appareil']) {
           for (const it of await F.lister()) {
             const c = F.corps(it, true);
-            const opts = { method: 'POST', headers: { 'x-caisse-jeton': jeton } };
+            const opts = { method: 'POST', headers: { ...entetes } };
             if (c.json) { opts.body = c.json; opts.headers['Content-Type'] = 'application/json'; } else opts.body = c.form;
             let r, d;
             try {
               r = await fetch(api + '?action=' + it.action, opts);
               d = await r.json().catch(() => ({}));
             } catch (e) { horsReseau = true; break; }
-            if (r.status === 401) break;                                   // lien coupé : on garde tout
+            if (r.status === 401 || r.status === 403) break;              // code à retaper ou accès coupé : on garde tout
             if (r.status >= 500 || d.erreur === 'en_cours' || d.erreur === 'serveur') {
               it.essais = (it.essais || 0) + 1; await F.ajouter(it); continue;  // réessaiera plus tard
             }

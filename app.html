@@ -277,6 +277,7 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
 
 <script src="config.js"></script>
 <script src="app-file.js"></script>
+<script src="acces.js"></script>
 <script>
 (function(){
 'use strict';
@@ -289,20 +290,17 @@ const LS = {
   set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} },
 };
 
-// Le lien personnel : #t=<jeton> la première fois, puis gardé sur le téléphone.
-const m = location.hash.match(/t=([0-9a-f]{64})/);
-if(m){ LS.set('caisse_jeton', m[1]); history.replaceState(null, '', location.pathname); }
-const JETON = LS.get('caisse_jeton');
-
+// Accès (acces.js) : le lien personnel sert une fois, puis le téléphone a sa clé et un code à 4 chiffres.
 const S = { moi:null, projet:LS.get('caisse_projet'), dernier:null, montant:'', file:[], horsReseau:false };
 const F = window.LakisFile;
-// La file d'attente (et le service worker) ont besoin du lien pour envoyer plus tard.
-if(JETON && F){ F.regler('jeton', JETON).catch(() => {}); F.regler('api', API).catch(() => {}); }
+const ACCES = Acces.creer({ api:API, nom:'caisse', langue:'ar', ancien:'caisse_jeton',
+  // La file d'attente (et le service worker) ont besoin des en-têtes d'accès pour envoyer plus tard.
+  surEntetes: h => { if(F){ F.regler('entetes', h).catch(() => {}); F.regler('api', API).catch(() => {}); F.regler('jeton', null).catch(() => {}); } } });
 
 // Un envoi qui ne répond pas (réseau très faible) est abandonné après « delai » ms et gardé :
 // grâce à sa clé, le renvoyer ne crée pas de doublon.
 async function api(action, corps, delai){
-  const opts = {method:'POST', headers:{'x-caisse-jeton':JETON}};
+  const opts = {method:'POST', headers:ACCES.entetes()};
   if(corps instanceof FormData) opts.body = corps;
   else if(corps){ opts.body = JSON.stringify(corps); opts.headers['Content-Type'] = 'application/json'; }
   let r, minuterie;
@@ -311,7 +309,7 @@ async function api(action, corps, delai){
   catch(e){ throw new Error('reseau'); }
   finally { clearTimeout(minuterie); }
   const d = await r.json().catch(() => ({}));
-  if(r.status === 401 || d.erreur === 'lien'){ sansLien(); throw new Error('lien'); }
+  if(ACCES.estRefus(r.status, d)){ if(await ACCES.refus(r.status, d)) return api(action, corps, delai); throw new Error('lien'); }
   if(!r.ok && !d.erreur) throw new Error('serveur');
   return d;
 }
@@ -779,8 +777,8 @@ $('#pushBtn').onclick = async () => {
 
 // ---------- démarrage
 if('serviceWorker' in navigator) navigator.serviceWorker.register('app-sw.js', {scope:'./app'}).catch(() => {});
-if(!JETON) sansLien(); else charger();
-document.addEventListener('visibilitychange', () => { if(!document.hidden && JETON && S.moi && !document.querySelector('.plein:not([hidden])')) charger(); });
+ACCES.pret().then(ok => { if(ok) charger(); });
+document.addEventListener('visibilitychange', () => { if(!document.hidden && S.moi && !document.querySelector('.plein:not([hidden])')) charger(); });
 })();
 </script>
 </body>

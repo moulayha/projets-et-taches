@@ -397,7 +397,7 @@ const S = {
   soldes:[], principal:null, reglages:{}, people:new Map(), pstat:[], acces:[], users:[],
   f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:'', ref:''},
   fournisseurs:[], factures:[], paiements:[], fsel:null, ff:{fournisseur:'', projet:'', etat:''},
-  arretes:[], recettes:[], recherche:'', enCours:new Set(), statCat:LS.get('caisse.statCat', 'trois'),
+  arretes:[], recettes:[], accesApp:new Map(), recherche:'', enCours:new Set(), statCat:LS.get('caisse.statCat', 'trois'),
 };
 const moisDe = d => (d || '').slice(0, 7);
 const moisSuivant = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); };
@@ -505,6 +505,7 @@ async function loadAll(){
   S.transferts = transferts; S.fournisseurs = fournisseurs; S.factures = factures; S.paiements = paiements;
   try { S.arretes = await q(sb.from('caisse_arretes').select('*').order('mois', {ascending:false})); } catch(e){ S.arretes = []; }
   try { S.recettes = await q(sb.from('caisse_recettes').select('*').order('date_op', {ascending:false}).order('created_at', {ascending:false})); } catch(e){ S.recettes = []; }
+  try { S.accesApp = new Map((await q(sb.rpc('app_acces_etat', {p_app:'caisse'}))).map(a => [a.titulaire, a])); } catch(e){ S.accesApp = new Map(); }
   S.actifs = actifs; S.projets = new Map(projets.map(p => [p.id, p])); S.ouvriers = ouvriers; S.categories = cats;
   S.alims = alims; S.avances = avances; S.depenses = depenses; S.soldes = soldes; S.principal = principal;
   S.reglages = (regl && regl.data) || {}; S.people = new Map(people.map(p => [p.id, p]));
@@ -580,6 +581,9 @@ function alertes(){
   const actif = [...S.alims, ...S.avances].some(x => moisDe(x.date_op) === mp) || S.depenses.some(x => moisDe(x.date_op) === mp && toucheCaisse('depense', x));
   if(Number(todayISO().slice(8, 10)) >= 3 && actif && !S.arretes.some(a => moisDe(a.mois) === mp && a.statut === 'cloture'))
     out.push({n:'bleu', t:`La caisse de ${nomMois(mp)} n’est pas encore arrêtée : compte l’argent et fais l’arrêté du mois.`, go:'arretes'});
+  // Accès aux applications des intervenants : lien rouvert ailleurs, accès bloqué (code faux).
+  const alA = S.ouvriers.filter(o => (S.accesApp.get(o.id) || {}).alerte);
+  if(alA.length) out.push({n:'rouge', t:`Sécurité de l’application : ${alA.map(o => esc(o.nom)).join(', ')} (${alA.length > 1 ? 'alertes' : 'alerte'} à voir).`, go:'ouvriers'});
   return out;
 }
 // Factures fournisseurs validées qui restent à payer : en retard, ou à échéance dans les 7 jours.
@@ -914,15 +918,37 @@ function viewProjets(){
   }).join('') + '</div>';
 }
 
+/* ---------- accès à l'application intervenant : lien unique, téléphone, code (app_acces_etat) ---------- */
+// Le téléphone en clair à partir de l'empreinte du navigateur (« Android 14; SM-A145F » → « SM-A145F »).
+const telLisible = ua => { if(!ua) return ''; const a = ua.match(/Android [\d.]+; (?:[a-z]{2}-[a-z]{2}; )?([^;)]+?)(?: Build|\))/i); if(a) return 'Android · ' + a[1].trim();
+  if(/iPhone/.test(ua)) return 'iPhone'; if(/iPad/.test(ua)) return 'iPad'; if(/Windows/.test(ua)) return 'Ordinateur Windows'; if(/Macintosh/.test(ua)) return 'Mac'; return ua.slice(0, 40); };
+const depuis = iso => { if(!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  return m < 2 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${new Date(iso).toLocaleDateString('fr-FR')}`; };
+const dateHeure = iso => iso ? new Date(iso).toLocaleString('fr-FR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
+// État lisible de l'accès d'un intervenant : {cls, txt, detail}.
+function etatAcces(o){
+  const a = S.accesApp.get(o.id);
+  if(!o.app_token_hash) return {cls:'p-gray', txt:'Pas de lien', detail:''};
+  if(!a) return {cls:'p-gray', txt:'Lien à renvoyer', detail:'Lien créé avant la sécurisation : crée un nouveau lien.'};
+  if(a.bloque_le) return {cls:'p-bad', txt:'🔒 Bloqué', detail:`Bloqué le ${dateHeure(a.bloque_le)} (${a.bloque_motif || ''}). Un nouveau lien le débloque.`};
+  if(!a.lien_utilise){
+    if(!a.lien_expire || Date.parse(a.lien_expire) < Date.now()) return {cls:'p-gray', txt:'Lien expiré', detail:'Le lien n’a pas été ouvert à temps : crée un nouveau lien.'};
+    return {cls:'p-warn', txt:'Pas encore ouvert', detail:`Le lien attend sa première ouverture, jusqu’au ${dateHeure(a.lien_expire)}.`};
+  }
+  return {cls:'p-ok', txt:'Actif', detail:`Ouvert le ${dateHeure(a.lien_utilise)}${a.appareil_info ? ' sur ' + telLisible(a.appareil_info) : ''} · dernière utilisation ${depuis(a.derniere_ouverture)}.`};
+}
+
 function viewOuvriers(){
   const so = new Map(S.soldes.map(s => [s.ouvrier_id, s]));
   return `<div class="head"><h2>Intervenants <span class="muted small">${S.ouvriers.length}</span></h2><div class="acts"><button class="btn" type="button" data-defraiement>📄 Rapport de défraiement</button>${isSuper() ? '<button class="btn primary" type="button" data-new="ouvrier">+ Intervenant</button>' : ''}</div></div>
+  ${(() => { const al = S.ouvriers.filter(o => (S.accesApp.get(o.id) || {}).alerte); return al.length ? `<div class="alertes">${al.map(o => { const a = S.accesApp.get(o.id);
+    return `<div class="alerte rouge"><span aria-hidden="true">⚠️</span><span><b>${esc(o.nom)}</b> · ${esc(dateHeure(a.alerte_le))} : ${esc(a.alerte)}${isSuper() ? ` <button class="linkbtn" type="button" data-alerte-vue="${esc(o.id)}">Vu, masquer</button>` : ''}</span></div>`; }).join('')}</div>` : ''; })()}
   ${S.ouvriers.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Nom</th><th>Téléphone</th><th>Application</th><th>État</th><th class="num">Solde en main</th><th>Note</th><th></th></tr></thead><tbody>
   ${S.ouvriers.map(o => { const s = so.get(o.id) || {}; return `<tr class="${isSuper() ? 'row' : ''}" ${isSuper() ? `data-edit="ouvrier:${esc(o.id)}"` : ''}><td>${esc(o.nom)}</td><td class="mono">${esc(o.telephone || '—')}</td>
-    <td>${o.app_token_hash ? `<span class="pill p-ok" title="Lien créé le ${esc(fmtDate((o.app_lien_cree || '').slice(0, 10)))}">Lien actif</span>` : '<span class="pill p-gray">Pas de lien</span>'}
+    <td>${(() => { const e = etatAcces(o), a = S.accesApp.get(o.id); return `<span class="pill ${e.cls}" title="${esc(e.detail)}">${e.txt}</span>${a && a.alerte ? ` <span class="pill p-bad" title="${esc(a.alerte)}">⚠️ Alerte</span>` : ''}${e.cls === 'p-ok' && a.derniere_ouverture ? `<div class="muted small">vu ${esc(depuis(a.derniere_ouverture))}</div>` : ''}`; })()}
       ${isSuper() && o.actif ? `<button class="btn sm" type="button" data-lien="${esc(o.id)}">📱 Lien</button>` : ''}</td>
     <td>${o.actif ? '<span class="pill p-ok">Actif</span>' : '<span class="pill p-gray">Inactif</span>'}${o.peut_factures ? ' <span class="pill p-info" title="Peut envoyer des factures depuis l’application">🧾 Factures</span>' : ''}</td><td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="muted">${esc(o.note)}</td><td><button class="btn sm" type="button" data-releve="${esc(o.id)}">📄 Relevé</button></td></tr>`; }).join('')}
-  </tbody></table></div><p class="muted small">Chaque intervenant déclare ses dépenses dans l’application, ouverte avec son lien personnel (« 📱 Lien »).${isSuper() ? '' : ' Seul un super admin peut ajouter ou modifier un intervenant et créer les liens.'}</p>`
+  </tbody></table></div><p class="muted small">Chaque intervenant déclare ses dépenses dans l’application, ouverte avec son lien personnel (« 📱 Lien »). Le lien ne marche qu’une fois, sur un seul téléphone, et doit être ouvert sous 48 h ; l’intervenant choisit alors un code à 4 chiffres, redemandé après 12 h sans utilisation. 5 codes faux bloquent l’accès : un nouveau lien le débloque.${isSuper() ? '' : ' Seul un super admin peut ajouter ou modifier un intervenant et créer les liens.'}</p>`
   : `<div class="empty">Aucun intervenant enregistré.${isSuper() ? ' Ajoute ton équipe avec « + Intervenant ».' : ''}</div>`}`;
 }
 
@@ -1524,14 +1550,14 @@ function ouvrirLien(ouvId, jeton){
   const d = $('#dlgLien'), c = $('#dlgLienC');
   const url = jeton ? new URL('app.html', location.href).href + '#t=' + jeton : '';
   const tel = String(o.telephone || '').replace(/\D/g, '');
-  const texte = `السلام ${o.nom}، هادا الرابط ديال لاكيس. حلّو ودير «Ajouter à l'écran d'accueil» :\n${url}`;
+  const texte = `السلام ${o.nom}، هادا الرابط ديال لاكيس. حلّو ف التيليفون ديالك (كيخدم مرة وحدة، فـ 48 ساعة)، ختار كود سري ديال 4 أرقام ومتعطيهش لحد، ودير «Ajouter à l'écran d'accueil» :\n${url}`;
   c.innerHTML = `<h3>📱 Application de ${esc(o.nom)}</h3>
-    ${jeton ? `<p class="muted small">Fais scanner ce code avec son téléphone, ou envoie-lui le lien. <b>Ce lien ne sera plus affiché</b> : garde-le si besoin.</p>
+    ${jeton ? `<p class="muted small">Fais scanner ce code avec <b>son</b> téléphone, ou envoie-lui le lien. Le lien ne marche <b>qu’une fois</b>, sur le premier téléphone qui l’ouvre, et pendant <b>48 h</b>. À l’ouverture, l’intervenant choisit un code secret à 4 chiffres. <b>Ce lien ne sera plus affiché.</b></p>
       <div id="qrBox" style="display:flex;justify-content:center;padding:8px">…</div>
       <input type="text" readonly id="lienUrl" value="${esc(url)}" style="width:100%;font-family:var(--mono);font-size:12px">
       <div class="dacts" style="flex-wrap:wrap"><button class="btn" type="button" id="lienCopier">Copier le lien</button>
         ${tel ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${esc(tel)}?text=${encodeURIComponent(texte)}">Envoyer par WhatsApp</a>` : ''}</div>`
-    : `<p>${o.app_token_hash ? `Un lien est actif depuis le ${esc(fmtDate((o.app_lien_cree || '').slice(0, 10)))}. Pour le renvoyer, crée un nouveau lien : l’ancien ne marchera plus.` : 'Aucun lien pour le moment.'}</p>`}
+    : `<p>${o.app_token_hash ? `<span class="pill ${etatAcces(o).cls}">${etatAcces(o).txt}</span> ${esc(etatAcces(o).detail)}<br>Lien créé le ${esc(fmtDate((o.app_lien_cree || '').slice(0, 10)))}. Un nouveau lien remplace l’ancien et oblige à rechoisir le code (code oublié, téléphone changé, accès bloqué).` : 'Aucun lien pour le moment.'}</p>`}
     <p class="err" id="lienErr" role="alert"></p>
     <div class="dacts">${o.app_token_hash ? '<button class="btn danger" type="button" id="lienCouper">Couper le lien</button>' : ''}<span class="sp"></span>
       <button class="btn" type="button" id="lienFermer">Fermer</button>
@@ -1665,6 +1691,7 @@ function bindView(){
     const rv = t.closest('[data-releve]'); if(rv){ ouvrirReleveOuvrier(rv.dataset.releve); return; }
     if(t.closest('[data-defraiement]')){ ouvrirDefraiement(); return; }
     const li = t.closest('[data-lien]'); if(li){ ouvrirLien(li.dataset.lien); return; }
+    const av = t.closest('[data-alerte-vue]'); if(av){ av.disabled = true; await run(S.sb.rpc('app_acces_alerte_vue', {p_app:'caisse', p_id:av.dataset.alerteVue}), 'Alerte masquée.'); return; }
     const nw = t.closest('[data-new]'); if(nw){ openForm(nw.dataset.new); return; }
     const j = t.closest('[data-justif]'); if(j){ openJustif(j.dataset.justif); return; }
     const pm = t.closest('[data-projmvt]'); if(pm){ S.f = {...S.f, projet:pm.dataset.projmvt, du:'', au:''}; setTab('mvt'); return; }

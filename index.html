@@ -3254,18 +3254,31 @@ async function mPropRefuser(pid){
 document.addEventListener('click', e => { if(e.target.closest('[data-mprops]')){ S.mMsg = null; S.mConfirm = false; S.open = {kind:'mp'}; renderPanel(); } });
 async function mOpenDepot(){ S.open = {kind:'md'}; S.mMsg = null; S.mDepot = null; S.mDepotLink = null; renderPanel(); await mLoadDepot(); }
 async function mLoadDepot(){
-  const r = await S.sb.from('mobilier_depot').select('id,nom,actif,app_lien_cree,created_at,lieu_id').order('created_at');
+  const [r, e] = await Promise.all([S.sb.from('mobilier_depot').select('id,nom,actif,app_lien_cree,created_at,lieu_id').order('created_at'),
+    S.sb.rpc('app_acces_etat', {p_app:'depot'})]);
   S.mDepot = r.error ? [] : r.data; if(r.error) S.mMsg = {err:true, t:mErrText(r.error)};
+  S.mAcces = new Map((e.error ? [] : e.data || []).map(a => [a.titulaire, a]));
   if(S.open && S.open.kind === 'md') renderPanel();
+}
+// État de l'accès d'un responsable (lien à usage unique, téléphone, code) : texte court + couleur.
+function mEtatAcces(d){
+  const a = (S.mAcces || new Map()).get(d.id), dh = iso => new Date(iso).toLocaleString('fr-FR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+  if(!d.app_lien_cree) return {t:'pas de lien actif', c:''};
+  if(!a) return {t:'lien à renvoyer (créé avant la sécurisation)', c:'var(--warn, #954610)'};
+  if(a.bloque_le) return {t:`🔒 bloqué le ${dh(a.bloque_le)} (${a.bloque_motif || 'codes faux'}) : un nouveau lien le débloque`, c:'var(--bad, #B3362A)'};
+  if(!a.lien_utilise) return Date.parse(a.lien_expire || 0) < Date.now() ? {t:'lien expiré sans être ouvert', c:''} : {t:`lien pas encore ouvert (valable jusqu’au ${dh(a.lien_expire)})`, c:'var(--warn, #954610)'};
+  return {t:`actif · ouvert le ${dh(a.lien_utilise)} · vu ${a.derniere_ouverture ? dh(a.derniere_ouverture) : '—'}`, c:'var(--ok, #22663A)'};
 }
 function mRenderDepot(){
   const L = S.mDepotLink;
   panel.innerHTML = mHead('Application dépôt') + `<div class="pbody">
     <h2 class="mrt">Responsables dépôt</h2>
-    <p class="muted small" style="margin:0">Chaque responsable ouvre l’application dépôt avec son lien personnel : il voit les commandes à sortir et à rentrer, sans les prix, et marque « Sorti » puis « Retourné ». Un nouveau lien remplace l’ancien ; « Couper » le désactive.</p>
+    <p class="muted small" style="margin:0">Chaque responsable ouvre l’application dépôt avec son lien personnel : il voit les commandes à sortir et à rentrer, sans les prix, et marque « Sorti » puis « Retourné ». Le lien ne marche qu’une fois, sur un seul téléphone, et doit être ouvert sous 48 h ; le responsable choisit alors un code à 4 chiffres, redemandé après 12 h sans utilisation (5 codes faux bloquent). Un nouveau lien remplace l’ancien et débloque ; « Couper » coupe l’accès.</p>
     ${mMsgBox()}
+    ${(S.mDepot || []).filter(d => ((S.mAcces || new Map()).get(d.id) || {}).alerte).map(d => { const a = S.mAcces.get(d.id);
+      return `<div class="mmsg err">⚠️ <strong>${esc(d.nom)}</strong> · ${esc(new Date(a.alerte_le).toLocaleString('fr-FR'))} : ${esc(a.alerte)} <button class="btn" type="button" data-mact="dvu" data-did="${esc(d.id)}">Vu</button></div>`; }).join('')}
     ${L ? `<div class="mmsg"><strong>Lien de ${esc(L.nom)}</strong> (il ne sera plus affiché) :<div class="inline" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="d-link" value="${esc(L.url)}" readonly style="flex:1 1 220px;min-width:0;border:1px solid var(--line);border-radius:7px;padding:5px 8px"><button class="btn" type="button" data-mact="dcopy">Copier</button></div></div>` : ''}
-    <div class="linked">${S.mDepot == null ? '<span class="muted">Chargement…</span>' : S.mDepot.map(d => `<div class="item" style="cursor:default"><span><strong>${esc(d.nom)}</strong> <span class="muted small">· ${d.app_lien_cree ? 'lien créé le ' + esc(new Date(d.app_lien_cree).toLocaleDateString('fr-FR')) : 'pas de lien actif'}</span>
+    <div class="linked">${S.mDepot == null ? '<span class="muted">Chargement…</span>' : S.mDepot.map(d => `<div class="item" style="cursor:default"><span><strong>${esc(d.nom)}</strong> <span class="muted small" style="${mEtatAcces(d).c ? 'color:' + mEtatAcces(d).c : ''}">· ${esc(mEtatAcces(d).t)}</span>
         ${mMulti() ? `<br><select class="mdlieu" data-dlieu="${esc(d.id)}" aria-label="Dépôt de ${esc(d.nom)}">${mLieuxL().map(l => `<option value="${esc(l.id)}"${l.id === d.lieu_id ? ' selected' : ''}>${esc(l.nom)}</option>`).join('')}</select>` : ''}</span>
       <span class="mright"><button class="btn" type="button" data-mact="dlink" data-did="${esc(d.id)}">${d.app_lien_cree ? 'Nouveau lien' : 'Créer le lien'}</button>${d.app_lien_cree ? `<button class="btn" type="button" data-mact="dcut" data-did="${esc(d.id)}">Couper</button>` : ''}<button class="iconbtn" type="button" data-mact="ddel" data-did="${esc(d.id)}" aria-label="Supprimer ${esc(d.nom)}">×</button></span></div>`).join('') || '<span class="muted">Aucun responsable pour l’instant.</span>'}</div>
     <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="d-nom" placeholder="Nom du responsable dépôt" autocomplete="off" style="flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 8px">${mMulti() ? `<select id="d-lieu" aria-label="Dépôt du nouveau responsable">${mLieuxL().map(l => `<option value="${esc(l.id)}">${esc(l.nom)}</option>`).join('')}</select>` : ''}<button class="btn primary" type="button" data-mact="dadd">Ajouter</button></div>
@@ -3309,6 +3322,7 @@ async function mDepotAct(a, did){
   else if(a === 'dlink'){ const d = (S.mDepot || []).find(x => x.id === did); const r = await sb.rpc('mobilier_depot_nouveau_lien', {p_id:did});
     if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; else S.mDepotLink = {nom:d ? d.nom : '', url:location.origin + location.pathname.replace(/[^/]*$/, '') + 'depot.html#t=' + r.data}; }
   else if(a === 'dcut'){ const r = await sb.rpc('mobilier_depot_couper_lien', {p_id:did}); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; S.mDepotLink = null; }
+  else if(a === 'dvu'){ const r = await sb.rpc('app_acces_alerte_vue', {p_app:'depot', p_id:did}); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; }
   else if(a === 'ddel'){ const r = await sb.from('mobilier_depot').delete().eq('id', did); if(r.error) S.mMsg = {err:true, t:mErrText(r.error)}; S.mDepotLink = null; }
   else if(a === 'dcopy'){ const i = $('#d-link'); if(i){ i.select(); try { await navigator.clipboard.writeText(i.value); S.mMsg = {t:'Lien copié : envoie-le au responsable (WhatsApp, SMS).'}; } catch(_){ document.execCommand('copy'); } } renderPanel(); return; }
   await mLoadDepot();
