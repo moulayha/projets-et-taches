@@ -378,6 +378,8 @@ body{margin:0}
 .pdlg-box p{margin:0}
 .pdlg-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .tycode{flex:0 1 130px !important;text-transform:uppercase}
+.refhint{font-size:12.5px;color:var(--muted);background:var(--accent-soft);border-radius:7px;padding:3px 8px;white-space:nowrap}
+.refhint b{color:color-mix(in srgb, var(--accent) 80%, var(--fg));font-weight:600}
 .tycnt{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
 .tycnt input{width:70px}
 /* ---------- Fiche projet en onglets (étape 4) ---------- */
@@ -1545,11 +1547,10 @@ function discardDraft(){
 async function saveDraft(){
   const d = S.draft; if(!d) return true;
   const map = mapOf(d.kind), it = map.get(d.id); if(!it){ S.draft = null; return true; }
-  // référence de typologie : le numéro définitif est réservé maintenant
-  if(d.kind === 'p' && d.refTypo && (it.code || '') === (d.refPreview || '')){
+  // typologie choisie pour ce projet : le compteur de l'année avance d'un numéro (le code reste celui saisi)
+  if(d.kind === 'p' && d.refTypo && it.typologie === d.refTypo){
     const r = await S.sb.rpc('next_project_ref', {p_typo: d.refTypo});
     if(r.error){ onWriteError(r.error); return false; }
-    it.code = r.data; d.data.code = r.data; map.set(d.id, it);
   }
   S.draft = null;
   const path = colName(d.kind) + '/' + d.id;
@@ -1653,8 +1654,7 @@ function renderPanel(){
     const cl = clientList().sort((a,b) => a.n.localeCompare(b.n, 'fr', {sensitivity:'base'}));
     props = `
       <label for="f-typo">Typologie</label><div><select id="f-typo">${opts([...TYPOS, ...(it.typologie && !TYPOS.some(t => t.c === it.typologie) ? [{c:it.typologie, d:'(supprimée)'}] : [])].map(t => ({v:t.c, l:`${t.c} · ${t.d}`})), it.typologie || '', '—')}</select></div>
-      <label for="f-code">Code projet</label><div class="inline"><input type="text" id="f-code" data-field="code" value="${esc(it.code||'')}" placeholder="Choisis une typologie : la référence s’affiche" autocomplete="off">${S.draft && S.draft.id === id && S.draft.refPreview && (it.code || '') === S.draft.refPreview ? '<span class="cd" title="Le numéro est réservé quand tu cliques sur Valider">à la validation</span>'
-        : (!ro && it.typologie && (it.code || '').trim() && !new RegExp('^\\d{4}-' + it.typologie + '-\\d+$').test(it.code || '') ? `<button type="button" class="linkbtn" data-act="genref" title="Remplace le code actuel par la prochaine référence ${esc(it.typologie)}">Remplacer par la référence ${esc(it.typologie)}</button>` : '')}</div>
+      <label for="f-code">Code projet</label><div class="inline"><input type="text" id="f-code" data-field="code" value="${esc(it.code||'')}" placeholder="ex. 2026-CONF-18" autocomplete="off">${!ro && S.draft && S.draft.id === id && S.draft.refPreview ? `<span class="refhint" title="Référence suggérée d’après la typologie et son compteur de l’année">Suggérée : <b class="mono">${esc(S.draft.refPreview)}</b></span>` : ''}</div>
       <label for="f-client">Client</label><div class="inline"><input type="text" class="combo" id="f-client" list="dl-client" value="${esc(it.client||'')}" placeholder="${isAdmin() ? 'Tape un client (nouveau = créé)' : 'Tape un client…'}" autocomplete="off">
         <datalist id="dl-client">${cl.map(c => `<option value="${esc(c.n)}"></option>`).join('')}</datalist></div>
       <label for="f-status">État d’avancement</label><div><select id="f-status" data-field="status">${opts(PSTAT.map(s=>({v:s.n,l:s.n})), it.status)}</select></div>
@@ -2096,7 +2096,7 @@ function renderSettings(){
   } else if(tab === 'typos'){
     if(!S.tyCnt || S.tyCnt.y !== curYear()) loadTyCounters();
     const cnt = S.tyCnt && S.tyCnt.m, y = curYear();
-    body = `<p class="muted shelp">La typologie d’un projet donne sa référence : <strong>${y}-CODE-NN</strong> (ex. ${y}-CONF-18). Le numéro suit un compteur par typologie, remis à zéro chaque 1er janvier. Le compteur indique le dernier numéro attribué cette année ; tu peux le corriger si besoin.</p>
+    body = `<p class="muted shelp">Quand on choisit la typologie d’un projet, la fiche affiche une référence suggérée (<strong>${y}-CODE-NN</strong>, ex. ${y}-CONF-18) pour aider à saisir le code projet ; le code reste saisi par la personne qui crée le projet. Le compteur avance d’un numéro à chaque projet validé avec cette typologie et repart de zéro chaque 1er janvier. Tu peux le corriger si besoin.</p>
     <div class="slist">${TYPOS.map((t, i) => { const n = allP().filter(p => p.typologie === t.c).length;
       return `<div class="srow"><input type="text" class="mono tycode" value="${esc(t.c)}" data-ty="c" data-i="${i}" aria-label="Code de la typologie"${n ? ' disabled title="Utilisée par des projets : le code ne peut plus changer"' : ''}>
         <input type="text" value="${esc(t.d)}" data-ty="d" data-i="${i}" aria-label="Désignation de ${esc(t.c)}">
@@ -2506,7 +2506,6 @@ panel.addEventListener('click', async e => {
     if(a === 'close') closeItem();
     else if(a === 'save'){ flushFields(); setTimeout(async () => { if(await saveDraft()) closePanel(); }, 0); }
     else if(a === 'cancel'){ discardDraft(); closePanel(); }
-    else if(a === 'genref' && kind === 'p' && it.typologie && S.draft && S.draft.id === id){ const pr = await previewRef(it.typologie); S.draft.refTypo = it.typologie; S.draft.refPreview = pr; await patch(kind, id, {code: pr}); renderPanel(); }
     else if(a === 'del'){ S.confirmDel = true; renderPanel(); }
     else if(a === 'nodel'){ S.confirmDel = false; renderPanel(); }
     else if(a === 'yesdel'){ if(S.draft && S.draft.isNew){ discardDraft(); closePanel(); } else removeItem(kind, id); }
@@ -2575,13 +2574,13 @@ panel.addEventListener('change', async e => {
     return;
   }
   if(el.id === 'f-typo' && kind === 'p'){
-    const v = el.value || null, before = it.code || '';
+    // la typologie ne remplit pas le code : elle affiche seulement la référence suggérée, pour aider à le saisir
+    const v = el.value || null;
     await patch(kind, id, {typologie: v});
     const d = S.draft && S.draft.id === id ? S.draft : null;
-    // la référence se remplit tant que le code est vide ou encore celui proposé automatiquement
-    if(d && (!before.trim() || (d.refPreview && before === d.refPreview))){
-      if(v){ const pr = await previewRef(v); d.refTypo = v; d.refPreview = pr; await patch(kind, id, {code: pr}); }
-      else if(d.refPreview && before === d.refPreview){ d.refTypo = null; d.refPreview = null; await patch(kind, id, {code: ''}); }
+    if(d){
+      const changed = v && v !== ((d.orig && d.orig.typologie) || null) || (v && d.isNew);
+      d.refTypo = changed ? v : null; d.refPreview = changed ? await previewRef(v) : null;
     }
     renderPanel(); return;
   }
