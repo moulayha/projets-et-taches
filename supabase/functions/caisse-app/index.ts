@@ -18,6 +18,8 @@
 //   retirer    → { id } : celui qui donne supprime un transfert pas encore confirmé
 //   facture    → (multipart) photo d'une facture + mode (especes/cheque/virement/non_payee) + projet → facture « à valider »
 //   annuler_facture → { id } : supprime une facture encore à valider, envoyée il y a moins de 3 h
+//   commande   → { fournisseur_id | fournisseur_nom, libelle, montant, project_id } : bon de commande fournisseur « à valider »
+//   annuler_commande → { id } : supprime un bon de commande encore à valider, envoyé il y a moins de 3 h
 //   releve     → { mois: "AAAA-MM" } : relevé du mois (solde au début, entrées, sorties, solde à la fin)
 //   lire_facture → (multipart, bureau) photo ou PDF d'une facture → champs lus (fournisseur, n°, date, montant,
 //                  catégorie), rien n'est enregistré. Authentification par la session Supabase (en-tête
@@ -112,6 +114,8 @@ Deno.serve(async (req) => {
     if (action === "retirer") return json(await retirer(ouv, await req.json()));
     if (action === "facture") return json(await envoyerFacture(ouv, await req.formData()));
     if (action === "annuler_facture") return json(await annulerFacture(ouv, await req.json()));
+    if (action === "commande") return json(await envoyerCommande(ouv, await req.json()));
+    if (action === "annuler_commande") return json(await annulerCommande(ouv, await req.json()));
     if (action === "releve") return json(await releve(ouv, await req.json().catch(() => ({}))));
     return json({ erreur: "action" }, 400);
   } catch (e) {
@@ -150,14 +154,20 @@ async function moi(ouv: Ouvrier) {
     sb.from("caisse_ouvriers").select("id, nom, actif").neq("id", ouv.id).order("nom"),
   ]);
   // Factures envoyées depuis l'application, et paiements fournisseurs faits en espèces par l'intervenant.
-  const [{ data: facts }, { data: pays }] = await Promise.all([
+  // + bons de commande envoyés depuis l'application.
+  const [{ data: facts }, { data: pays }, { data: cmds }] = await Promise.all([
     sb.from("caisse_factures").select("id, date_facture, montant, statut, mode_demande, fournisseur_id, fournisseur_nom, created_at")
       .eq("ouvrier_id", ouv.id).eq("source", "app_photo").gte("created_at", depuis).order("created_at", { ascending: false }).limit(20),
     sb.from("caisse_paiements").select("id, date_op, montant, fournisseur_id, facture_id, created_at")
       .eq("ouvrier_id", ouv.id).eq("payeur", "ouvrier").eq("statut", "validee").gte("date_op", depuis).order("created_at", { ascending: false }).limit(20),
+    sb.from("caisse_commandes").select("id, date_bc, montant, statut, libelle, fournisseur_id, fournisseur_nom, cloture_le, created_at")
+      .eq("ouvrier_id", ouv.id).eq("source", "app").gte("created_at", depuis).order("created_at", { ascending: false }).limit(20),
   ]);
-  const fIds = [...new Set([...(facts ?? []), ...(pays ?? [])].map((x: any) => x.fournisseur_id).filter(Boolean))] as string[];
-  const { data: fours } = fIds.length ? await sb.from("caisse_fournisseurs").select("id, nom").in("id", fIds) : { data: [] };
+  // Liste des fournisseurs (pour choisir celui d'un bon de commande) : seulement pour qui envoie des factures.
+  const fIds = [...new Set([...(facts ?? []), ...(pays ?? []), ...(cmds ?? [])].map((x: any) => x.fournisseur_id).filter(Boolean))] as string[];
+  const { data: fours } = ouv.peut_factures
+    ? await sb.from("caisse_fournisseurs").select("id, nom, actif").order("nom")
+    : fIds.length ? await sb.from("caisse_fournisseurs").select("id, nom, actif").in("id", fIds) : { data: [] };
   const nomF = (id: string | null, lu = "") => (fours ?? []).find((f: any) => f.id === id)?.nom ?? lu ?? "";
   const mesFactures = new Set((facts ?? []).map((f: any) => f.id));
   const nomO = (id: string) => (equipe ?? []).find((x: any) => x.id === id)?.nom ?? "—";
@@ -201,6 +211,12 @@ async function moi(ouv: Ouvrier) {
     ...(pays ?? []).filter((p: any) => !p.facture_id || !mesFactures.has(p.facture_id)).map((p: any) => ({
       genre: "paiement", id: p.id, date: p.date_op, cree: p.created_at, montant: Number(p.montant), fournisseur: nomF(p.fournisseur_id),
     })),
+    // Bon de commande : n'entre pas dans le solde de l'intervenant (montant neutre).
+    ...(cmds ?? []).map((c: any) => ({
+      genre: "commande", id: c.id, date: c.date_bc, cree: c.created_at, montant: Number(c.montant), statut: c.statut,
+      fournisseur: nomF(c.fournisseur_id, c.fournisseur_nom), quoi: (c.libelle || "").slice(0, 60), cloture: !!c.cloture_le,
+      annulable: c.statut === "a_valider" && maintenant - Date.parse(c.created_at) < ANNULATION_MS,
+    })),
   ].sort((a, b) => (b.cree > a.cree ? 1 : -1)).slice(0, 30);
 
   // Transferts reçus à confirmer : affichés en haut de l'application.
@@ -215,6 +231,7 @@ async function moi(ouv: Ouvrier) {
     equipe: collegues.map((x: any) => ({ id: x.id, nom: x.nom })),
     a_confirmer: aConfirmer,
     factures: ouv.peut_factures,
+    fournisseurs: ouv.peut_factures ? (fours ?? []).filter((f: any) => f.actif).map((f: any) => ({ id: f.id, nom: f.nom })) : [],
     historique,
   };
 }
@@ -491,6 +508,54 @@ async function annulerFacture(ouv: Ouvrier, corps: any) {
   if (fa.justificatif) await sb.storage.from(BUCKET).remove([fa.justificatif]);
   if (fa.message_id) await sb.from("caisse_messages").delete().eq("id", fa.message_id).eq("ouvrier_id", ouv.id);
   return { ok: true };
+}
+
+// ---------------------------------------------------------------- Bons de commande fournisseurs
+
+// Bon de commande (fournisseur, libellé, montant TTC, projet) → « à valider » dans la caisse. Il sert au
+// suivi de l'engagé (commandé, pas encore facturé) et ne touche pas le solde de l'intervenant.
+// Fournisseur pris dans la liste ; sinon le nom écrit est gardé et le fournisseur sera créé à la validation.
+async function envoyerCommande(ouv: Ouvrier, corps: any) {
+  if (!ouv.peut_factures) return { erreur: "interdit" };
+  const montant = Math.round(Number(corps?.montant) * 100) / 100;
+  if (!(montant > 0 && montant < 1e8)) return { erreur: "montant" };
+  const libelle = String(corps?.libelle ?? "").trim().slice(0, 300);
+  if (!libelle) return { erreur: "libelle" };
+  let fournisseurId: string | null = null, nom = String(corps?.fournisseur_nom ?? "").trim().slice(0, 200);
+  if (typeof corps?.fournisseur_id === "string" && corps.fournisseur_id) {
+    const { data: f } = await sb.from("caisse_fournisseurs").select("id, nom, actif").eq("id", corps.fournisseur_id).maybeSingle();
+    if (f?.actif) { fournisseurId = f.id; nom = f.nom; }
+  }
+  if (!fournisseurId && nom) fournisseurId = await reconnaitreFournisseur(nom, "");
+  if (!fournisseurId && !nom) return { erreur: "fournisseur" };
+  const projets = await chargerProjets();
+  const projectId = typeof corps?.project_id === "string" && projets.some((p) => p.id === corps.project_id) ? corps.project_id : null;
+  const cle = cleValide(corps?.cle);
+  const jour = dateValide(String(corps?.cree_le ?? ""), dateMaroc(new Date()));
+  const { data, error } = await sb.from("caisse_commandes").insert({
+    fournisseur_id: fournisseurId, fournisseur_nom: fournisseurId ? "" : nom, libelle, montant, project_id: projectId,
+    date_bc: jour, statut: "a_valider", source: "app", ouvrier_id: ouv.id, cle_client: cle,
+  }).select("id").single();
+  if (error?.code === "23505" && cle) {
+    const { data: c } = await sb.from("caisse_commandes").select("id").eq("ouvrier_id", ouv.id).eq("cle_client", cle).maybeSingle();
+    if (c) return { ok: true, deja: true, id: c.id, fournisseur: nom, montant, libelle };
+  }
+  if (error) throw error;
+  if (fournisseurId && !nom) {
+    const { data: f } = await sb.from("caisse_fournisseurs").select("nom").eq("id", fournisseurId).maybeSingle();
+    nom = f?.nom ?? "";
+  }
+  return { ok: true, id: data.id, fournisseur: nom, montant, libelle };
+}
+
+// Bon envoyé par erreur : supprimé tant qu'il n'est pas validé, moins de 3 h après.
+async function annulerCommande(ouv: Ouvrier, corps: any) {
+  if (typeof corps?.id !== "string") return { erreur: "introuvable" };
+  const depuis = new Date(Date.now() - ANNULATION_MS).toISOString();
+  const { data, error } = await sb.from("caisse_commandes").delete().eq("id", corps.id).eq("ouvrier_id", ouv.id)
+    .eq("statut", "a_valider").eq("source", "app").gte("created_at", depuis).select("id");
+  if (error) throw error;
+  return data?.length ? { ok: true } : { erreur: "introuvable" };
 }
 
 // Formulaire « Nouvelle facture fournisseur » du bureau : lit la photo (ou le PDF) et renvoie les champs

@@ -59,6 +59,11 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .gros.donner .e{font-size:36px}
 .gros.facture{grid-column:1/-1;background:#5B3E8C;color:#fff;min-height:84px;flex-direction:row;gap:12px}
 .gros.facture .e{font-size:36px}
+.gros.commande{grid-column:1/-1;background:#2F6B4F;color:#fff;min-height:84px;flex-direction:row;gap:12px}
+.gros.commande .e{font-size:36px}
+.champ{display:flex;flex-direction:column;gap:6px;font-size:18px;font-weight:700}
+.champ input{font:inherit;font-size:24px;border:2px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--surface);color:var(--fg);width:100%}
+#libCmd{min-height:110px}
 .modes{display:flex;flex-direction:column;gap:12px}
 .modes .gros{min-height:104px;flex-direction:row;gap:14px;font-size:24px}
 .gros.cash{background:var(--ok);color:#fff} .gros.cheque{background:#1D5889;color:#fff} .gros.virement{background:#5B3E8C;color:#fff} .gros.nonpayee{background:var(--warn-bg);color:var(--warn);border:2px solid #E9B98F}
@@ -168,6 +173,7 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
     <button class="gros texte" id="btnTexte" type="button"><span class="e">✍️</span>كتب</button>
     <button class="gros donner" id="btnDonner" type="button"><span class="e">💸</span>عطيت الفلوس لصاحبي</button>
     <button class="gros facture" id="btnFacture" type="button" hidden><span class="e">🧾</span>فاتورة</button>
+    <button class="gros commande" id="btnCommande" type="button" hidden><span class="e">📝</span>بون كوموند</button>
   </div>
   <input type="file" id="fichierPhoto" accept="image/*" capture="environment" hidden>
   <input type="file" id="fichierGalerie" accept="image/*" hidden>
@@ -207,6 +213,25 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
     <button class="gros nonpayee" type="button" data-mode="non_payee"><span class="e">⏳</span>مازال ما تخلصات</button>
   </div>
   <button class="grand-btn gris" type="button" data-fermer>✖ رجوع</button>
+</div></div>
+
+<!-- Bon de commande : choix du fournisseur -->
+<div class="plein" id="pFournisseur" hidden><div class="ecran">
+  <div class="titre">📝 شمن فورنيسور؟</div>
+  <label class="champ"><input type="search" id="chercheF" dir="auto" placeholder="🔎 قلب ولا كتب السمية" autocomplete="off"></label>
+  <div id="listeF" style="display:flex;flex-direction:column;gap:10px"></div>
+  <button class="grand-btn gris" type="button" data-fermer>✖ رجوع</button>
+</div></div>
+
+<!-- Bon de commande : libellé, montant, projet -->
+<div class="plein" id="pCommande" hidden><div class="ecran">
+  <div class="titre">📝 بون كوموند</div>
+  <div class="carte"><div class="r"><span>🏪</span><b dir="auto" id="cmdFour">—</b></div></div>
+  <label class="champ">شنو طلبتي؟<textarea id="libCmd" dir="auto" placeholder="مثال: 20 بلاكة ديال الخشب"></textarea></label>
+  <label class="champ">شحال؟ (درهم)<input type="number" id="montCmd" inputmode="decimal" min="1" step="0.01" placeholder="0"></label>
+  <button class="projet" id="projetCmd" type="button"><span class="i">📁</span><span class="t"><b id="projetCmdNom" dir="auto">—</b><span>المشروع</span></span><span class="c">بدّل ◀</span></button>
+  <button class="grand-btn vert" type="button" id="envoyerCmd">✅ صيفط</button>
+  <button class="grand-btn gris" type="button" data-fermer>✖ بلاش</button>
 </div></div>
 
 <!-- Enregistrement vocal -->
@@ -357,6 +382,7 @@ async function charger(){
   $('#attente').innerHTML = `⏳ <span class="num">${fmt(d.attente)}</span> درهم كتسنى التأكيد`;
   if(!d.projets.some(p => p.id === S.projet)) S.projet = d.projets[0] ? d.projets[0].id : null;
   $('#btnFacture').hidden = !d.factures;
+  $('#btnCommande').hidden = !d.factures;
   afficherProjet();
   afficherAConfirmer();
   afficherHisto();
@@ -405,6 +431,7 @@ async function viderFile(){
 const ETIQ = {vocal:'🎤 أوديو', photo:'📷 تصويرة', texte:'✍️ ', facture:'🧾 فاتورة'};
 function ligneFile(it){
   const quoi = it.action === 'transferer' ? `💸 عطيتي ل${esc(it.nom || '')}`
+    : it.action === 'commande' ? `📝 بون كوموند · ${esc(it.nom || '')}`
     : it.action === 'facture' ? ETIQ.facture + ' ' + (MODE_AR[it.champs.mode] || '')
     : it.champs.type === 'texte' ? ETIQ.texte + esc(String(it.champs.texte || '').slice(0, 30)) : ETIQ[it.champs.type] || '';
   const m = it.action === 'transferer' ? `<span class="m num">-${fmt(it.champs.montant)}</span>` : '';
@@ -446,7 +473,12 @@ function afficherHisto(){
   if(!h.length && !attend){ $('#histo').innerHTML = '<div class="vide">ما كاين والو باقي</div>'; return; }
   const icone = {a_valider:'⏳', validee:'✅', rejetee:'❌'};
   const date = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
-  $('#histo').innerHTML = attend + h.map(x => x.genre === 'facture'
+  $('#histo').innerHTML = attend + h.map(x => x.genre === 'commande'
+    // Bon de commande : montant neutre (ne touche pas le solde).
+    ? `<div class="ligne"><span class="s">${x.cloture ? '📦' : icone[x.statut] || '•'}</span><span class="t"><b dir="auto">📝 ${esc(x.fournisseur || 'بون كوموند')}</b><span dir="auto">${esc(x.quoi)} · <span class="num">${date(x.date)}</span></span></span>
+        <span class="m num">${fmt(x.montant)}</span>
+        ${x.annulable ? `<button class="x" type="button" data-annuler-commande="${esc(x.id)}">❌</button>` : ''}</div>`
+    : x.genre === 'facture'
     // Facture envoyée : en espèces elle baisse le solde (−) ; par chèque ou virement, montant neutre.
     ? `<div class="ligne"><span class="s">${icone[x.statut] || '•'}</span><span class="t"><b dir="auto">🧾 ${esc(x.fournisseur || 'فاتورة')}</b><span>${MODE_AR[x.mode] || ''} · <span class="num">${date(x.date)}</span></span></span>
         <span class="m num">${x.montant != null ? (x.mode === 'especes' ? '-' : '') + fmt(x.montant) : '؟'}</span>
@@ -478,6 +510,13 @@ $('#histo').onclick = async e => {
     // Dépense arrivée sans montant (par ex. envoyée hors réseau) : l'intervenant le donne au pavé.
     S.dernier = {ids:[co.dataset.completer]}; S.pave = {mode:'depense'}; S.montant = ''; majPave();
     $('#titreMontant').textContent = '💰 شحال؟'; montrer('pMontant');
+    return;
+  }
+  const ac = e.target.closest('[data-annuler-commande]');
+  if(ac){
+    if(!confirm('نلغيو هاد البون كوموند؟')) return;
+    try { const r = await api('annuler_commande', {id:ac.dataset.annulerCommande}); if(r.ok) message('❌ تلغات'); await charger(); }
+    catch(err){ erreurReseau(err); }
     return;
   }
   const af = e.target.closest('[data-annuler-facture]');
@@ -571,7 +610,7 @@ function suite(r){
 
 $('#annulerOk').onclick = async () => {
   if(!S.dernier) return fermer();
-  try { const r = S.dernier.facture ? await api('annuler_facture', {id:S.dernier.facture}) : await api('annuler', {ids:S.dernier.ids}); fermer(); if(r.ok) message('❌ تلغات'); charger(); }
+  try { const r = S.dernier.commande ? await api('annuler_commande', {id:S.dernier.commande}) : S.dernier.facture ? await api('annuler_facture', {id:S.dernier.facture}) : await api('annuler', {ids:S.dernier.ids}); fermer(); if(r.ok) message('❌ تلغات'); charger(); }
   catch(e){ erreurReseau(e); }
 };
 
@@ -655,6 +694,55 @@ async function envoyerFacture(blob){
   montrer('pOk');
   charger();
 }
+// ---------- bon de commande fournisseur : fournisseur, puis libellé, montant et projet
+// Il ne touche pas le solde : il sert au bureau pour suivre ce qui est commandé et pas encore facturé.
+function listeFournisseurs(){
+  const q = $('#chercheF').value.trim(), ql = q.toLowerCase();
+  const fs = (S.moi.fournisseurs || []).filter(f => !ql || f.nom.toLowerCase().includes(ql));
+  const exact = fs.some(f => f.nom.toLowerCase() === ql);
+  $('#listeF').innerHTML = fs.slice(0, 40).map(f =>
+    `<button class="choix" type="button" data-f="${esc(f.id)}"><span style="font-size:26px">🏪</span><span><b dir="auto">${esc(f.nom)}</b></span></button>`).join('')
+    + (q && !exact ? `<button class="choix" type="button" data-fnom="1"><span style="font-size:26px">➕</span><span><b dir="auto">${esc(q)}</b>فورنيسور جديد</span></button>` : '')
+    + (!fs.length && !q ? '<div class="vide">كتب السمية ديال الفورنيسور</div>' : '');
+}
+$('#btnCommande').onclick = () => { $('#chercheF').value = ''; listeFournisseurs(); montrer('pFournisseur'); };
+$('#chercheF').oninput = listeFournisseurs;
+$('#listeF').onclick = e => {
+  const b = e.target.closest('[data-f],[data-fnom]'); if(!b) return;
+  if(b.dataset.f){ const f = (S.moi.fournisseurs || []).find(x => x.id === b.dataset.f); S.cmd = {fournisseur_id:b.dataset.f, nom:f ? f.nom : ''}; }
+  else S.cmd = {fournisseur_nom:$('#chercheF').value.trim(), nom:$('#chercheF').value.trim()};
+  $('#cmdFour').textContent = S.cmd.nom;
+  $('#libCmd').value = ''; $('#montCmd').value = '';
+  afficherProjetCmd();
+  montrer('pCommande');
+};
+function afficherProjetCmd(){
+  const p = (S.moi.projets || []).find(x => x.id === S.projet);
+  $('#projetCmdNom').textContent = p ? p.nom : 'اختار المشروع';
+}
+$('#projetCmd').onclick = () => ouvrirProjets(() => { afficherProjetCmd(); montrer('pCommande'); });
+$('#envoyerCmd').onclick = async () => {
+  const libelle = $('#libCmd').value.trim(), montant = Number(String($('#montCmd').value).replace(',', '.'));
+  if(!libelle){ $('#libCmd').focus(); message('✍️ كتب شنو طلبتي'); return; }
+  if(!(montant > 0)){ $('#montCmd').focus(); message('💰 كتب الثمن'); return; }
+  const c = S.cmd || {};
+  const it = {cle:nouvelleCle(), action:'commande', t:Date.now(), jour:jourMaroc(), nom:c.nom,
+    champs:{...(c.fournisseur_id ? {fournisseur_id:c.fournisseur_id} : {fournisseur_nom:c.fournisseur_nom}), libelle, montant, project_id:S.projet || ''}};
+  if(navigator.onLine === false) return garder(it);
+  montrer('pAttente');
+  let r;
+  try { r = await api('commande', {...it.champs, cle:it.cle, cree_le:it.jour}, 30000); }
+  catch(e){ if(e.message === 'reseau') return garder(it); fermer(); erreurReseau(e); return; }
+  if(r.erreur || !r.ok){ fermer(); message(r.erreur === 'interdit' ? '🔒 ماعندكش الحق تصيفط بون كوموند.' : '⚠️ وقع مشكل. عاود.', 5000); return; }
+  S.dernier = {commande:r.id};
+  const p = (S.moi.projets || []).find(x => x.id === S.projet);
+  $('#carteOk').innerHTML = `<div class="r"><span>🏪</span><b dir="auto">${esc(r.fournisseur || c.nom || '')}</b></div>`
+    + `<div class="r"><span dir="auto">${esc(libelle.slice(0, 40))}</span><b class="num">${fmt(r.montant)} درهم</b></div>`
+    + `<div class="r"><span>📁</span><b dir="auto">${esc(p ? p.nom : '')}</b></div>`;
+  $('#luOk').textContent = '⏳ كيتسنى التأكيد ف البيرو';
+  montrer('pOk');
+  charger();
+};
 function reduire(fichier, max, qualite){
   return new Promise((ok, ko) => {
     const img = new Image(), url = URL.createObjectURL(fichier);

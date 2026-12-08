@@ -361,6 +361,7 @@ button.hbar .b i{background:var(--muted)}
         <button type="button" role="tab" data-tab="ouvriers">Intervenants</button>
         <button type="button" role="tab" data-tab="fournisseurs">Fournisseurs</button>
         <button type="button" role="tab" data-tab="factures">Factures</button>
+        <button type="button" role="tab" data-tab="commandes">Commandes</button>
         <button type="button" role="tab" data-tab="arretes">Arrêtés</button>
         <button type="button" role="tab" data-tab="reglages" id="tabReglages" hidden>Réglages</button>
       </nav>
@@ -397,6 +398,7 @@ const S = {
   soldes:[], principal:null, reglages:{}, people:new Map(), pstat:[], acces:[], users:[],
   f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:'', ref:''},
   fournisseurs:[], factures:[], paiements:[], fsel:null, ff:{fournisseur:'', projet:'', etat:''},
+  commandes:[], fc:{fournisseur:'', projet:'', etat:'engage'},
   arretes:[], recettes:[], accesApp:new Map(), recherche:'', enCours:new Set(), statCat:LS.get('caisse.statCat', 'trois'),
 };
 const moisDe = d => (d || '').slice(0, 7);
@@ -504,6 +506,7 @@ async function loadAll(){
   ]);
   S.transferts = transferts; S.fournisseurs = fournisseurs; S.factures = factures; S.paiements = paiements;
   try { S.arretes = await q(sb.from('caisse_arretes').select('*').order('mois', {ascending:false})); } catch(e){ S.arretes = []; }
+  try { S.commandes = await q(sb.from('caisse_commandes').select('*').order('date_bc', {ascending:false}).order('created_at', {ascending:false})); } catch(e){ S.commandes = []; }
   try { S.recettes = await q(sb.from('caisse_recettes').select('*').order('date_op', {ascending:false}).order('created_at', {ascending:false})); } catch(e){ S.recettes = []; }
   try { S.accesApp = new Map((await q(sb.rpc('app_acces_etat', {p_app:'caisse'}))).map(a => [a.titulaire, a])); } catch(e){ S.accesApp = new Map(); }
   S.actifs = actifs; S.projets = new Map(projets.map(p => [p.id, p])); S.ouvriers = ouvriers; S.categories = cats;
@@ -531,12 +534,12 @@ async function refresh(){
 
 /* ---------- rendu ---------- */
 function render(){
-  const nb = S.depenses.filter(d => d.statut === 'a_valider' && !S.enCours.has(d.id)).length + S.transferts.filter(t => t.statut === 'a_valider' && !S.enCours.has(t.id)).length + S.factures.filter(f => f.statut === 'a_valider').length;
-  $('#nbValider').textContent = nb ? String(nb) : ''; $('#nbValiderSide').textContent = nb ? String(nb) : '';
+  const nb = S.depenses.filter(d => d.statut === 'a_valider' && !S.enCours.has(d.id)).length + S.transferts.filter(t => t.statut === 'a_valider' && !S.enCours.has(t.id)).length + S.factures.filter(f => f.statut === 'a_valider').length + S.commandes.filter(c => c.statut === 'a_valider').length;
+$('#nbValider').textContent = nb ? String(nb) : ''; $('#nbValiderSide').textContent = nb ? String(nb) : '';
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)));
   const v = $('#view');
   const fn = S.recherche.trim() ? viewRecherche
-    : {valider:viewValider, bord:viewBord, mvt:viewMvt, projets:viewProjets, ouvriers:viewOuvriers, fournisseurs:viewFournisseurs, factures:viewFactures, arretes:viewArretes, reglages:viewReglages}[S.tab] || viewBord;
+    : {valider:viewValider, bord:viewBord, mvt:viewMvt, projets:viewProjets, ouvriers:viewOuvriers, fournisseurs:viewFournisseurs, factures:viewFactures, commandes:viewCommandes, arretes:viewArretes, reglages:viewReglages}[S.tab] || viewBord;
   v.innerHTML = fn();
   bindView();
   if(S.tab === 'valider' && !S.recherche.trim()) chargerMedias();
@@ -547,6 +550,7 @@ const addButtons = () => canWrite() ? `<div class="acts">
   <button class="btn" type="button" data-new="transfert">⇄ Transfert entre intervenants</button>
   <button class="btn" type="button" data-new="facture">🧾 Facture fournisseur</button>
   <button class="btn" type="button" data-new="paiement">+ Paiement fournisseur</button>
+  <button class="btn" type="button" data-new="commande">📝 Bon de commande</button>
   <button class="btn primary" type="button" data-new="depense">+ Dépense</button></div>` : '';
 
 // Alertes calculées en direct à partir des données chargées (rafraîchies en temps réel).
@@ -608,8 +612,8 @@ function viewBord(){
   const dus = S.soldes.reduce((a, s) => a + Math.max(0, -(Number(s.solde) || 0)), 0);
   const m0 = monthStart();
   const moisDep = S.depenses.filter(d => d.statut === 'validee' && d.date_op >= m0).reduce((a, d) => a + Number(d.montant || 0), 0);
-  const nbVal = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length + S.factures.filter(f => f.statut === 'a_valider').length;
-  const rows = S.soldes.filter(s => s.actif || Number(s.avances) || Number(s.depenses)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  const nbVal = S.depenses.filter(d => d.statut === 'a_valider').length + S.transferts.filter(t => t.statut === 'a_valider').length + S.factures.filter(f => f.statut === 'a_valider').length + S.commandes.filter(c => c.statut === 'a_valider').length;
+const rows = S.soldes.filter(s => s.actif || Number(s.avances) || Number(s.depenses)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const ech = echeances(), urgentes = [...ech.retard, ...ech.bientot].sort((a, b) => a.echeance.localeCompare(b.echeance));
   return `<div class="head"><h2>Tableau de bord</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport de caisse</button></div>${addButtons()}</div>
   ${viewAlertes()}
@@ -716,8 +720,9 @@ function viewValider(){
   const list = S.depenses.filter(d => d.statut === 'a_valider' && !S.enCours.has(d.id)).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   const trs = S.transferts.filter(t => t.statut === 'a_valider' && !S.enCours.has(t.id)).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   const fas = S.factures.filter(f => f.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
-  const head = `<div class="head"><h2>À valider <span class="muted small">${list.length + trs.length + fas.length}</span></h2>${canWrite() && list.length > 1 ? '<div class="acts"><button class="btn ok" type="button" id="validAll">Valider toutes les dépenses complètes</button></div>' : ''}</div>`;
-  if(!list.length && !trs.length && !fas.length) return head + '<div class="empty">Rien à valider. Les dépenses, factures et transferts envoyés depuis l’application des intervenants arriveront ici.</div>';
+  const cms = S.commandes.filter(c => c.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  const head = `<div class="head"><h2>À valider <span class="muted small">${list.length + trs.length + fas.length + cms.length}</span></h2>${canWrite() && list.length > 1 ? '<div class="acts"><button class="btn ok" type="button" id="validAll">Valider toutes les dépenses complètes</button></div>' : ''}</div>`;
+  if(!list.length && !trs.length && !fas.length && !cms.length) return head + '<div class="empty">Rien à valider. Les dépenses, factures, bons de commande et transferts envoyés depuis l’application des intervenants arriveront ici.</div>';
   const ro = canWrite() ? '' : 'disabled';
   // Factures fournisseurs envoyées depuis لاكيس : à la validation, la facture et son paiement sont enregistrés,
   // et le fournisseur est créé s'il n'existe pas encore.
@@ -747,9 +752,25 @@ function viewValider(){
       <div class="vmsg"><b>${dh(t.montant)}</b> donnés par ${esc(ouvName(t.de_ouvrier_id))} à ${esc(ouvName(t.vers_ouvrier_id))}. En attente de la confirmation de ${esc(ouvName(t.vers_ouvrier_id))} dans son application.</div>
       ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-tract="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-tract="valider">Valider</button></div>` : ''}
     </article>`).join('') + '</div>' : '';
-  if(!list.length) return head + faHtml + trHtml;
+  // Bons de commande envoyés depuis لاكيس : à valider (fournisseur créé si besoin) ou rejeter.
+  const cmdHtml = cms.length ? `<h3 style="margin:4px 0 10px">Bons de commande <span class="muted small">${cms.length}</span></h3><div class="cards" style="margin-bottom:22px">` + cms.map(c => {
+    const nouveau = !c.fournisseur_id;
+    return `<article class="vcard" data-cm="${esc(c.id)}">
+      <div class="vtop"><strong>📝 ${esc(ouvName(c.ouvrier_id))}</strong><span class="date muted">envoyé le ${fmtDate((c.created_at || '').slice(0, 10))}</span><span class="pill p-info">Application</span></div>
+      ${nouveau && c.fournisseur_nom ? `<div class="vmsg">Fournisseur écrit par l’intervenant : <b dir="auto">${esc(c.fournisseur_nom)}</b> — il sera créé à la validation, sauf si tu choisis un fournisseur existant.</div>` : ''}
+      <div class="vfields">
+        <label>Fournisseur<select data-k="fournisseur_id" ${ro}>${fourOptions(c.fournisseur_id, {nouveau:true}).replace('value="__new"', `value="__new" ${nouveau ? 'selected' : ''}`)}</select></label>
+        <label ${nouveau ? '' : 'hidden'} data-nouveau>Nom du nouveau fournisseur<input type="text" data-k="nouveau_nom" value="${esc(c.fournisseur_nom)}" dir="auto" ${ro}></label>
+        <label>Libellé<input type="text" data-k="libelle" value="${esc(c.libelle)}" dir="auto" ${ro}></label>
+        <label>Date<input type="date" data-k="date_bc" value="${esc(c.date_bc)}" ${ro}></label>
+        <label>Montant TTC (DH)<input type="number" min="0.01" step="0.01" inputmode="decimal" data-k="montant" value="${c.montant ?? ''}" ${ro}></label>
+        <label>Projet<select data-k="project_id" ${ro}>${projOptions(c.project_id, {empty:'— Aucun projet —'})}</select></label>
+      </div>
+      ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-cmact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-cmact="valider">Valider le bon</button></div>` : ''}
+    </article>`; }).join('') + '</div>' : '';
+  if(!list.length) return head + cmdHtml + faHtml + trHtml;
   const aide = canWrite() ? `<p class="muted small aide-clavier" style="margin:-4px 0 12px">Raccourcis : <span class="kbd">Ctrl</span>+<span class="kbd">Entrée</span> valide la dépense en cours, <span class="kbd">Alt</span>+<span class="kbd">↓</span> / <span class="kbd">↑</span> passe à la suivante / précédente. Une validation peut être annulée pendant 5 secondes.</p>` : '';
-  return head + faHtml + trHtml + (trs.length || fas.length ? '<h3 style="margin:4px 0 10px">Dépenses</h3>' : '') + aide + '<div class="cards">' + list.map(d => {
+  return head + cmdHtml + faHtml + trHtml + (trs.length || fas.length || cms.length ? '<h3 style="margin:4px 0 10px">Dépenses</h3>' : '') + aide + '<div class="cards">' + list.map(d => {
     const m = d.message_id ? S.messages.get(d.message_id) : null;
     const src = {app_texte:'Application · texte', app_vocal:'Application · vocal', app_photo:'Application · photo',
       whatsapp_texte:'WhatsApp texte', whatsapp_vocal:'WhatsApp vocal', whatsapp_photo:'WhatsApp photo', saisie:'Saisie', import:'Import'}[d.source] || d.source;
@@ -889,6 +910,8 @@ function viewProjets(){
   S.factures.filter(f => f.statut === 'validee' && f.project_id).forEach(f => { const x = get(f.project_id), m = Number(f.montant); x.dep += m; x.four += m; x.nbf++; x.cats.set(f.categorie_id, (x.cats.get(f.categorie_id) || 0) + m); });
   // Recettes (montant TTC facturé ou reçu du client) : P&L = recettes − coûts.
   S.recettes.filter(r => r.project_id).forEach(r => { const x = get(r.project_id); x.rec = (x.rec || 0) + Number(r.montant); (x.recs = x.recs || []).push(r); });
+  // Bons de commande validés non clôturés : engagé (commandé, pas encore facturé), affiché à part, hors coûts.
+  S.commandes.filter(c => engage(c) && c.project_id && by.has(c.project_id)).forEach(c => { const x = get(c.project_id); x.eng = (x.eng || 0) + Number(c.montant); x.nbc = (x.nbc || 0) + 1; });
   const actifIds = new Set(S.actifs.map(p => p.id));
   const list = [...by.values()].sort((a, b) => (actifIds.has(b.id) - actifIds.has(a.id)) || b.dep - a.dep || projName(a.id).localeCompare(projName(b.id), 'fr'));
   const totRec = list.reduce((s, x) => s + (x.rec || 0), 0), totDep = list.reduce((s, x) => s + x.dep, 0);
@@ -912,6 +935,7 @@ function viewProjets(){
       ${x.recs ? `<div class="cats recs">${x.recs.map(r => `<div class="row" data-edit="recette:${esc(r.id)}"><span>💰 ${fmtDate(r.date_op)}${r.libelle ? ' · ' + esc(r.libelle) : ''}${r.justificatif ? ' 📎' : ''}</span><span>${dh(r.montant)}</span></div>`).join('')}</div>`
         : `<div class="muted small">Aucune recette saisie${canWrite() ? ` · <button class="linkbtn" type="button" data-recette-projet="${esc(x.id)}">ajouter</button>` : ''}</div>`}
       ${budget ? `<div class="bar" title="${Math.round(x.dep / budget * 100)} % du budget"><i class="${x.dep > budget ? 'over' : ''}" style="width:${pct}%"></i></div><div class="small ${x.dep > budget ? 'neg' : 'muted'}">Budget ${dh(budget)} · ${x.dep > budget ? 'dépassé de ' + dh(x.dep - budget) : 'reste ' + dh(budget - x.dep)}</div>` : ''}
+      ${x.eng ? `<div class="small">📝 Engagé : <b>${dh(x.eng)}</b> <span class="muted">(${x.nbc} bon${x.nbc > 1 ? 's' : ''} de commande, pas encore facturé${x.nbc > 1 ? 's' : ''})</span></div>` : ''}
       <div class="small muted">${x.nb} dépense${x.nb > 1 ? 's' : ''} validée${x.nb > 1 ? 's' : ''}${x.nbf ? ` · ${x.nbf} facture${x.nbf > 1 ? 's' : ''} fournisseurs ${dh(x.four)}` : ''} · avances données ${dh(x.av)}</div>
       ${cats.length ? `<div class="cats">${cats.map(([c, v]) => `<div><span>${esc(catName(c))}</span><span>${dh(v)}</span></div>`).join('')}</div>` : ''}
       <div style="display:flex;flex-wrap:wrap;gap:6px"><button class="btn sm" type="button" data-projmvt="${esc(x.id)}">Voir les mouvements</button><button class="btn sm" type="button" data-rapport-projet="${esc(x.id)}">📄 Rapport détaillé</button>${canWrite() ? `<button class="btn sm" type="button" data-recette-projet="${esc(x.id)}">💰 + Recette</button>` : ''}</div></article>`;
@@ -981,15 +1005,18 @@ function viewFournisseurs(){
   if(four){
     const x = tot.get(four.id) || {facture:0, paye:0, acompte:0, reste:0};
     const facts = S.factures.filter(f => f.fournisseur_id === four.id), pays = S.paiements.filter(p => p.fournisseur_id === four.id);
+    const cmds = S.commandes.filter(c => c.fournisseur_id === four.id), eng = cmds.filter(engage).reduce((a, c) => a + Number(c.montant), 0);
     return `<div class="head"><h2><button class="linkbtn" type="button" data-fback>Fournisseurs</button> › ${esc(four.nom)}</h2><div class="acts">
       <button class="btn" type="button" data-edit="fournisseur:${esc(four.id)}">Fiche</button>
-      ${canWrite() ? `<button class="btn" type="button" data-newf="paiement">+ Paiement</button><button class="btn primary" type="button" data-newf="facture">🧾 Facture</button>` : ''}</div></div>
+      ${canWrite() ? `<button class="btn" type="button" data-newf="commande">📝 Bon de commande</button><button class="btn" type="button" data-newf="paiement">+ Paiement</button><button class="btn primary" type="button" data-newf="facture">🧾 Facture</button>` : ''}</div></div>
     <p class="muted small" style="margin-top:-6px">${[four.ice && 'ICE ' + esc(four.ice), four.telephone && esc(four.telephone), four.rib && 'RIB ' + esc(four.rib)].filter(Boolean).join(' · ') || 'Fiche à compléter (ICE, téléphone, RIB).'}</p>
     <div class="kpis"><div class="kpi"><div class="l">Facturé</div><div class="v">${dh(x.facture)}</div></div>
       <div class="kpi"><div class="l">Payé</div><div class="v">${dh(x.paye)}</div><div class="s">${x.acompte ? `dont acomptes non rattachés ${dh(x.acompte)}` : ''}</div></div>
-      <div class="kpi"><div class="l">Reste à payer</div><div class="v ${x.reste > 0 ? 'neg' : ''}">${dh(x.reste)}</div></div></div>
+      <div class="kpi"><div class="l">Reste à payer</div><div class="v ${x.reste > 0 ? 'neg' : ''}">${dh(x.reste)}</div></div>
+      <div class="kpi"><div class="l">Engagé (bons de commande)</div><div class="v">${dh(eng)}</div><div class="s">commandé, pas encore facturé</div></div></div>
     <h3>Factures <span class="muted small">${facts.length}</span></h3>${facts.length ? lignesFactures(facts, et, false) : '<div class="empty">Aucune facture.</div>'}
-    <h3 style="margin-top:20px">Paiements <span class="muted small">${pays.length}</span></h3>${pays.length ? lignesPaiements(pays, false) : '<div class="empty">Aucun paiement.</div>'}`;
+    <h3 style="margin-top:20px">Paiements <span class="muted small">${pays.length}</span></h3>${pays.length ? lignesPaiements(pays, false) : '<div class="empty">Aucun paiement.</div>'}
+    <h3 style="margin-top:20px">Bons de commande <span class="muted small">${cmds.length}</span></h3>${cmds.length ? lignesCommandes(cmds, false) : '<div class="empty">Aucun bon de commande.</div>'}`;
   }
   S.fsel = null;
   const list = [...S.fournisseurs].sort((a, b) => ((tot.get(b.id) || {}).reste || 0) - ((tot.get(a.id) || {}).reste || 0) || a.nom.localeCompare(b.nom, 'fr'));
@@ -1014,6 +1041,37 @@ function viewFactures(){
     <select data-ff="etat" aria-label="État"><option value="">Tous les états</option><option value="impayee" ${f.etat === 'impayee' ? 'selected' : ''}>Pas encore payées</option>${Object.entries(ETAT).map(([k, [l]]) => `<option value="${k}" ${f.etat === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
   </div>
   ${list.length ? lignesFactures(list, et, true) + `<p class="muted small">Factures validées : ${dh(tm)} · reste à payer ${dh(tr)}</p>` : '<div class="empty">Aucune facture pour ces filtres.</div>'}`;
+}
+
+/* ---------- bons de commande fournisseurs (engagé : commandé, pas encore facturé) ---------- */
+const engage = c => c.statut === 'validee' && !c.cloture_le;
+const cmdFour = c => c.fournisseur_id ? fourName(c.fournisseur_id) : (c.fournisseur_nom || '—');
+function cmdEtat(c){
+  if(c.statut !== 'validee') return `<span class="pill ${STATUT[c.statut][1]}">${STATUT[c.statut][0]}</span>`;
+  return c.cloture_le ? `<span class="pill p-gray" title="Clôturé le ${new Date(c.cloture_le).toLocaleDateString('fr-FR')}${c.cloture_par ? ' par ' + esc(personName(c.cloture_par)) : ''}">Clôturé</span>` : '<span class="pill p-warn">Engagé</span>';
+}
+function lignesCommandes(list, avecFournisseur){
+  return `<div class="tscroll"><table class="grid"><thead><tr><th>Date</th>${avecFournisseur ? '<th>Fournisseur</th>' : ''}<th>Libellé</th><th>Projet</th><th class="num">Montant TTC</th><th>Saisi par</th><th>État</th><th></th></tr></thead><tbody>
+  ${list.map(c => `<tr class="row" data-edit="commande:${esc(c.id)}"><td class="date">${fmtDate(c.date_bc)}</td>${avecFournisseur ? `<td>${esc(cmdFour(c))}</td>` : ''}
+    <td dir="auto">${esc(c.libelle || '—')}</td><td>${c.project_id ? esc(projName(c.project_id)) : '—'}</td><td class="num">${dh(c.montant)}</td>
+    <td class="small">${c.source === 'app' ? '📱 ' + esc(ouvName(c.ouvrier_id)) : esc(personName(c.created_by) || '—')}</td><td>${cmdEtat(c)}</td>
+    <td>${canWrite() && c.statut === 'validee' ? (c.cloture_le ? `<button class="btn sm" type="button" data-cmclore="rouvrir" data-id="${esc(c.id)}">Rouvrir</button>` : `<button class="btn sm" type="button" data-cmclore="clore" data-id="${esc(c.id)}" title="Commande livrée ou facturée : ne compte plus dans l’engagé">✓ Clôturer</button>`) : ''}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function viewCommandes(){
+  const f = S.fc;
+  const list = S.commandes.filter(c => (!f.fournisseur || c.fournisseur_id === f.fournisseur) && (!f.projet || c.project_id === f.projet)
+    && (!f.etat || (f.etat === 'engage' ? engage(c) : f.etat === 'cloture' ? (c.statut === 'validee' && c.cloture_le) : c.statut === f.etat)));
+  const usedProj = [...new Set(S.commandes.map(x => x.project_id).filter(Boolean))].map(id => ({id, name:projName(id)})).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const tot = list.filter(engage).reduce((a, c) => a + Number(c.montant), 0);
+  return `<div class="head"><h2>Bons de commande <span class="muted small">${list.length}</span></h2><div class="acts">${canWrite() ? '<button class="btn primary" type="button" data-new="commande">📝 Bon de commande</button>' : ''}</div></div>
+  <p class="muted small" style="margin-top:-6px">Un bon de commande garde la trace d’un achat commandé à un fournisseur et pas encore facturé (l’« engagé »). Il ne compte ni dans les coûts ni dans la caisse. Quand la commande est livrée ou facturée, clique « Clôturer ».</p>
+  <div class="filters">
+    <select data-fc="fournisseur" aria-label="Fournisseur">${fourOptions(f.fournisseur, {empty:'Tous les fournisseurs'})}</select>
+    <select data-fc="projet" aria-label="Projet"><option value="">Tous les projets</option>${usedProj.map(p => `<option value="${esc(p.id)}" ${f.projet === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <select data-fc="etat" aria-label="État"><option value="">Tous les états</option>${[['engage', 'Engagés'], ['cloture', 'Clôturés'], ['a_valider', 'À valider'], ['rejetee', 'Rejetés']].map(([k, l]) => `<option value="${k}" ${f.etat === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  </div>
+  ${list.length ? lignesCommandes(list, true) + `<p class="muted small">Engagé (bons validés non clôturés) : <b>${dh(tot)}</b></p>` : '<div class="empty">Aucun bon de commande pour ces filtres.</div>'}`;
 }
 
 /* ---------- arrêtés de caisse mensuels ---------- */
@@ -1627,6 +1685,32 @@ async function run(p, okMsg){
   await refresh(); if(okMsg) setSync(okMsg);
   return true;
 }
+// Bon de commande envoyé depuis لاكيس : valider (fournisseur créé si besoin) ou rejeter.
+async function traiterCommande(btn){
+  const card = btn.closest('[data-cm]'), id = card.dataset.cm, cm = S.commandes.find(x => x.id === id); if(!cm) return;
+  const vals = {}; card.querySelectorAll('[data-k]').forEach(i => { vals[i.dataset.k] = i.value.trim(); });
+  if(btn.dataset.cmact === 'rejeter'){
+    if(!confirm('Rejeter ce bon de commande ? Il ne comptera pas dans l’engagé.')) return;
+    btn.disabled = true; await run(S.sb.from('caisse_commandes').update({statut:'rejetee'}).eq('id', id), 'Bon de commande rejeté.'); return;
+  }
+  const montant = Number(vals.montant);
+  if(!(montant > 0) || !vals.date_bc){ setSync('Pour valider, il faut le montant et la date.', true); return; }
+  if(vals.fournisseur_id === '__new' && !vals.nouveau_nom){ setSync('Indique le nom du fournisseur.', true); return; }
+  if(!vals.fournisseur_id){ setSync('Choisis le fournisseur.', true); return; }
+  btn.disabled = true;
+  try {
+    let four = vals.fournisseur_id;
+    if(four === '__new'){
+      const nom = vals.nouveau_nom, deja = S.fournisseurs.find(f => f.nom.trim().toLowerCase() === nom.toLowerCase());
+      if(deja) four = deja.id;
+      else { const r = await S.sb.from('caisse_fournisseurs').insert({nom}).select('id').single(); if(r.error) throw r.error; four = r.data.id; }
+    }
+    const r = await S.sb.from('caisse_commandes').update({fournisseur_id:four, libelle:vals.libelle, date_bc:vals.date_bc, montant,
+      project_id:vals.project_id || null, statut:'validee'}).eq('id', id);
+    if(r.error) throw r.error;
+    await refresh(); setSync(`Bon de commande validé : ${dh(montant)} engagés chez ${fourName(four)}.`);
+  } catch(e){ btn.disabled = false; setSync(friendly(e), true); }
+}
 // Facture envoyée depuis لاكيس : valider (fournisseur créé si besoin, facture validée, paiement créé) ou rejeter.
 async function traiterFacture(btn){
   const card = btn.closest('[data-fa]'), id = card.dataset.fa, fa = S.factures.find(x => x.id === id); if(!fa) return;
@@ -1699,7 +1783,10 @@ function bindView(){
     const fs = t.closest('[data-fsel]'); if(fs){ S.fsel = fs.dataset.fsel; render(); window.scrollTo({top:0}); return; }
     if(t.closest('[data-fback]')){ S.fsel = null; render(); return; }
     const nf = t.closest('[data-newf]'); if(nf){ openForm(nf.dataset.newf, null, {fournisseur_id:S.fsel}); return; }
+    const clo = t.closest('[data-cmclore]'); if(clo){ e.stopPropagation(); const ferme = clo.dataset.cmclore === 'clore';
+      await run(S.sb.from('caisse_commandes').update(ferme ? {cloture_le:new Date().toISOString()} : {cloture_le:null}).eq('id', clo.dataset.id), ferme ? 'Bon de commande clôturé : il ne compte plus dans l’engagé.' : 'Bon de commande rouvert.'); return; }
     const ed = t.closest('[data-edit]'); if(ed){ const [k, id] = ed.dataset.edit.split(':'); openForm(k, id); return; }
+    const cma = t.closest('[data-cmact]'); if(cma){ await traiterCommande(cma); return; }
     const faa = t.closest('[data-faact]');
     if(faa){ await traiterFacture(faa); return; }
     const tra = t.closest('[data-tract]');
@@ -1782,6 +1869,8 @@ function bindView(){
     const t = e.target;
     if(t.dataset.f !== undefined){ S.f[t.dataset.f] = t.value; render(); const again = v.querySelector(`[data-f="${t.dataset.f}"]`); if(again) again.focus(); return; }
     if(t.dataset.k === 'fournisseur_id' && t.closest('[data-fa]')){ t.closest('[data-fa]').querySelector('[data-nouveau]').hidden = t.value !== '__new'; return; }
+    if(t.dataset.k === 'fournisseur_id' && t.closest('[data-cm]')){ t.closest('[data-cm]').querySelector('[data-nouveau]').hidden = t.value !== '__new'; return; }
+    if(t.dataset.fc !== undefined){ S.fc[t.dataset.fc] = t.value; render(); const again = v.querySelector(`[data-fc="${t.dataset.fc}"]`); if(again) again.focus(); return; }
     if(t.dataset.ff !== undefined){ S.ff[t.dataset.ff] = t.value; render(); const again = v.querySelector(`[data-ff="${t.dataset.ff}"]`); if(again) again.focus(); return; }
     if(t.name === 'statCat'){ S.statCat = t.value; LS.set('caisse.statCat', t.value); render(); return; }
     if(t.dataset.accesNiveau){ await run(S.sb.from('caisse_acces').update({niveau:t.value}).eq('person_id', t.dataset.accesNiveau), 'Niveau modifié.'); }
@@ -1945,6 +2034,20 @@ async function enregistrerFourn(kind, id, fd, err){
       }
       return 'Facture enregistrée.';
     }
+    if(kind === 'commande'){
+      const row = {libelle:g('libelle'), montant:Number(g('montant')), date_bc:g('date_bc'), project_id:g('project_id') || null, note:g('note')};
+      row.statut = id ? g('statut') : 'validee';
+      if(!row.libelle){ err.textContent = 'Indique le libellé.'; return false; }
+      if(!(row.montant > 0)){ err.textContent = 'Indique le montant TTC.'; return false; }
+      if(!row.date_bc){ err.textContent = 'Indique la date.'; return false; }
+      const four = await resoudreFournisseur(fd, err); if(four === null) return false;
+      if(!four && row.statut === 'validee'){ err.textContent = 'Choisis le fournisseur.'; return false; }
+      row.fournisseur_id = four || null;
+      if(!id) row.source = 'saisie';
+      const r = id ? await S.sb.from('caisse_commandes').update(row).eq('id', id) : await S.sb.from('caisse_commandes').insert(row);
+      if(r.error){ err.textContent = friendly(r.error); return false; }
+      return 'Bon de commande enregistré.';
+    }
     if(kind === 'paiement'){
       const row = {date_op:g('date_op'), montant:Number(g('montant')), facture_id:g('facture_id') || null, note:g('note'), ...lirePaiement(fd)};
       row.statut = id ? g('statut') : 'validee';
@@ -1963,9 +2066,9 @@ async function enregistrerFourn(kind, id, fd, err){
 }
 function openForm(kind, id, override){
   const T = {alim:'caisse_alimentations', avance:'caisse_avances', depense:'caisse_depenses', ouvrier:'caisse_ouvriers', transfert:'caisse_transferts',
-    fournisseur:'caisse_fournisseurs', facture:'caisse_factures', paiement:'caisse_paiements', recette:'caisse_recettes'}[kind];
+    fournisseur:'caisse_fournisseurs', facture:'caisse_factures', paiement:'caisse_paiements', recette:'caisse_recettes', commande:'caisse_commandes'}[kind];
   const src = {alim:S.alims, avance:S.avances, depense:S.depenses, ouvrier:S.ouvriers, transfert:S.transferts,
-    fournisseur:S.fournisseurs, facture:S.factures, paiement:S.paiements, recette:S.recettes}[kind];
+    fournisseur:S.fournisseurs, facture:S.factures, paiement:S.paiements, recette:S.recettes, commande:S.commandes}[kind];
   if(!T) return;
   const cur = id ? {...(src.find(x => x.id === id) || {}), ...(override || {})} : {...(override || {})};
   if(id && !cur.id) return;
@@ -1975,8 +2078,8 @@ function openForm(kind, id, override){
   // Mois arrêté : un mouvement en espèces de ce mois ne bouge plus (même pour le super admin, tant que le mois n'est pas rouvert).
   const clos = !!id && toucheCaisse(kind, cur) && moisClos(cur.date_op);
   // Recettes et fiches fournisseurs : la gestion les modifie (seul le super admin supprime).
-  const editable = !clos && (kind === 'fournisseur' || kind === 'recette' ? canWrite() : kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite());
-  const verrou = id && kind !== 'ouvrier' && kind !== 'fournisseur' && !editable && canWrite() && !clos;
+  const editable = !clos && (kind === 'fournisseur' || kind === 'recette' || kind === 'commande' ? canWrite() : kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite());
+  const verrou = id && kind !== 'ouvrier' && kind !== 'fournisseur' && kind !== 'commande' && !editable && canWrite() && !clos;
   const dis = editable ? '' : 'disabled';
   let title = '', body = '';
   const dateF = `<label class="f"><span>Date</span><input type="date" name="date_op" required value="${esc(cur.date_op || todayISO())}" ${dis}></label>`;
@@ -2067,6 +2170,17 @@ function openForm(kind, id, override){
       ${paiementChamps(cur, dis, refSeul)}
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
       ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="muted small" style="margin:0">Sans facture, le paiement est un acompte : tu pourras le rattacher quand la facture arrivera. Payé en espèces par la caisse, il baisse le solde de la caisse ; par un intervenant, il baisse son solde.</p>'}`;
+  } else if(kind === 'commande'){
+    title = id ? 'Bon de commande fournisseur' : 'Nouveau bon de commande fournisseur';
+    body = `${fournChamp(cur, dis)}${id && !cur.fournisseur_id && cur.fournisseur_nom ? `<p class="muted small" style="margin:0">Nom écrit par l’intervenant : <b dir="auto">${esc(cur.fournisseur_nom)}</b></p>` : ''}
+      <label class="f"><span>Libellé</span><input type="text" name="libelle" dir="auto" required placeholder="ex. 20 panneaux bois 2×1 m, livraison vendredi" value="${esc(cur.libelle || '')}" ${dis}></label>
+      <div class="frow"><label class="f"><span>Date</span><input type="date" name="date_bc" required value="${esc(cur.date_bc || todayISO())}" ${dis}></label>
+        <label class="f"><span>Montant TTC (DH)</span><input type="number" name="montant" min="0.01" step="0.01" inputmode="decimal" required value="${cur.montant ?? ''}" ${dis}></label></div>
+      <label class="f"><span>Projet (optionnel)</span><select name="project_id" ${dis}>${projOptions(cur.project_id, {empty:'— Aucun projet —'})}</select></label>
+      <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
+      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <p class="muted small" style="margin:0">${cur.source === 'app' ? `Envoyé depuis l’application par ${esc(ouvName(cur.ouvrier_id))}. ` : ''}${cur.cloture_le ? `Clôturé le ${new Date(cur.cloture_le).toLocaleDateString('fr-FR')}${cur.cloture_par ? ' par ' + esc(personName(cur.cloture_par)) : ''}.` : cur.statut === 'validee' ? 'Engagé : compte dans l’engagé du fournisseur et du projet tant qu’il n’est pas clôturé.' : ''}</p>`
+      : '<p class="muted small" style="margin:0">Un bon saisi ici est validé directement et compte dans l’engagé (commandé, pas encore facturé). Il ne touche ni les coûts ni la caisse.</p>'}`;
   } else if(kind === 'ouvrier'){
     title = id ? 'Intervenant' : 'Nouvel intervenant';
     body = `<label class="f"><span>Nom</span><input type="text" name="nom" required value="${esc(cur.nom || '')}" ${dis}></label>
@@ -2130,7 +2244,7 @@ function openForm(kind, id, override){
   form.onsubmit = async e => {
     e.preventDefault(); if(!editable) return;
     const fd = new FormData(form), g = k => (fd.get(k) ?? '').toString().trim(), err = $('#dlgErr');
-    if(kind === 'fournisseur' || kind === 'facture' || kind === 'paiement'){
+    if(kind === 'fournisseur' || kind === 'facture' || kind === 'paiement' || kind === 'commande'){
       const ok = await enregistrerFourn(kind, id, fd, err);
       if(ok){ dlg.close(); await refresh(); setSync(ok); }
       return;
@@ -2283,6 +2397,7 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_transferts'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_fournisseurs'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_factures'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'caisse_commandes'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_paiements'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_avances'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_alimentations'}, scheduleReload)

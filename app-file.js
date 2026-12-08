@@ -31,7 +31,7 @@
 
     // Le corps de la requête d'un envoi gardé (differe : personne pour répondre à une question).
     corps(it, differe) {
-      if (it.action === 'transferer') {
+      if (it.action === 'transferer' || it.action === 'commande') {
         return { json: JSON.stringify({ ...it.champs, cle: it.cle, cree_le: it.jour }) };
       }
       const f = new FormData();
