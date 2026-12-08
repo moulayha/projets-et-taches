@@ -207,6 +207,8 @@ table.grid{border-collapse:collapse;width:100%;font-size:13.5px}
 .cal-bar:hover{filter:brightness(.95)}
 .cal-bar.done{opacity:.55;text-decoration:line-through}
 .cal-bar.late{box-shadow:inset 0 0 0 1.5px var(--danger)}
+.tbar.late{box-shadow:inset 0 0 0 1.5px var(--danger)}
+.dm-seg{margin-left:6px}
 @media (max-width:640px){.cal-wh span{padding:6px 2px;font-size:11px}.cal-bar{font-size:11px;padding:0 4px;margin:0 2px}.cal-wk{min-height:72px}}
 .undated{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--muted);font-size:13px}
 .undated button{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:2px 8px;cursor:pointer}
@@ -1016,6 +1018,7 @@ S.fClient = LS.get('pt.fclient', '');
 S.fPOwner = LS.get('pt.fpowner', '');
 S.calFp = LS.get('pt.calfp', ''); S.calFt = LS.get('pt.calft', '');
 S.tlScale = LS.get('pt.tlscale', 'sem') === 'jour' ? 'jour' : 'sem';
+S.pDateMode = LS.get('pt.pdatemode', 'dates') === 'deadline' ? 'deadline' : 'dates';
 S.wSort =['desc','many','few'].includes(LS.get('pt.wsort','')) ? LS.get('pt.wsort','') : '';
 ['pSort','tSort'].forEach(sk => { try { const s = JSON.parse(LS.get('pt.' + sk.toLowerCase(), 'null')); if(s && typeof s.k === 'string' && (s.dir === 1 || s.dir === -1)) S[sk] = s; } catch(e){} });
 if(!TVIEWS.some(v=>v[0]===S.tView)) S.tView='toutes';
@@ -1272,16 +1275,21 @@ function viewProjectsOf(ps){
       if(none.length) cols.push({v:'', label:'<span class="muted">Sans client</span>', items: none});
       return sortBar('p') + board(cols, 'p', 'client', pCard);
     }
-    case 'chrono': return sortBar('p').replace(/<\/div>$/, `<label for="tlscale" class="tl-scale-l">Échelle</label><select id="tlscale"><option value="sem"${S.tlScale === 'sem' ? ' selected' : ''}>Par semaine</option><option value="jour"${S.tlScale === 'jour' ? ' selected' : ''}>Par jour</option></select></div>`) + timeline(sortRows(ps, S.pSort));
+    case 'chrono': return sortBar('p').replace(/<\/div>$/, `<label for="tlscale" class="tl-scale-l">Échelle</label><select id="tlscale"><option value="sem"${S.tlScale === 'sem' ? ' selected' : ''}>Par semaine</option><option value="jour"${S.tlScale === 'jour' ? ' selected' : ''}>Par jour</option></select>${dateModeSeg()}</div>`) + timeline(sortRows(ps, S.pSort));
     case 'statut': return donut(ps);
     case 'calendrier': return calendar(sortRows(ps, S.pSort));
   }
   return '';
 }
+// Chronologie et calendrier des projets : on place les projets soit sur leurs dates, soit sur leur deadline.
+const dlMode = () => S.pDateMode === 'deadline';
+const asDeadline = ps => ps.map(p => ({...p, start: p.deadline || null, end: p.deadline || null}));
+function dateModeSeg(){ const dl = dlMode(); return `<div class="hm-seg dm-seg" role="group" aria-label="Afficher"><button type="button" data-pdm="dates" aria-pressed="${!dl}">Dates</button><button type="button" data-pdm="deadline" aria-pressed="${dl}">Deadline</button></div>`; }
 function timeline(ps){
+  const dl = dlMode(); if(dl) ps = asDeadline(ps);
   const dated = ps.filter(p => parseD(p.start)), undated = ps.filter(p => !parseD(p.start));
-  const und = undated.length ? `<div class="undated"><span>Sans date :</span>${undated.map(p => `<button type="button" data-open="p:${esc(p.id)}">${esc(p.name||'Sans titre')}</button>`).join('')}</div>` : '';
-  if(!dated.length) return emptyBox('Aucun projet daté', 'Ajoute des dates à un projet pour le placer sur la chronologie.') + und;
+  const und = undated.length ? `<div class="undated"><span>${dl ? 'Sans deadline' : 'Sans date'} :</span>${undated.map(p => `<button type="button" data-open="p:${esc(p.id)}">${esc(p.name||'Sans titre')}</button>`).join('')}</div>` : '';
+  if(!dated.length) return (dl ? emptyBox('Aucune deadline', 'Ajoute une deadline à un projet pour le placer sur la chronologie.') : emptyBox('Aucun projet daté', 'Ajoute des dates à un projet pour le placer sur la chronologie.')) + und;
   const t = today();
   let min = Math.min(+t, ...dated.map(p => +parseD(p.start)));
   let max = Math.max(+t, ...dated.map(p => +(parseD(p.end) || parseD(p.start))));
@@ -1304,7 +1312,9 @@ function timeline(ps){
     const s = parseD(p.start), e = parseD(p.end) || s;
     const left = diffDays(start, s)*W, w = Math.max(1, diffDays(s, e)+1)*W;
     const st = find(PSTAT, p.status) || PSTAT[0];
-    return `<div class="tl-row"><button type="button" class="tbar c-${st.c}" data-open="p:${esc(p.id)}" style="left:${left}px;min-width:${w}px" title="${esc((p.name||'Sans titre')+' · '+(p.end&&p.end!==p.start?fd(p.start)+' → '+fd(p.end):fd(p.start)))}"><span>${esc(p.name||'Sans titre')}</span></button></div>`;
+    const late = dl && !isDoneP(p) && s < t;
+    const tip = (p.name||'Sans titre') + ' · ' + (dl ? 'deadline le ' + fd(p.start) + (late ? ' · dépassée' : '') : (p.end&&p.end!==p.start?fd(p.start)+' → '+fd(p.end):fd(p.start)));
+    return `<div class="tl-row"><button type="button" class="tbar c-${st.c}${late ? ' late' : ''}" data-open="p:${esc(p.id)}" style="left:${left}px;min-width:${w}px" title="${esc(tip)}"><span>${esc(p.name||'Sans titre')}</span></button></div>`;
   }).join('');
   const tl = diffDays(start, t)*W + W/2;
   return `<div class="tl"><div class="tl-inner" style="width:${width}px">
@@ -1316,6 +1326,7 @@ function timeline(ps){
 function calendar(ps, kind){
   kind = kind || 'p';
   const isT = kind === 't', STL = isT ? TSTAT : PSTAT, noun = isT ? 'tâche' : 'projet';
+  const dl = !isT && dlMode(); if(dl) ps = asDeadline(ps);
   const k0 = isT ? 'due' : 'start', k1 = isT ? 'due' : 'end';
   const fk = 'calF' + kind, groups = isT ? [['__open','Non terminées']] : [['__prog','Actifs'],['__done','Clos']];
   let fs = S[fk] || '';
@@ -1326,7 +1337,7 @@ function calendar(ps, kind){
   const cnt = f => allPs.filter(x => { const o = fs; fs = f; const r = keep(x); fs = o; return r; }).length;
   const fbar = `<div class="sortbar filterbar"><label for="calf-${kind}">État d’avancement</label><select id="calf-${kind}" data-calf="${kind}"><option value="">Tous (${allPs.length})</option>
     ${groups.map(([v,l]) => `<option value="${v}"${fs === v ? ' selected' : ''}>${l} (${cnt(v)})</option>`).join('')}
-    <optgroup label="États">${STL.map(s => `<option value="${esc(s.n)}"${fs === s.n ? ' selected' : ''}>${esc(s.n)} (${cnt(s.n)})</option>`).join('')}</optgroup></select>${fs ? `<button type="button" class="btn" data-calfclear="${kind}">Effacer le filtre</button>` : ''}</div>`;
+    <optgroup label="États">${STL.map(s => `<option value="${esc(s.n)}"${fs === s.n ? ' selected' : ''}>${esc(s.n)} (${cnt(s.n)})</option>`).join('')}</optgroup></select>${fs ? `<button type="button" class="btn" data-calfclear="${kind}">Effacer le filtre</button>` : ''}${isT ? '' : dateModeSeg()}</div>`;
   const t = today();
   if(!S.calM) S.calM = new Date(t.getFullYear(), t.getMonth(), 1);
   const m = S.calM, first = new Date(m.getFullYear(), m.getMonth(), 1), last = new Date(m.getFullYear(), m.getMonth()+1, 0);
@@ -1357,6 +1368,10 @@ function calendar(ps, kind){
         const pr = g.p.project && S.projects.get(g.p.project), done = isDoneT(g.p), late = !done && g.s < t;
         tip = nm + ' · ' + st.n + ' · à rendre le ' + fd(g.p.due) + (pr ? ' · ' + (pr.name || 'Sans titre') : '') + (late ? ' · en retard' : '');
         extra = (done ? ' done' : '') + (late ? ' late' : '');
+      } else if(dl){
+        const late = !isDoneP(g.p) && g.s < t;
+        tip = nm + ' · ' + st.n + ' · deadline le ' + fd(g.p.deadline) + (late ? ' · dépassée' : '');
+        extra = late ? ' late' : '';
       } else tip = nm + ' · ' + (g.p.end && g.p.end !== g.p.start ? fd(g.p.start) + ' → ' + fd(g.p.end) : fd(g.p.start));
       return `<button type="button" class="cal-bar c-${st.c}${extra}${g.cut0 ? ' cut0' : ''}${g.cut1 ? ' cut1' : ''}" data-open="${kind}:${esc(g.p.id)}" title="${esc(tip)}" style="grid-column:${g.c0+1} / ${g.c1+2};grid-row:${g.lane+2}">${g.cut0 ? '← ' : ''}${esc(nm)}</button>`;
     }).join('');
@@ -1364,7 +1379,7 @@ function calendar(ps, kind){
   }
   const label = fmtM.format(m);
   const undShown = isT ? undated.filter(x => !isDoneT(x)) : undated;
-  const und = undShown.length ? `<div class="undated"><span>${isT ? 'Sans date limite' : 'Sans date'} :</span>${undShown.map(p => `<button type="button" data-open="${kind}:${esc(p.id)}">${esc(p.name||'Sans titre')}</button>`).join('')}</div>` : '';
+  const und = undShown.length ? `<div class="undated"><span>${isT ? 'Sans date limite' : dl ? 'Sans deadline' : 'Sans date'} :</span>${undShown.map(p => `<button type="button" data-open="${kind}:${esc(p.id)}">${esc(p.name||'Sans titre')}</button>`).join('')}</div>` : '';
   return fbar + `<div class="cal"><div class="cal-hd"><h3>${esc(label.charAt(0).toUpperCase() + label.slice(1))}</h3><span class="muted">${inMonth} ${noun}${inMonth > 1 ? 's' : ''} ce mois-ci</span>
       <div class="cal-nav"><button type="button" class="btn" data-cal="today">Aujourd’hui</button><button type="button" class="btn" data-cal="-1" aria-label="Mois précédent">‹</button><button type="button" class="btn" data-cal="1" aria-label="Mois suivant">›</button></div></div>
     <div class="cal-wh">${['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(d => `<span>${d}</span>`).join('')}</div>${weeks}</div>${und}`;
@@ -2451,6 +2466,8 @@ function settingsChange(e){
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const tab = e.target.closest('[data-pv],[data-tv]');
+  const pdm = e.target.closest('[data-pdm]');
+  if(pdm){ S.pDateMode = pdm.dataset.pdm === 'deadline' ? 'deadline' : 'dates'; LS.set('pt.pdatemode', S.pDateMode); S.tlJump = true; renderMain(); const b = document.querySelector(`[data-pdm="${S.pDateMode}"]`); if(b) b.focus(); return; }
   const cfc = e.target.closest('[data-calfclear]');
   if(cfc){ const k = cfc.dataset.calfclear; S['calF' + k] = ''; LS.set('pt.calf' + k, ''); renderMain(); const d = document.getElementById('calf-' + k); if(d) d.focus(); return; }
   const cal = e.target.closest('[data-cal]');
