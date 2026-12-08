@@ -1193,6 +1193,7 @@ function board(cols, kind, field, cardFn){
 function pCard(p){
   return `${p.code ? `<div class="meta mono">${esc(p.code)}</div>` : ''}<div class="t">${p.name ? esc(p.name) : '<span class="muted">Sans titre</span>'}</div>
     ${p.start ? `<div class="meta">${dateCell(p)}</div>` : ''}
+    ${p.deadline ? `<div class="meta"><span>Deadline</span><span class="date">${esc(fd(p.deadline))}</span>${deadlineHint(p)}</div>` : ''}
     ${cardTasks(p.id)}
     ${(p.owners||[]).length ? `<div class="cresp"><span class="cresp-l">Responsable</span>${peopleCell(p.owners)}</div>` : ''}
     ${p.createdBy ? peopleCell([p.createdBy]) : ''}`;
