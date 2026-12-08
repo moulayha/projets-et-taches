@@ -1719,10 +1719,12 @@ function renderPanel(){
   const lockNote = kind === 'p' && ro && !gro ? `<p class="muted lock">Seule la personne qui a créé ce projet${it.createdBy ? ` (${esc(personName(it.createdBy))})` : ''} ou un administrateur peut le modifier.</p>` : '';
   const summary = kind === 'p' ? `<div class="sect"><h3><label for="f-summary">Résumé</label></h3><textarea id="f-summary" data-field="summary" rows="3" placeholder="Une phrase sur l’événement">${esc(it.summary||'')}</textarea></div>` : '';
   const dv = kind === 'p' ? driveInfo(it.driveUrl) : null;
-  const drive = kind !== 'p' ? '' : `<div class="sect drive"><h3><label for="f-drive">Dossier Google Drive</label></h3>
-    ${ro ? '' : `<input type="url" id="f-drive" value="${esc(it.driveUrl||'')}" placeholder="Colle ici le lien du dossier Drive du projet" autocomplete="off" spellcheck="false">`}
+  const drive = kind !== 'p' ? '' : `<div class="sect drive"><h3><label for="f-drive">Dossier du projet (MyCloud)</label></h3>
+    ${ro ? '' : `<input type="url" id="f-drive" value="${esc(it.driveUrl||'')}" placeholder="Colle ici le lien de partage MyCloud du dossier" autocomplete="off" spellcheck="false">`}
     ${S.driveErr ? `<p class="shelp" role="alert" style="color:var(--danger)">${esc(S.driveErr)}</p>` : ''}
-    ${!dv ? (ro ? '<span class="muted">Aucun dossier Drive.</span>' : '<p class="muted shelp">Dans Google Drive : clic droit sur le dossier du projet → Partager → Copier le lien, puis colle-le ci-dessus. Son contenu s’affichera ici.</p>')
+    ${!dv ? (ro ? '<span class="muted">Aucun dossier.</span>' : '<p class="muted shelp">Sur MyCloud (mycloud.com ou l’appli My Cloud) : ouvre le menu du dossier du projet → Partager → copie le lien, puis colle-le ci-dessus. Un bouton permettra ensuite d’ouvrir le dossier. Les liens Google Drive restent acceptés.</p>')
+      : dv.kind === 'mycloud' ? `<div class="pacts"><a class="btn" href="${esc(dv.url)}" target="_blank" rel="noopener noreferrer">Ouvrir le dossier MyCloud ↗</a></div>
+        <p class="muted shelp">Le dossier s’ouvre sur MyCloud : c’est là qu’on consulte et qu’on ajoute les fichiers. Si le lien demande une connexion, vérifie que le dossier est bien partagé avec la personne.</p>`
       : `${dv.folder ? `<iframe class="drivefr" src="https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(dv.folder)}#list" title="Contenu du dossier Drive" loading="lazy" referrerpolicy="no-referrer"></iframe>` : ''}
         <div class="pacts"><a class="btn" href="${esc(dv.url)}" target="_blank" rel="noopener noreferrer">${dv.folder ? 'Ouvrir le dossier dans Drive' : 'Ouvrir le fichier dans Drive'} ↗</a></div>
         ${dv.folder ? '<p class="muted shelp">Pour ajouter des fichiers, ouvre le dossier dans Drive. Si la liste reste vide, vérifie que tu as accès au dossier avec ton compte Google, ou qu’il est partagé à « Tous les utilisateurs disposant du lien ».</p>' : ''}`}
@@ -1836,16 +1838,19 @@ async function removeItem(kind, id){
 function driveInfo(raw){
   if(!raw) return null;
   let u; try { u = new URL(String(raw).trim()); } catch(e){ return null; }
-  if(u.protocol !== 'https:' || !['drive.google.com', 'docs.google.com'].includes(u.hostname)) return null;
+  if(u.protocol !== 'https:') return null;
+  // WD MyCloud (mycloud.com) : on garde le lien de partage, le contenu s'ouvre sur MyCloud (pas d'aperçu intégré possible).
+  if(u.hostname === 'mycloud.com' || u.hostname.endsWith('.mycloud.com')) return {kind: 'mycloud', url: u.href, folder: null};
+  if(!['drive.google.com', 'docs.google.com'].includes(u.hostname)) return null;
   const ok = s => s && /^[A-Za-z0-9_-]{10,}$/.test(s) ? s : null;
   const m = u.pathname.match(/\/folders\/([^/?#]+)/);
   const folder = ok(m && m[1]);
-  return {url: u.href, folder};
+  return {kind: 'drive', url: u.href, folder};
 }
 /* ---------- historique ---------- */
 const HFIELDS = {code:'Code projet', name:'Nom', status:'État d’avancement', owners:'Responsable', pilots:'Pilote de projet', creas:'Responsable créa',
   billing:'État facturation', start_date:'Début', end_date:'Fin', deadline:'Deadline', priority:'Priorité', client:'Client', summary:'Résumé', blocked_by:'Bloqué par',
-  notes:'Notes', created_by:'Créé par', drive_url:'Dossier Drive', typologie:'Typologie', due:'Date limite', done_on:'Fait le', tags:'Étiquettes', project:'Projet', parent:'Tâche parente'};
+  notes:'Notes', created_by:'Créé par', drive_url:'Dossier du projet', typologie:'Typologie', due:'Date limite', done_on:'Fait le', tags:'Étiquettes', project:'Projet', parent:'Tâche parente'};
 const H_PEOPLE = ['owners','pilots','creas'], H_DATES = ['start_date','end_date','deadline','due','done_on'];
 function histVal(k, v, kind){
   if(v == null || v === '' || (Array.isArray(v) && !v.length)) return '—';
@@ -2617,7 +2622,7 @@ panel.addEventListener('change', async e => {
   }
   if(el.id === 'f-drive'){
     const v = el.value.trim();
-    if(v && !driveInfo(v)){ S.driveErr = 'Ce lien n’est pas un lien Google Drive. Copie le lien depuis Drive (Partager → Copier le lien).'; renderPanel(); return; }
+    if(v && !driveInfo(v)){ S.driveErr = 'Ce lien n’est pas un lien MyCloud (ni Google Drive). Copie le lien de partage du dossier depuis MyCloud (Partager → copier le lien).'; renderPanel(); return; }
     S.driveErr = ''; if((it.driveUrl || '') !== v) await patch(kind, id, {driveUrl: v || null}); renderPanel(); return;
   }
   if(el.id === 'f-addblock'){ if(el.value){ await patch(kind, id, {blockedBy:[...(it.blockedBy||[]), el.value]}); renderPanel(); } return; }
@@ -4284,7 +4289,7 @@ function exportRows(kind){
     return ps.map(p => ({'Code projet':p.code || '', 'Typologie':p.typologie || '', 'Nom du projet':p.name || '', 'Client':p.client || '', 'État d’avancement':p.status || '',
       'Créé par':p.createdBy ? personName(p.createdBy) : '', 'Responsable':names(p.owners), 'Pilote de projet':names(p.pilots), 'Responsable créa':names(p.creas),
       'Début':d(p.start), 'Fin':d(p.end), 'Deadline':d(p.deadline), 'Priorité':p.priority || '', 'État facturation':p.billing || '',
-      'Tâches':allT().filter(t => t.project === p.id && !t.archivedAt).length, 'Résumé':p.summary || '', 'Notes':p.notes || '', 'Dossier Drive':p.driveUrl || '', 'Archivé le':ad(p.archivedAt)}));
+      'Tâches':allT().filter(t => t.project === p.id && !t.archivedAt).length, 'Résumé':p.summary || '', 'Notes':p.notes || '', 'Dossier du projet':p.driveUrl || '', 'Archivé le':ad(p.archivedAt)}));
   }
   const view = S.tView;
   let ts;
