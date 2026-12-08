@@ -1093,6 +1093,14 @@ function countdown(p){
   return '';
 }
 function dateCell(p){ if(!p.start) return ''; const r = (p.end && p.end !== p.start) ? fd(p.start)+' → '+fd(p.end) : fd(p.start); return `<span class="date">${esc(r)}</span>${countdown(p)}`; }
+// Deadline du projet : jours restants, ou retard si elle est passée et que le projet n’est pas terminé.
+function deadlineHint(p){
+  if(!p.deadline || isDoneP(p)) return '';
+  const d = diffDays(today(), parseD(p.deadline));
+  if(d > 0) return `<span class="cd" title="Jours avant la deadline">J-${d}</span>`;
+  if(d === 0) return `<span class="cd late">Aujourd’hui</span>`;
+  return `<span class="cd late">${-d} j de retard</span>`;
+}
 function dueCell(t){
   if(!t.due) return '';
   let extra = '';
@@ -1666,6 +1674,7 @@ function renderPanel(){
       <span class="lab">Pilote de projet</span>${peopleCtl('pilots')}
       <span class="lab">Responsable créa</span>${peopleCtl('creas')}
       <label for="f-start">Dates</label><div class="inline"><input type="date" id="f-start" data-field="start" value="${esc(it.start||'')}" aria-label="Début"><span class="muted">→</span><input type="date" id="f-end" data-field="end" value="${esc(it.end||'')}" aria-label="Fin">${countdown(it)}</div>
+      <label for="f-deadline">Deadline</label><div class="inline"><input type="date" id="f-deadline" data-field="deadline" value="${esc(it.deadline||'')}">${deadlineHint(it)}</div>
       <label for="f-priority">Priorité</label><div><select id="f-priority" data-field="priority">${opts(PRIO.map(p=>({v:p.n,l:p.n})), it.priority||'', '—')}</select></div>
       <label for="f-billing">État facturation</label><div><select id="f-billing" data-field="billing">${opts(BILL.map(b=>({v:b.n,l:b.n})), it.billing||'', '—')}</select></div>
       <span class="lab">Bloqué par</span>${blockCtl}
@@ -1819,9 +1828,9 @@ function driveInfo(raw){
 }
 /* ---------- historique ---------- */
 const HFIELDS = {code:'Code projet', name:'Nom', status:'État d’avancement', owners:'Responsable', pilots:'Pilote de projet', creas:'Responsable créa',
-  billing:'État facturation', start_date:'Début', end_date:'Fin', priority:'Priorité', client:'Client', summary:'Résumé', blocked_by:'Bloqué par',
+  billing:'État facturation', start_date:'Début', end_date:'Fin', deadline:'Deadline', priority:'Priorité', client:'Client', summary:'Résumé', blocked_by:'Bloqué par',
   notes:'Notes', created_by:'Créé par', drive_url:'Dossier Drive', typologie:'Typologie', due:'Date limite', done_on:'Fait le', tags:'Étiquettes', project:'Projet', parent:'Tâche parente'};
-const H_PEOPLE = ['owners','pilots','creas'], H_DATES = ['start_date','end_date','due','done_on'];
+const H_PEOPLE = ['owners','pilots','creas'], H_DATES = ['start_date','end_date','deadline','due','done_on'];
 function histVal(k, v, kind){
   if(v == null || v === '' || (Array.isArray(v) && !v.length)) return '—';
   if(H_DATES.includes(k)){ const d = parseD(v); return d ? d.toLocaleDateString('fr-FR', {day:'numeric', month:'short', year:'numeric'}) : String(v); }
@@ -4256,7 +4265,7 @@ function exportRows(kind){
     else { const all = projects(); ps = sortRows(projFiltered(all).ps, S.pSort); if(view === 'actifs') ps = ps.filter(p => (find(PSTAT, p.status)||{}).g === 'prog'); }
     return ps.map(p => ({'Code projet':p.code || '', 'Typologie':p.typologie || '', 'Nom du projet':p.name || '', 'Client':p.client || '', 'État d’avancement':p.status || '',
       'Créé par':p.createdBy ? personName(p.createdBy) : '', 'Responsable':names(p.owners), 'Pilote de projet':names(p.pilots), 'Responsable créa':names(p.creas),
-      'Début':d(p.start), 'Fin':d(p.end), 'Priorité':p.priority || '', 'État facturation':p.billing || '',
+      'Début':d(p.start), 'Fin':d(p.end), 'Deadline':d(p.deadline), 'Priorité':p.priority || '', 'État facturation':p.billing || '',
       'Tâches':allT().filter(t => t.project === p.id && !t.archivedAt).length, 'Résumé':p.summary || '', 'Notes':p.notes || '', 'Dossier Drive':p.driveUrl || '', 'Archivé le':ad(p.archivedAt)}));
   }
   const view = S.tView;
@@ -4275,7 +4284,7 @@ async function exportExcel(kind){
   try {
     const X = await loadXlsx();
     const ws = X.utils.json_to_sheet(rows);
-    const keys = Object.keys(rows[0]), DATES = ['Début','Fin','Date limite','Fait le','Archivé le','Archivée le'];
+    const keys = Object.keys(rows[0]), DATES = ['Début','Fin','Deadline','Date limite','Fait le','Archivé le','Archivée le'];
     keys.forEach((k, c) => { if(!DATES.includes(k)) return;
       for(let r = 1; r <= rows.length; r++){ const cell = ws[X.utils.encode_cell({r, c})]; if(cell && cell.t === 'n') cell.z = 'dd/mm/yyyy'; } });
     ws['!cols'] = keys.map(k => ({wch: Math.min(50, Math.max(k.length, ...rows.map(r => DATES.includes(k) ? 10 : String(r[k] ?? '').length)) + 2)}));
