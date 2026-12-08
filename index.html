@@ -146,6 +146,8 @@ table.grid{border-collapse:collapse;width:100%;font-size:13.5px}
 .card:hover{border-color:color-mix(in srgb, var(--accent) 45%, var(--line))}
 .card.dragging{opacity:.45}
 .card .t{font-weight:600}
+.card .cresp{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.card .cresp-l{font-size:11.5px;color:var(--muted);font-weight:600}
 .card .meta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:12.5px;color:var(--muted)}
 .ctasks{list-style:none;margin:2px 0 0;padding:6px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:1px}
 .ctask{width:100%;display:flex;align-items:center;gap:7px;border:0;background:none;padding:3px 4px;border-radius:6px;cursor:pointer;text-align:left;font-size:12.5px}
@@ -1183,6 +1185,7 @@ function pCard(p){
   return `${p.code ? `<div class="meta mono">${esc(p.code)}</div>` : ''}<div class="t">${p.name ? esc(p.name) : '<span class="muted">Sans titre</span>'}</div>
     ${p.start ? `<div class="meta">${dateCell(p)}</div>` : ''}
     ${cardTasks(p.id)}
+    ${(p.owners||[]).length ? `<div class="cresp"><span class="cresp-l">Responsable</span>${peopleCell(p.owners)}</div>` : ''}
     ${p.createdBy ? peopleCell([p.createdBy]) : ''}`;
 }
 function cardTasks(pid){
