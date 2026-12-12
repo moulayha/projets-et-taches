@@ -1,10 +1,11 @@
-// Abonnement agenda des tâches (piste « Abonnement agenda »).
+// Abonnement agenda des tâches et projets (piste « Abonnement agenda »).
 //
 // Chaque compte crée son lien secret dans taches.html → « Mon agenda » (fonction SQL agenda_lien_creer).
 // Le lien est https://<projet>.supabase.co/functions/v1/taches-agenda/<jeton>.ics ; Google Agenda,
 // Outlook ou le calendrier du téléphone le relisent régulièrement (en général toutes les quelques heures).
-// La réponse ne contient que les tâches dont la personne est responsable, avec une date limite
-// (fonction SQL agenda_flux, appelable seulement avec la clé service_role).
+// La réponse contient les tâches dont la personne est responsable, avec une date limite, et les
+// projets selon son réglage (aucun, les siens ou tous) ; fonction SQL agenda_flux, appelable
+// seulement avec la clé service_role.
 // Un nouveau lien remplace l'ancien ; « Couper le lien » ou la suppression du compte le rendent inutilisable.
 //
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
