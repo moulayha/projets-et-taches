@@ -1,7 +1,53 @@
--- Abonnement agenda : ajoute les projets de la personne (responsable, pilote ou créa)
--- au flux de son lien d'agenda. Seule la fonction agenda_flux change ; ses droits restent
--- ceux de 001 (exécution réservée à service_role).
+-- Abonnement agenda : ajoute des projets au flux du lien d'agenda de chaque personne.
+-- Réglage par personne, dans Mes tâches (colonne agenda_liens.projets) :
+--   'miens' (par défaut) : projets où elle est responsable, pilote ou créa ;
+--   'tous'  : tous les projets en cours (tout membre les voit déjà dans l'application) ;
+--   'aucun' : pas de projets.
 -- Projets exclus : archivés, annulés, sans aucune date, ou terminés depuis plus de 90 jours.
+-- Les droits restent ceux de 001 : agenda_flux réservé à service_role.
+
+alter table public.agenda_liens
+  add column if not exists projets text not null default 'miens';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'agenda_liens_projets_check') then
+    alter table public.agenda_liens add constraint agenda_liens_projets_check check (projets in ('aucun', 'miens', 'tous'));
+  end if;
+end $$;
+
+create or replace function public.agenda_lien_etat()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select coalesce(
+    (select jsonb_build_object('actif', true, 'cree_le', l.created_at, 'lu_le', l.lu_le, 'projets', l.projets)
+       from public.agenda_liens l where l.person_id = private.my_person()),
+    jsonb_build_object('actif', false));
+$function$;
+
+-- Change le réglage des projets de son propre lien. Renvoie le réglage enregistré.
+create or replace function public.agenda_lien_projets(p_choix text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v text;
+begin
+  if p_choix is null or p_choix not in ('aucun', 'miens', 'tous') then
+    raise exception 'Réglage inconnu.' using errcode = '22023';
+  end if;
+  update public.agenda_liens set projets = p_choix
+   where person_id = private.my_person()
+   returning projets into v;
+  if v is null then
+    raise exception 'Crée d''abord ton lien d''agenda.' using errcode = 'P0002';
+  end if;
+  return v;
+end;
+$function$;
 
 create or replace function public.agenda_flux(p_jeton text)
  RETURNS jsonb
@@ -50,7 +96,9 @@ begin
                  case when coalesce(p.creas, '{}') @> array[l.person_id] then 'Créa' end], null))
              order by coalesce(p.start_date, p.end_date, p.deadline), p.name)
         from public.projects p
-       where (coalesce(p.owners, '{}') @> array[l.person_id]
+       where l.projets <> 'aucun'
+         and (l.projets = 'tous'
+              or coalesce(p.owners, '{}') @> array[l.person_id]
               or coalesce(p.pilots, '{}') @> array[l.person_id]
               or coalesce(p.creas, '{}') @> array[l.person_id])
          and p.archived_at is null
@@ -62,3 +110,8 @@ $function$;
 
 revoke execute on function public.agenda_flux(text) from public, anon, authenticated;
 grant execute on function public.agenda_flux(text) to service_role;
+
+revoke execute on function public.agenda_lien_etat() from public, anon;
+revoke execute on function public.agenda_lien_projets(text) from public, anon;
+grant execute on function public.agenda_lien_etat() to authenticated;
+grant execute on function public.agenda_lien_projets(text) to authenticated;

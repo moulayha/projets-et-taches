@@ -80,6 +80,9 @@ h2.retard{color:var(--bad)}
 .lien{font:14px/1.35 ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-wrap:anywhere;user-select:all;color:var(--fg);margin:8px 0}
 .bloc ol{margin:6px 0 0;padding-left:20px;font-size:15px;color:var(--muted)}
 .bloc .boutons{margin-top:10px}
+.aide{color:var(--muted);font-size:14px;margin-top:6px}
+.choix{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.choix .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 
 .connexion{max-width:420px;margin:30px auto;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px}
 .connexion h2{all:unset;display:block;font-size:21px;font-weight:800;margin-bottom:10px}
@@ -285,6 +288,12 @@ async function enCours(id){
 }
 
 /* ---------- abonnement agenda ---------- */
+const CHOIX_PROJETS = [['aucun', 'Aucun'], ['miens', 'Mes projets'], ['tous', 'Tous les projets']];
+const AIDE_PROJETS = {
+  aucun: 'Ton agenda ne montre que tes tâches.',
+  miens: 'Ton agenda montre aussi les projets dont tu es responsable, pilote ou créa.',
+  tous: 'Ton agenda montre aussi tous les projets en cours.',
+};
 const estAndroid = () => /android/i.test(navigator.userAgent);
 const urlAgenda = (jeton) => `${window.APP_CONFIG.supabaseUrl}/functions/v1/taches-agenda/${jeton}.ics`;
 function blocAgenda(){
@@ -306,13 +315,16 @@ function blocAgenda(){
       <ol><li>Google Agenda, depuis un ordinateur : sur calendar.google.com, « Autres agendas » → « + » → « À partir de l’URL », puis colle le lien.${estAndroid() ? '' : ' Le bouton « Google Agenda » ci-dessus ouvre directement cette page.'}</li>
         <li>iPhone : « Calendrier du téléphone », puis « S’abonner ».</li>
         <li>Outlook : Ajouter un calendrier → À partir d’Internet, puis colle le lien.</li></ol>
-      <p>Tes tâches y apparaissent à leur date limite, et tes projets (responsable, pilote ou créa) sur leurs dates et le jour de leur échéance. L’agenda se met à jour tout seul, en général en quelques heures.</p>
+      <p>Tes tâches y apparaissent à leur date limite, et, si tu le choisis, des projets sur leurs dates et le jour de leur échéance. L’agenda se met à jour tout seul, en général en quelques heures.</p>
       <div class="boutons"><button class="btn" type="button" id="jetonVu">C’est fait</button></div></section>`;
   }
   if(a.actif){
     const lu = a.lu_le ? `Ton agenda l’a lu pour la dernière fois le ${esc(new Date(a.lu_le).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}.` : 'Aucun agenda ne l’a encore lu.' + (estAndroid() ? ' Sur Android, l’abonnement se fait depuis un ordinateur : crée un nouveau lien, envoie-le-toi, puis ajoute-le sur calendar.google.com.' : '');
     return `<section class="bloc" id="agenda"><h3>📅 Mes tâches dans mon agenda</h3>
       <p>Ton lien d’agenda est actif depuis le ${esc(new Date(a.cree_le).toLocaleDateString('fr-FR'))}. ${lu}</p>
+      <p><b>Projets dans mon agenda</b></p>
+      <div class="choix" role="group" aria-label="Projets dans mon agenda">${CHOIX_PROJETS.map(([v, t]) => `<button class="btn" type="button" data-projets="${v}" aria-pressed="${(a.projets || 'miens') === v}">${t}</button>`).join('')}</div>
+      <p class="aide">${esc(AIDE_PROJETS[a.projets || 'miens'])}</p>
       <p>Si tu l’as perdu ou partagé par erreur, crée un nouveau lien : l’ancien cessera aussitôt de marcher.</p>
       <div class="boutons"><button class="btn" type="button" id="creerLien">Créer un nouveau lien</button>
         <button class="btn danger" type="button" id="couperLien">Couper le lien</button></div></section>`;
@@ -339,6 +351,14 @@ async function couperLien(){
   if(r.error){ toast('Le lien n’a pas pu être coupé. Réessaie dans un instant.'); return; }
   S.jeton = null; S.agenda = { actif: false }; rendre(); toast('Lien d’agenda coupé.');
 }
+async function reglerProjets(v){
+  if(!S.agenda || !S.agenda.actif || S.agenda.projets === v) return;
+  const avant = S.agenda.projets;
+  S.agenda.projets = v; rendre();
+  const r = await S.sb.rpc('agenda_lien_projets', { p_choix: v });
+  if(r.error){ S.agenda.projets = avant; rendre(); toast('Le réglage n’a pas pu être enregistré. Réessaie dans un instant.'); return; }
+  S.agenda.projets = r.data || v; rendre(); toast('C’est enregistré. Ton agenda se mettra à jour dans les prochaines heures.');
+}
 async function partager(){
   try { await navigator.share({ title: 'Mon lien d’agenda · Mes tâches', text: urlAgenda(S.jeton) }); }
   catch(e){ if(e && e.name !== 'AbortError') copier(); }
@@ -363,6 +383,7 @@ document.addEventListener('click', async (e) => {
   const c = e.target.closest('[data-coche]'); if(c){ basculer(c.dataset.coche); return; }
   const k = e.target.closest('[data-cours]'); if(k){ enCours(k.dataset.cours); return; }
   const o = e.target.closest('[data-ouvrir]'); if(o){ S.ouvert = S.ouvert === o.dataset.ouvrir ? null : o.dataset.ouvrir; rendre(); return; }
+  const pj = e.target.closest('[data-projets]'); if(pj){ reglerProjets(pj.dataset.projets); return; }
   const g = e.target.closest('[data-ong]'); if(g){ S.ong = g.dataset.ong; S.ouvert = null; rendre(); scrollTo({ top: 0 }); return; }
   const id = e.target.closest('button') && e.target.closest('button').id;
   if(id === 'maj'){ if(S.pid){ charger(); chargerAgenda(); } return; }
