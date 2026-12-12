@@ -1,7 +1,7 @@
 // Réponse HTTP de l'abonnement agenda, séparée de index.ts pour pouvoir la tester sans Supabase.
-import { calendrier, type Tache } from "./ics.ts";
+import { calendrier, type Projet, type Tache } from "./ics.ts";
 
-export type Flux = { nom: string; taches: Tache[] } | null;
+export type Flux = { nom: string; taches: Tache[]; projets?: Projet[] } | null;
 export type LireFlux = (jeton: string) => Promise<{ data: Flux; error: unknown }>;
 
 const JETON = /^[0-9a-f]{64}$/;
@@ -24,7 +24,7 @@ export function gestionnaire(lire: LireFlux, site: string) {
     const { data, error } = await lire(jeton);
     if (error) { console.error("agenda_flux", error); return texteBrut("Agenda indisponible pour le moment.", 503); }
     if (!data) return texteBrut("Ce lien d'agenda n'existe pas ou a été coupé. Crée un nouveau lien dans Mes tâches.", 404);
-    const corps = calendrier(data.nom, data.taches || [], site);
+    const corps = calendrier(data.nom, data.taches || [], site, new Date(), data.projets || []);
     return new Response(req.method === "HEAD" ? null : corps, {
       status: 200,
       headers: {

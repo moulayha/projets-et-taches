@@ -294,7 +294,7 @@ function blocAgenda(){
   if(S.jeton){
     const u = urlAgenda(S.jeton), webcal = u.replace(/^https:/, 'webcal:');
     return `<section class="bloc" id="agenda"><h3>📅 Ton lien d’agenda est prêt</h3>
-      <p>Ajoute-le maintenant : pour des raisons de sécurité, il ne sera plus affiché ensuite. Garde-le pour toi, car toute personne qui l’a voit tes tâches.</p>
+      <p>Ajoute-le maintenant : pour des raisons de sécurité, il ne sera plus affiché ensuite. Garde-le pour toi, car toute personne qui l’a voit tes tâches et tes projets.</p>
       <div class="lien" id="lienAgenda">${esc(u)}</div>
       <div class="boutons">
         <button class="btn primaire" type="button" id="copier">Copier le lien</button>
@@ -306,7 +306,7 @@ function blocAgenda(){
       <ol><li>Google Agenda, depuis un ordinateur : sur calendar.google.com, « Autres agendas » → « + » → « À partir de l’URL », puis colle le lien.${estAndroid() ? '' : ' Le bouton « Google Agenda » ci-dessus ouvre directement cette page.'}</li>
         <li>iPhone : « Calendrier du téléphone », puis « S’abonner ».</li>
         <li>Outlook : Ajouter un calendrier → À partir d’Internet, puis colle le lien.</li></ol>
-      <p>Tes tâches avec une date limite y apparaissent le jour prévu. L’agenda se met à jour tout seul, en général en quelques heures.</p>
+      <p>Tes tâches y apparaissent à leur date limite, et tes projets (responsable, pilote ou créa) sur leurs dates et le jour de leur échéance. L’agenda se met à jour tout seul, en général en quelques heures.</p>
       <div class="boutons"><button class="btn" type="button" id="jetonVu">C’est fait</button></div></section>`;
   }
   if(a.actif){
@@ -318,7 +318,7 @@ function blocAgenda(){
         <button class="btn danger" type="button" id="couperLien">Couper le lien</button></div></section>`;
   }
   return `<section class="bloc" id="agenda"><h3>📅 Mes tâches dans mon agenda</h3>
-    <p>Reçois tes tâches dans Google Agenda, Outlook ou le calendrier de ton téléphone, le jour de leur date limite. Le lien est personnel et ne montre que tes tâches.</p>
+    <p>Reçois tes tâches et tes projets dans Google Agenda, Outlook ou le calendrier de ton téléphone. Le lien est personnel et ne montre que ce qui te concerne.</p>
     <div class="boutons"><button class="btn primaire" type="button" id="creerLien">Créer mon lien d’agenda</button></div></section>`;
 }
 async function chargerAgenda(){
