@@ -1,3 +1,4 @@
+-- (003, appliqué en production le 12 décembre 2026 sous le nom agenda_projets.)
 -- Abonnement agenda : ajoute des projets au flux du lien d'agenda de chaque personne.
 -- Réglage par personne, dans Mes tâches (colonne agenda_liens.projets) :
 --   'miens' (par défaut) : projets où elle est responsable, pilote ou créa ;

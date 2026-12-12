@@ -20,7 +20,7 @@ L'application tient dans une seule page statique (`index.html`). Les données so
 | `config.js` | Adresse et clé publique du projet Supabase |
 | `supabase/schema.sql` | Référence complète de la base (tables, fonctions, sécurité RLS, temps réel, dossiers de fichiers), Caisse et Mobilier compris, régénérée depuis la base réelle |
 | `supabase/migrations/mobilier/` | Scripts numérotés du module Mobilier, dans l'ordre où ils ont été appliqués |
-| `supabase/migrations/taches/` | Scripts numérotés des ajouts aux tâches (001 abonnement agenda, 002 emails des tâches) |
+| `supabase/migrations/taches/` | Scripts numérotés des ajouts aux tâches (001 abonnement agenda, 002 emails des tâches, 003 projets dans l’agenda) |
 
 ## Mise en place
 
