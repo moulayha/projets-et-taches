@@ -8,7 +8,8 @@ L'application tient dans une seule page statique (`index.html`). Les données so
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | L'application |
+| `index.html` | L'application. Dans **Tâches** (vues Toutes, Par projet, Kanban) et dans l’onglet Tâches d’une fiche projet, la ligne « + Ajouter une tâche » enregistre une tâche à chaque Entrée, sans fiche à valider ; une liste collée donne une tâche par ligne. **Paramètres → Modèles de tâches** : liste de tâches par typologie de projet (ou par défaut), avec date limite relative au début, à la fin ou à la deadline du projet, responsable pris dans le projet et étiquette ; ajoutée en un clic depuis la fiche ou automatiquement quand un projet sans tâche passe à l’état choisi |
+| Emails des tâches | **Paramètres → Emails des tâches** (désactivé par défaut) : email à la personne à qui on confie une tâche (regroupé, 2 minutes après, jamais à soi-même) et rappel la veille de la date limite à l’heure choisie. File `private.taches_notif`, envoi toutes les 5 minutes par `pg_cron` via Resend, même clé et même expéditeur que l’email hebdomadaire (SQL : `supabase/migrations/taches/002_taches_notifications.sql`) |
 | `caisse.html` | Module Caisse (avances, dépenses des ouvriers, coût par projet), visible seulement par les super admins, la facturation et les personnes ajoutées dans ses Réglages |
 | `app.html` | Application des intervenants (installable sur le téléphone) : déclarer une dépense par vocal, photo du ticket ou texte, voir son solde. Ouverte avec un lien personnel créé dans Caisse → Intervenants → « 📱 Lien » ; serveur : fonction `caisse-app` |
 | Onglet **Mobilier** (`index.html`) | Stock du mobilier Clic Event (photos, quantités, hors service) et réservations par projet / tâche, façon boutique (catalogue, + / −, panier). La base refuse toute réservation qui dépasse le stock (SQL : `supabase/migrations/mobilier/`) |
@@ -19,7 +20,7 @@ L'application tient dans une seule page statique (`index.html`). Les données so
 | `config.js` | Adresse et clé publique du projet Supabase |
 | `supabase/schema.sql` | Référence complète de la base (tables, fonctions, sécurité RLS, temps réel, dossiers de fichiers), Caisse et Mobilier compris, régénérée depuis la base réelle |
 | `supabase/migrations/mobilier/` | Scripts numérotés du module Mobilier, dans l'ordre où ils ont été appliqués |
-| `supabase/migrations/taches/` | Scripts numérotés des ajouts aux tâches (abonnement agenda) |
+| `supabase/migrations/taches/` | Scripts numérotés des ajouts aux tâches (001 abonnement agenda, 002 emails des tâches) |
 
 ## Mise en place
 

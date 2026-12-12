@@ -275,6 +275,16 @@ body{margin:0}
 .pacts{display:flex;flex-wrap:wrap;gap:8px}
 .btn.tbtn{background:var(--p-orange-bg);color:var(--p-orange-fg);border-color:color-mix(in srgb, var(--s-orange) 45%, transparent);font-weight:600}
 .btn.tbtn:hover{background:color-mix(in srgb, var(--s-orange) 22%, var(--p-orange-bg))}
+/* ajout rapide de tâches (fiche projet et vues Tâches) */
+.qadd{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.qadd .qadd-in{flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font:inherit}
+.qadd .qadd-in:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.qadd select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 8px;max-width:100%;flex:0 1 190px;min-width:0}
+.qbar{margin-bottom:12px;padding:10px;border:1px dashed color-mix(in srgb, var(--s-orange) 45%, var(--line));border-radius:10px;background:var(--surface)}
+.qmsg{color:var(--accent)}
+.qmod{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);font-size:13px}
+.modrow input.modj{width:64px;flex:none;border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:4px 6px}
+@media (max-width:640px){ .qadd select{flex:1 1 45%} }
 /* boutons d'action en bas de fiche : couleur + icône */
 .pacts [data-act]{font-weight:600;padding:9px 14px;display:inline-flex;align-items:center;gap:7px;border-width:1px}
 .pacts [data-act]::before{content:"";width:16px;height:16px;flex:none;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
@@ -956,7 +966,7 @@ let PSTAT = DEFAULT_PSTAT;
 const COLORS = [['gray','Gris'],['brown','Brun'],['orange','Orange'],['yellow','Jaune'],['green','Vert'],['blue','Bleu'],['purple','Violet'],['pink','Rose'],['red','Rouge']];
 const GROUPS = [['todo','Pas commencé'],['prog','Actif'],['done','Clos']];
 const ROLES = {owners:'Responsable', pilots:'Pilote de projet', creas:'Responsable créa'};
-const STABS = [['users','Utilisateurs'],['pstat','État d’avancement'],['owners','Responsable'],['pilots','Pilote de projet'],['creas','Responsable créa'],['clients','Client'],['tags','Étiquettes'],['typos','Typologies'],['backup','Sauvegarde'],['digest','Email hebdomadaire']];
+const STABS = [['users','Utilisateurs'],['pstat','État d’avancement'],['owners','Responsable'],['pilots','Pilote de projet'],['creas','Responsable créa'],['clients','Client'],['tags','Étiquettes'],['typos','Typologies'],['backup','Sauvegarde'],['digest','Email hebdomadaire'],['modeles','Modèles de tâches'],['notifs','Emails des tâches']];
 const okColor = c => COLORS.some(x => x[0] === c) ? c : 'gray';
 function cleanPstat(x){
   if(!Array.isArray(x)) return null;
@@ -1017,6 +1027,7 @@ S.fOwner = LS.get('pt.fowner', '');
 S.fTStat = LS.get('pt.ftstat', '');
 S.fClient = LS.get('pt.fclient', '');
 S.fPOwner = LS.get('pt.fpowner', '');
+S.qProj = LS.get('pt.qproj', ''); S.qOwner = LS.get('pt.qown', '');
 S.calFp = LS.get('pt.calfp', ''); S.calFt = LS.get('pt.calft', '');
 S.tlScale = LS.get('pt.tlscale', 'sem') === 'jour' ? 'jour' : 'sem';
 S.pDateMode = LS.get('pt.pdatemode', 'dates') === 'deadline' ? 'deadline' : 'dates';
@@ -1432,9 +1443,10 @@ function taskFiltered(all){
 function viewTasks(){
   if(S.tView === 'archives') return archiveView('t');
   const all = tasks();
-  if(!all.length) return emptyBox('Aucune tâche pour l’instant', 'Crée une tâche avec « Nouvelle tâche », ou depuis la fiche d’un projet.');
+  const qb = ['toutes', 'parprojet', 'kanban'].includes(S.tView) ? quickBar() : '';
+  if(!all.length) return qb + emptyBox('Aucune tâche pour l’instant', qb ? 'Tape le nom d’une tâche ci-dessus puis Entrée, ou crée-la depuis la fiche d’un projet.' : 'Crée une tâche avec « Nouvelle tâche », ou depuis la fiche d’un projet.');
   const {f, byOwner, st, ts} = taskFiltered(all);
-  return ownerFilter(all, f, byOwner, st) + (ts.length ? viewTasksOf(ts) : emptyBox('Aucune tâche', 'Aucune tâche ne correspond à ces filtres.'));
+  return qb + ownerFilter(all, f, byOwner, st) + (ts.length ? viewTasksOf(ts) : emptyBox('Aucune tâche', 'Aucune tâche ne correspond à ces filtres.'));
 }
 function viewTasksOf(ts){
   const cols = [TC.name, TC.status, TC.owners, TC.due, TC.prio, TC.tags, TC.blocked, TC.blocks];
@@ -1547,7 +1559,11 @@ function renderMain(){
     else if(tlLeft != null && !S.tlJump) newTl.scrollLeft = tlLeft;
     S.tlJump = false;
   }
+  // le champ d'ajout rapide garde ce qui est tapé (et le curseur) quand la liste se redessine
+  const qa = document.getElementById('qadd-t'), qst = qa ? {v: qa.value, f: document.activeElement === qa, s: qa.selectionStart, e: qa.selectionEnd} : null;
   $('#tview').innerHTML = (S.noDb || S.loaded.t || S.tasks.size) ? viewTasks() : emptyBox('Chargement des tâches…', 'Les tâches s’afficheront ici dans un instant.');
+  const qa2 = qst && document.getElementById('qadd-t');
+  if(qa2){ qa2.value = qst.v; if(qst.f){ qa2.focus(); try { qa2.setSelectionRange(qst.s, qst.e); } catch(_){} } }
   const dis = !S.db || S.readOnly;
   $('#addP').disabled = dis; $('#addT').disabled = dis;
   $('#addP').hidden = !!S.me && !canEdit();
@@ -1583,10 +1599,13 @@ async function saveDraft(){
   }
   S.draft = null;
   const path = colName(d.kind) + '/' + d.id;
+  // état du projet choisi dans la fiche : peut déclencher l'ajout automatique des tâches du modèle
+  const newStatus = d.kind !== 'p' ? null : d.isNew ? it.status : ('status' in d.data && d.data.status !== (d.orig && d.orig.status) ? d.data.status : null);
   if(d.isNew){ const full = {...it}; delete full.id; await enqueue(path, () => d.ref.set(full)); }
   else if(Object.keys(d.data).length){ await enqueue(path, () => S.db.doc(path).update(d.data)); refreshHistSoon(d.id); }
+  const auto = newStatus ? autoModele(d.id, newStatus) : '';
   renderMain();
-  setSync(d.kind === 'p' ? 'Projet enregistré.' : 'Tâche enregistrée.');
+  setSync(auto ? 'Projet enregistré. ' + auto : d.kind === 'p' ? 'Projet enregistré.' : 'Tâche enregistrée.');
   return true;
 }
 // Avant de quitter une fiche modifiée : « Voulez-vous sauvegarder la modification ? »
@@ -1618,7 +1637,7 @@ function guardDraft(next){
     panel.appendChild(dlg); dlg.querySelector('[data-dlg="save"]').focus();
   }, 0);
 }
-function openItemRaw(kind, id){ leaveFullpage(); if(!S.open || S.open.id !== id){ S.pTab = 'resume'; S.pl = null; } if(!S.draft || S.draft.id !== id) startDraft(kind, id, false); S.open = {kind, id}; S.confirmDel = false; S.driveErr = ''; S.newPerson = false; S.newClient = false; renderPanel(); const t = panel.querySelector('.ptitle'); if(t && !t.value) t.focus(); }
+function openItemRaw(kind, id){ leaveFullpage(); if(!S.open || S.open.id !== id){ S.pTab = 'resume'; S.pl = null; S.qMsg = null; } if(!S.draft || S.draft.id !== id) startDraft(kind, id, false); S.open = {kind, id}; S.confirmDel = false; S.driveErr = ''; S.newPerson = false; S.newClient = false; renderPanel(); const t = panel.querySelector('.ptitle'); if(t && !t.value) t.focus(); }
 function openItem(kind, id){ if(S.draft && S.draft.id === id){ openItemRaw(kind, id); return; } if(S.draft) guardDraft(() => openItemRaw(kind, id)); else openItemRaw(kind, id); }
 function closeItem(){ if(S.draft) guardDraft(closePanel); else closePanel(); }
 window.addEventListener('beforeunload', e => { if(draftDirty()){ e.preventDefault(); e.returnValue = ''; } });
@@ -1714,9 +1733,18 @@ function renderPanel(){
       <span class="lab">Bloqué par</span>${blockCtl}
       <span class="lab">Bloque</span><div>${refs(blockingList, map) || '<span class="muted">—</span>'}</div>`;
   }
-  const linked = kind === 'p' ? `<div class="sect"><h3>Tâches du projet</h3><div class="linked">${
-      tasksOf(id).map(t => `<button type="button" class="item" data-open="t:${esc(t.id)}"><span>${t.name ? esc(t.name) : '<span class="muted">Sans titre</span>'}</span>${statusPill(TSTAT, t.status)}</button>`).join('') || '<span class="muted">Aucune tâche liée.</span>'
-    }</div>${gro ? '' : `<div><button class="btn tbtn" type="button" data-act="addtask">+ Ajouter une tâche</button></div>`}</div>` : '';
+  let linked = '';
+  if(kind === 'p'){
+    const unsaved = !!(S.draft && S.draft.isNew && S.draft.id === id), canAdd = !gro && canQuickAdd();
+    const md = modeleDe(it), qm = S.qMsg && S.qMsg.id === id ? S.qMsg.t : '';
+    const qadd = !canAdd ? '' : unsaved ? '<p class="muted shelp">Valide d’abord le projet pour lui ajouter des tâches.</p>'
+      : `<form class="qadd" data-qadd="p" autocomplete="off"><input type="text" class="qadd-in" id="qadd-p" placeholder="+ Ajouter une tâche : tape son nom puis Entrée" aria-label="Nom de la nouvelle tâche" maxlength="300" enterkeyhint="done"><button class="btn tbtn" type="submit">Ajouter</button></form>
+        <p class="muted shelp">Entrée ajoute la tâche et laisse le champ prêt pour la suivante. Tu peux aussi coller une liste, une tâche par ligne. Clique sur une tâche pour la compléter. <button type="button" class="linkbtn" data-act="addtask">Ouvrir une fiche complète à la place</button></p>`;
+    const mod = canAdd && !unsaved && md.rows.length ? `<div class="qmod"><span>Modèle <strong>${esc(md.label)}</strong> · ${plural(md.rows.length, 'tâche')}</span><button class="btn" type="button" data-act="modele" title="${esc(md.rows.map(l => l.n).join(', '))}">Ajouter les tâches du modèle</button></div>` : '';
+    linked = `<div class="sect"><h3>Tâches du projet</h3>${qadd}${qm ? `<p class="shelp qmsg" role="status">${esc(qm)}</p>` : ''}<div class="linked">${
+      tasksOf(id).map(t => `<button type="button" class="item" data-open="t:${esc(t.id)}"><span>${t.name ? esc(t.name) : '<span class="muted">Sans titre</span>'}${t.due && !isDoneT(t) ? ` <span class="muted small">· ${esc(fmtS.format(parseD(t.due)))}</span>` : ''}${(t.owners||[]).length ? ` <span class="muted small">· ${esc((t.owners||[]).map(personName).join(', '))}</span>` : ''}</span>${statusPill(TSTAT, t.status)}</button>`).join('') || '<span class="muted">Aucune tâche liée.</span>'
+    }</div>${mod}</div>`;
+  }
   const lockNote = kind === 'p' && ro && !gro ? `<p class="muted lock">Seule la personne qui a créé ce projet${it.createdBy ? ` (${esc(personName(it.createdBy))})` : ''} ou un administrateur peut le modifier.</p>` : '';
   const summary = kind === 'p' ? `<div class="sect"><h3><label for="f-summary">Résumé</label></h3><textarea id="f-summary" data-field="summary" rows="3" placeholder="Une phrase sur l’événement">${esc(it.summary||'')}</textarea></div>` : '';
   const dv = kind === 'p' ? driveInfo(it.driveUrl) : null;
@@ -1809,12 +1837,168 @@ function create(kind, preset){
   const ref = S.db.collection(colName(kind)).doc();
   const base = kind === 'p'
     ? {code:'', name:'', status:(PSTAT.find(s => s.g === 'todo') || PSTAT[0]).n, owners:[], pilots:[], creas:[], billing:null, start:null, end:null, priority:null, client:null, summary:'', blockedBy:[], notes:'', createdAt:Date.now()}
-    : {name:'', status:'À faire', owners:[], due:null, doneOn:null, priority:null, tags:[], project:null, parent:null, blockedBy:[], notes:'', createdAt:Date.now()};
+    : taskBase();
   const data = {...base, ...(preset||{})};
   if(kind === 'p') data.createdBy = S.me ? S.me.pid : null;
   // le nouvel élément n'existe que dans la fiche tant qu'on n'a pas cliqué sur « Valider »
   const go = () => { mapOf(kind).set(ref.id, {id:ref.id, ...data}); startDraft(kind, ref.id, true, ref); renderMain(); openItemRaw(kind, ref.id); };
   if(S.draft) guardDraft(go); else go();
+}
+function taskBase(preset){
+  return {name:'', status:'À faire', owners:[], due:null, doneOn:null, priority:null, tags:[], project:null, parent:null, blockedBy:[], notes:'', createdAt:Date.now(), ...(preset||{})};
+}
+/* ---------- Ajout rapide de tâches ----------
+   On tape le nom puis Entrée : la tâche est enregistrée tout de suite (pas de fiche à valider) et le champ
+   reste prêt pour la suivante. Une liste collée (une tâche par ligne) crée une tâche par ligne. */
+const canQuickAdd = () => !!(S.db && !S.readOnly && (!S.me || canEdit()));
+const QADD_MAX = 50;
+function splitTaskNames(text){
+  return String(text || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•–]|\d+[.)]|\[[ xX]?\])\s+/, '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean);
+}
+function quickAddTasks(names, preset){
+  if(!canQuickAdd()) return 0;
+  const list = names.map(n => String(n).replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, QADD_MAX);
+  list.forEach(name => {
+    const ref = S.db.collection('tasks').doc();
+    // ordre de création strictement croissant, même pour plusieurs tâches ajoutées dans la même milliseconde
+    const createdAt = S.qLast = Math.max(Date.now(), (S.qLast || 0) + 1);
+    const data = taskBase({...(preset || {}), owners: [...((preset && preset.owners) || [])], tags: [...((preset && preset.tags) || [])], name, createdAt});
+    S.tasks.set(ref.id, {id: ref.id, ...data});
+    enqueue('tasks/' + ref.id, () => ref.set(data));
+  });
+  return list.length;
+}
+function quickAddMsg(n, names){
+  return n === 1 ? `Tâche « ${names[0]} » ajoutée.` : `${n} tâches ajoutées.`;
+}
+// Ajout depuis la barre des vues Tâches ou depuis l'onglet Tâches d'une fiche projet
+function quickAddFrom(form, extraNames){
+  const inp = form.querySelector('.qadd-in'); if(!inp) return;
+  const names = [...splitTaskNames(inp.value), ...(extraNames || [])].slice(0, QADD_MAX);
+  if(!names.length){ inp.focus(); return; }
+  let preset, inPanel = form.dataset.qadd === 'p';
+  if(inPanel){
+    if(!S.open || S.open.kind !== 'p') return;
+    preset = {project: S.open.id};
+  } else {
+    const pj = form.querySelector('#qadd-proj'), ow = form.querySelector('#qadd-own');
+    preset = {project: pj && pj.value && S.projects.has(pj.value) ? pj.value : null, owners: ow && ow.value ? [ow.value] : []};
+  }
+  const n = quickAddTasks(names, preset); if(!n) return;
+  inp.value = '';
+  const msg = quickAddMsg(n, names);
+  setSync(msg);
+  renderMain();
+  if(inPanel){ S.qMsg = {id: S.open.id, t: msg}; renderPanel(); }
+  const again = document.getElementById(inPanel ? 'qadd-p' : 'qadd-t'); if(again) again.focus();
+}
+function quickBar(){
+  if(!canQuickAdd()) return '';
+  const pj = S.qProj && S.projects.has(S.qProj) && !S.projects.get(S.qProj).archivedAt ? S.qProj : '';
+  const meId = S.me && S.people.has(S.me.pid) ? S.me.pid : '';
+  const ppl = [...S.people.values()].filter(p => p.id !== meId && (inRole(p, 'owners') || p.id === S.qOwner)).sort(byName);
+  const ow = S.qOwner && (S.qOwner === meId || ppl.some(p => p.id === S.qOwner)) ? S.qOwner : '';
+  const owOpts = [...(meId ? [{v: meId, l: 'Moi'}] : []), ...ppl.map(p => ({v: p.id, l: p.name || 'Sans nom'}))];
+  return `<form class="qadd qbar" data-qadd="t" autocomplete="off">
+    <input type="text" class="qadd-in" id="qadd-t" placeholder="+ Ajouter une tâche : tape son nom puis Entrée" aria-label="Nom de la nouvelle tâche" maxlength="300" enterkeyhint="done">
+    <select id="qadd-proj" aria-label="Projet de la nouvelle tâche">${opts(projects().map(p => ({v: p.id, l: p.name || 'Sans titre'})), pj, 'Sans projet')}</select>
+    <select id="qadd-own" aria-label="Responsable de la nouvelle tâche">${opts(owOpts, ow, 'Sans responsable')}</select>
+    <button class="btn tbtn" type="submit">Ajouter</button>
+  </form>`;
+}
+document.addEventListener('submit', e => {
+  const f = e.target.closest && e.target.closest('form.qadd'); if(!f) return;
+  e.preventDefault(); quickAddFrom(f);
+});
+// liste collée : une tâche par ligne (ce qui est déjà tapé compte comme première ligne)
+document.addEventListener('paste', e => {
+  if(!e.target.matches || !e.target.matches('.qadd-in')) return;
+  const t = (e.clipboardData || window.clipboardData).getData('text') || '';
+  if(!/\n/.test(t.trim())) return;
+  e.preventDefault();
+  const f = e.target.closest('form.qadd'); if(f) quickAddFrom(f, splitTaskNames(t));
+});
+document.addEventListener('change', e => {
+  if(e.target.id === 'qadd-proj'){ S.qProj = e.target.value; LS.set('pt.qproj', S.qProj); }
+  else if(e.target.id === 'qadd-own'){ S.qOwner = e.target.value; LS.set('pt.qown', S.qOwner); }
+});
+/* ---------- Modèles de tâches par typologie de projet ----------
+   S.meta.modeles = {auto: état de projet ou '', listes: {'*': [ligne…], CONF: [ligne…], …}}
+   ligne = {n: nom, r: '' | 'debut' | 'fin' | 'deadline', d: jours (négatif = avant), o: '' | 'owners' | 'pilots' | 'creas', t: étiquette}
+   Un projet prend le modèle de sa typologie s'il en a un, sinon le modèle par défaut ('*'). */
+const MOD_REFS = [['', 'Pas de date limite'], ['debut', 'Début du projet'], ['fin', 'Fin du projet'], ['deadline', 'Deadline du projet']];
+const MOD_OWN = [['', 'Personne'], ['owners', 'Responsable du projet'], ['pilots', 'Pilote de projet'], ['creas', 'Responsable créa']];
+const MOD_TYPE = [
+  {n:'Devis', r:'debut', d:-21, o:'owners', t:''},
+  {n:'Validation créa', r:'debut', d:-10, o:'creas', t:''},
+  {n:'Logistique', r:'debut', d:-3, o:'pilots', t:'Logistique'},
+  {n:'Montage', r:'debut', d:-1, o:'pilots', t:'Production'},
+  {n:'Démontage', r:'fin', d:0, o:'pilots', t:'Production'},
+  {n:'Facturation', r:'fin', d:3, o:'owners', t:''}];
+function cleanModLigne(x){
+  if(!x || typeof x.n !== 'string' || !x.n.trim()) return null;
+  const r = MOD_REFS.some(k => k[0] === x.r) ? x.r : '';
+  return {n: x.n.replace(/\s+/g, ' ').trim().slice(0, 300), r, d: r ? Math.max(-365, Math.min(365, Math.round(Number(x.d) || 0))) : 0,
+    o: MOD_OWN.some(k => k[0] === x.o) ? x.o : '', t: typeof x.t === 'string' ? x.t : ''};
+}
+function modCfg(){
+  const m = S.meta.modeles || {}, listes = {};
+  if(m.listes && typeof m.listes === 'object') for(const k in m.listes){
+    if(!Array.isArray(m.listes[k])) continue;
+    const l = m.listes[k].map(cleanModLigne).filter(Boolean); if(l.length) listes[k] = l;
+  }
+  return {auto: typeof m.auto === 'string' ? m.auto : '', listes};
+}
+function saveModListe(code, lignes){
+  const c = modCfg(), listes = {...c.listes}, l = lignes.map(cleanModLigne).filter(Boolean);
+  if(l.length) listes[code] = l; else delete listes[code];
+  saveMeta({modeles: {...c, listes}});
+}
+const modLabel = code => code === '*' ? 'Par défaut' : ((TYPOS.find(t => t.c === code) || {}).d || code);
+function modeleDe(p){
+  const c = modCfg();
+  if(p && p.typologie && c.listes[p.typologie]) return {code: p.typologie, label: modLabel(p.typologie), rows: c.listes[p.typologie]};
+  return {code: '*', label: 'par défaut', rows: c.listes['*'] || []};
+}
+function modDue(p, l){
+  if(!l.r) return null;
+  const d = parseD(l.r === 'debut' ? p.start : l.r === 'fin' ? (p.end || p.start) : p.deadline); if(!d) return null;
+  d.setDate(d.getDate() + l.d); return iso(d);
+}
+const modJ = l => !l.r ? '' : `${l.r === 'debut' ? 'Début' : l.r === 'fin' ? 'Fin' : 'Deadline'}${l.d ? (l.d > 0 ? ' + ' : ' − ') + Math.abs(l.d) + ' j' : ''}`;
+// Ajoute au projet les tâches de son modèle qui n'y sont pas encore (même nom), avec date limite et responsable
+function applyModele(pid){
+  const p = S.projects.get(pid); if(!p || !canQuickAdd()) return null;
+  const md = modeleDe(p); if(!md.rows.length) return null;
+  const have = new Set(allT().filter(t => t.project === pid && !t.archivedAt).map(t => String(t.name || '').trim().toLowerCase()));
+  const todo = md.rows.filter(l => !have.has(l.n.toLowerCase()));
+  let noDate = 0;
+  todo.forEach(l => {
+    const due = modDue(p, l); if(l.r && !due) noDate++;
+    quickAddTasks([l.n], {project: pid, due, owners: l.o ? (p[l.o] || []) : [], tags: l.t && TAGS.some(t => t.n === l.t) ? [l.t] : []});
+  });
+  return {added: todo.length, skipped: md.rows.length - todo.length, noDate, label: md.label};
+}
+function modeleMsg(r){
+  if(!r) return '';
+  if(!r.added) return `Toutes les tâches du modèle ${r.label} sont déjà dans le projet.`;
+  return `${plural(r.added, 'tâche')} du modèle ${r.label} ajoutée${r.added > 1 ? 's' : ''}`
+    + (r.skipped ? `, ${r.skipped} déjà présente${r.skipped > 1 ? 's' : ''}` : '')
+    + (r.noDate ? `. ${r.noDate} sans date limite : renseigne les dates du projet` : '') + '.';
+}
+// Ajout automatique quand un projet passe à l'état choisi dans Paramètres → Modèles de tâches (s'il n'a encore aucune tâche)
+function autoModele(pid, status){
+  const c = modCfg(), p = S.projects.get(pid);
+  if(!c.auto || !status || status !== c.auto || !p || p.status !== status || !canQuickAdd()) return '';
+  if(allT().some(t => t.project === pid && !t.archivedAt)) return '';
+  const r = applyModele(pid);
+  if(!r || !r.added) return '';
+  const msg = `${p.name || 'Projet'} : ${modeleMsg(r)}`;
+  S.qMsg = {id: pid, t: modeleMsg(r)};
+  // le message reste lisible quelques secondes malgré les mises à jour en direct qui suivent
+  S.syncHold = Date.now() + 8000;
+  renderMain(); if(S.open && S.open.id === pid) renderPanel(); setSync(msg);
+  return msg;
 }
 async function removeItem(kind, id){
   if(!S.db || S.readOnly) return;
@@ -2157,6 +2341,44 @@ function renderSettings(){
     <p class="muted shelp">Envoie tout de suite ton propre récapitulatif${meMail ? ` à <strong>${esc(meMail)}</strong>` : ''}, même si tu n’as rien de prévu. Expéditeur : weekly-status@ownload.net.</p>
     ${S.dgMsg ? `<p class="shelp" role="status" style="color:${S.dgOk ? 'var(--accent)' : 'var(--danger)'}">${esc(S.dgMsg)}</p>` : ''}
     <div class="sadd"><button class="btn primary" type="button" data-sact="dgtest"${S.dgBusy ? ' disabled' : ''}>${S.dgBusy ? 'Envoi…' : 'M’envoyer un test maintenant'}</button></div>`;
+  } else if(tab === 'modeles'){
+    const c = modCfg(), adm = isAdmin() && !ro, codes = ['*', ...TYPOS.map(t => t.c)];
+    const code = codes.includes(S.modCode) ? S.modCode : '*', rows = c.listes[code] || [];
+    const tagOpts = TAGS.map(t => ({v: t.n, l: t.n}));
+    const refSel = (l, i) => { const v = !l.r ? '' : l.r + (l.d < 0 ? '-' : '+');
+      const o = [['', 'Pas de date limite'], ['debut-', 'Jours avant le début'], ['debut+', 'Jours après le début'], ['fin-', 'Jours avant la fin'], ['fin+', 'Jours après la fin'], ['deadline-', 'Jours avant la deadline'], ['deadline+', 'Jours après la deadline']];
+      return `<select data-mod="r" data-i="${i}" aria-label="Date limite de « ${esc(l.n)} »">${o.map(([k, lb]) => `<option value="${k}"${k === v ? ' selected' : ''}>${lb}</option>`).join('')}</select>`; };
+    body = `<p class="muted shelp">Une liste de tâches type, ajoutée en un clic depuis l’onglet <strong>Tâches</strong> d’un projet (bouton « Ajouter les tâches du modèle »). Un projet prend le modèle de sa typologie s’il en a un, sinon le modèle par défaut. Les dates limites se calculent depuis les dates du projet, et le responsable de chaque tâche est repris du projet. Une tâche déjà présente (même nom) n’est pas ajoutée deux fois.</p>
+    ${adm ? '' : '<p class="muted shelp">Seul un administrateur peut modifier les modèles.</p>'}
+    <div class="sadd"><label for="mod-code" class="muted small">Modèle</label><select id="mod-code">${codes.map(k => { const n = (c.listes[k] || []).length;
+      return `<option value="${esc(k)}"${k === code ? ' selected' : ''}>${esc(k === '*' ? 'Par défaut (tous les projets)' : `${k} · ${modLabel(k)}`)} · ${n ? plural(n, 'tâche') : (k === '*' ? 'vide' : 'prend le modèle par défaut')}</option>`; }).join('')}</select></div>
+    <h3 class="sh">Tâches du modèle ${esc(code === '*' ? 'par défaut' : modLabel(code))} <span class="suse">${rows.length}</span></h3>
+    <div class="slist">${rows.map((l, i) => `<div class="srow modrow">
+        <input type="text" value="${esc(l.n)}" data-mod="n" data-i="${i}" aria-label="Nom de la tâche">
+        ${refSel(l, i)}${l.r ? `<input type="number" class="modj" min="0" max="365" value="${Math.abs(l.d)}" data-mod="d" data-i="${i}" aria-label="Nombre de jours"><span class="muted small">j</span>` : ''}
+        <select data-mod="o" data-i="${i}" aria-label="Responsable de « ${esc(l.n)} »">${MOD_OWN.map(([k, lb]) => `<option value="${k}"${k === l.o ? ' selected' : ''}>${k ? lb : 'Sans responsable'}</option>`).join('')}</select>
+        <select data-mod="t" data-i="${i}" aria-label="Étiquette de « ${esc(l.n)} »">${opts(tagOpts, l.t, 'Sans étiquette')}</select>
+        <span class="sact"><button class="iconbtn" type="button" data-sact="modup" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="Monter">↑</button><button class="iconbtn" type="button" data-sact="moddown" data-i="${i}"${i === rows.length - 1 ? ' disabled' : ''} aria-label="Descendre">↓</button><button class="iconbtn" type="button" data-sact="moddel" data-i="${i}" title="Retirer" aria-label="Retirer ${esc(l.n)}">×</button></span></div>`).join('')
+      || `<p class="muted shelp">${code === '*' ? 'Aucune tâche dans le modèle par défaut.' : `Pas de modèle propre : les projets ${esc(code)} prennent le modèle par défaut${(c.listes['*'] || []).length ? ` (${plural(c.listes['*'].length, 'tâche')})` : ', vide pour l’instant'}.`}</p>`}</div>
+    <div class="sadd"><input type="text" id="mod-new" placeholder="Nouvelle tâche du modèle" aria-label="Nom de la nouvelle tâche du modèle" maxlength="300"><button class="btn" type="button" data-sact="addmod">Ajouter</button>
+      ${!rows.length && code === '*' ? '<button class="btn" type="button" data-sact="modtype" title="Devis, validation créa, logistique, montage, démontage, facturation">Partir de la liste type</button>' : ''}
+      ${!rows.length && code !== '*' && (c.listes['*'] || []).length ? '<button class="btn" type="button" data-sact="modcopy">Copier le modèle par défaut</button>' : ''}</div>
+    <h3 class="sh">Ajout automatique</h3>
+    <p class="muted shelp">Quand un projet passe à l’état choisi et n’a encore aucune tâche, les tâches de son modèle sont ajoutées toutes seules.</p>
+    <div class="sadd"><label for="mod-auto" class="muted small">Quand un projet passe à</label><select id="mod-auto">${opts(PSTAT.map(s => ({v: s.n, l: s.n})), c.auto, 'Jamais (ajout en un clic seulement)')}</select></div>`;
+    if(!adm) body = body.replace(/<(input|select|button)(?![^>]*id="mod-code")/g, '<$1 disabled');
+  } else if(tab === 'notifs'){
+    const c = notifCfg(), adm = isAdmin() && !ro;
+    body = `<p class="muted shelp">La personne à qui on confie une tâche reçoit un email quelques minutes après. Les tâches confiées entre-temps arrivent dans le même email. Personne ne reçoit d’email pour une tâche qu’il s’est confiée lui-même, ni pour une tâche déjà terminée ou archivée. Seules les personnes qui ont un compte reçoivent ces emails.</p>
+    ${adm ? '' : '<p class="muted shelp">Seul un administrateur peut modifier ces réglages.</p>'}
+    <label class="dgon"><input type="checkbox" data-nt="affectation"${c.affectation ? ' checked' : ''}${adm ? '' : ' disabled'}> <strong>Prévenir quand on confie une tâche à quelqu’un</strong></label>
+    <label class="dgon"><input type="checkbox" data-nt="veille"${c.veille ? ' checked' : ''}${adm ? '' : ' disabled'}> <strong>Rappel la veille de la date limite</strong></label>
+    <div class="sadd dgwhen"><label for="nt-heure">Heure du rappel</label><select id="nt-heure" data-nt="heure"${adm ? '' : ' disabled'}>${Array.from({length: 15}, (_, k) => k + 7).map(h => `<option value="${h}"${c.heure === h ? ' selected' : ''}>${String(h).padStart(2, '0')} h 00</option>`).join('')}</select><span class="muted small">heure du Maroc</span></div>
+    <p class="muted shelp">${c.affectation || c.veille ? `Activé : ${[c.affectation ? 'email à l’affectation' : '', c.veille ? `rappel la veille à ${String(c.heure).padStart(2, '0')} h` : ''].filter(Boolean).join(' et ')}. Le bouton de l’email ouvre « Mes tâches ».` : 'Désactivé : personne ne reçoit d’email pour ses tâches, en dehors de l’email hebdomadaire.'}</p>
+    <h3 class="sh">Test</h3>
+    <p class="muted shelp">Envoie tout de suite à ton adresse un exemple de cet email, avec quelques-unes de tes tâches. Expéditeur : weekly-status@ownload.net.</p>
+    ${S.ntMsg ? `<p class="shelp" role="status" style="color:${S.ntOk ? 'var(--accent)' : 'var(--danger)'}">${esc(S.ntMsg)}</p>` : ''}
+    <div class="sadd"><button class="btn primary" type="button" data-sact="nttest"${S.ntBusy || !adm ? ' disabled' : ''}>${S.ntBusy ? 'Envoi…' : 'M’envoyer un exemple'}</button></div>`;
   } else if(tab === 'backup'){
     body = `<p class="muted shelp">Télécharge un fichier contenant <strong>toutes les données</strong> de l’application : projets (archivés compris), tâches, personnes, comptes (email et rôle), paramètres et historique des modifications. Garde ce fichier en lieu sûr : il contient des données réelles.</p>
     <p class="muted shelp">Les mots de passe ne sont jamais inclus.</p>
@@ -2195,7 +2417,7 @@ function renderSettings(){
         <div class="sg">Projets</div>${navBtn('clients')}` : `
         <div class="sg">Accès</div>${navBtn('users')}
         <div class="sg">Projets</div>${navBtn('pstat')}${navBtn('typos')}${navBtn('clients')}
-        <div class="sg">Tâches</div>${navBtn('tags')}
+        <div class="sg">Tâches</div>${navBtn('tags')}${navBtn('modeles')}${navBtn('notifs')}
         <div class="sg">Équipe</div>${navBtn('owners')}${navBtn('pilots')}${navBtn('creas')}
         <div class="sg">Données</div>${navBtn('digest')}${navBtn('backup')}`}
       </nav>
@@ -2221,12 +2443,32 @@ const SICONS = {
   tags: svgI('<path d="M2 2.5h5.3l6.5 6.5-4.8 4.8L2.5 7.3z"/><circle cx="5" cy="5.3" r="1"/>'),
   typos: svgI('<path d="M5.5 2.5L4 13.5M12 2.5l-1.5 11M2.5 6h11M2 10h11"/>'),
   backup: svgI('<path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 10.5v2.5h11v-2.5"/>'),
-  digest: svgI('<rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 8.8l5.5-4.3"/>')
+  digest: svgI('<rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 8.8l5.5-4.3"/>'),
+  modeles: svgI('<rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5 5.5l1 1 2-2M5 10l1 1 2-2M9.5 6h2M9.5 10.5h2"/>'),
+  notifs: svgI('<path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8zM6.5 14h3"/>')
 };
 const digestCfg = () => { const d = S.meta.digest || {};
   return {enabled: !!d.enabled, day: Number(d.day) >= 1 && Number(d.day) <= 7 ? Number(d.day) : 1, hour: Number(d.hour) >= 0 && Number(d.hour) <= 23 ? Number(d.hour) : 8,
     recipients: Array.isArray(d.recipients) ? d.recipients.filter(x => typeof x === 'string') : []}; };
 function saveDigest(part){ saveMeta({digest: {...digestCfg(), ...part}}); renderPanel(); }
+const notifCfg = () => { const d = S.meta.notifTaches || {};
+  return {affectation: !!d.affectation, veille: !!d.veille, heure: Number(d.heure) >= 7 && Number(d.heure) <= 21 ? Number(d.heure) : 17}; };
+function saveNotif(part){ saveMeta({notifTaches: {...notifCfg(), ...part}}); renderPanel(); }
+async function sendNotifTest(){
+  if(!S.sb) return;
+  S.ntBusy = true; S.ntMsg = ''; renderPanel();
+  try {
+    const r = await S.sb.rpc('taches_notif_test');
+    if(r.error || !r.data || !r.data.ok) throw new Error(r.error ? r.error.message : 'échec');
+    let res = {pending:true};
+    for(let i = 0; i < 10 && res.pending; i++){ await new Promise(x => setTimeout(x, 1500)); const c = await S.sb.rpc('digest_check', {rid: r.data.request_id}); if(!c.error) res = c.data; }
+    const mail = S.me && S.users.get(S.me.pid) ? S.users.get(S.me.pid).email : 'ton adresse';
+    if(res.pending){ S.ntOk = true; S.ntMsg = `Envoi demandé à ${mail}. Il peut mettre une minute à arriver.`; }
+    else if(res.status >= 200 && res.status < 300){ S.ntOk = true; S.ntMsg = `Exemple envoyé à ${mail}. Regarde aussi dans les courriers indésirables.`; }
+    else throw new Error('resend ' + res.status);
+  } catch(e){ S.ntOk = false; S.ntMsg = 'L’exemple n’a pas pu être envoyé. Réessaie dans un instant ; si ça recommence, préviens-moi.'; }
+  S.ntBusy = false; if(S.open && S.open.kind === 's') renderPanel();
+}
 async function loadDigestState(){
   S.dgState = null;
   try { const r = await S.sb.from('settings').select('data').eq('id', 'digest_state').maybeSingle(); S.dgState = r.data ? r.data.data : null; } catch(e){}
@@ -2277,6 +2519,8 @@ function settingsCount(k){
   if(k === 'tags') return TAGS.length;
   if(k === 'typos') return TYPOS.length;
   if(k === 'backup') return '';
+  if(k === 'modeles') return Object.keys(modCfg().listes).length || '';
+  if(k === 'notifs'){ const c = notifCfg(); return (c.affectation ? 1 : 0) + (c.veille ? 1 : 0) || ''; }
   if(k === 'digest'){ const c = digestCfg(); return c.enabled ? c.recipients.filter(id => S.users.get(id)).length : ''; }
   if(ROLES[k]) return [...S.people.values()].filter(p => inRole(p, k)).length;
   return '';
@@ -2377,6 +2621,20 @@ function settingsClick(e){
   }
   else if(a === 'delty'){ const t = TYPOS[i]; if(t && !allP().some(p => p.typologie === t.c)) saveTypos(TYPOS.filter((_, k) => k !== i)); }
   else if(a === 'dgtest'){ sendDigestTest(); return; }
+  else if(a === 'nttest'){ sendNotifTest(); return; }
+  else if(['addmod','modup','moddown','moddel','modtype','modcopy'].includes(a)){
+    if(!isAdmin()) return;
+    const c = modCfg(), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (c.listes[code] || []).slice();
+    if(a === 'addmod'){ const inp2 = $('#mod-new'), names = splitTaskNames(inp2 ? inp2.value : ''); if(!names.length) return;
+      names.forEach(n => { if(!l.some(x => x.n.toLowerCase() === n.toLowerCase())) l.push({n, r:'', d:0, o:'', t:''}); }); }
+    else if(a === 'modup' || a === 'moddown'){ const j = a === 'modup' ? i - 1 : i + 1; if(j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; }
+    else if(a === 'moddel') l.splice(i, 1);
+    else if(a === 'modtype'){ if(l.length) return; MOD_TYPE.forEach(x => l.push({...x, t: TAGS.some(t => t.n === x.t) ? x.t : ''})); }
+    else if(a === 'modcopy'){ if(l.length) return; (c.listes['*'] || []).forEach(x => l.push({...x})); }
+    saveModListe(code, l); renderPanel();
+    if(a === 'addmod'){ const ni2 = $('#mod-new'); if(ni2) ni2.focus(); }
+    return;
+  }
   else if(a === 'dgall' || a === 'dgnone'){ saveDigest({recipients: a === 'dgall' ? [...S.users.keys()] : []}); return; }
   else if(a === 'tgdelok'){ const tg = TAGS[i]; S.tgDel = null; if(!tg) return renderPanel();
     tagUse(tg.n).forEach(t => patch('t', t.id, {tags: t.tags.filter(x => x !== tg.n)}));
@@ -2415,6 +2673,7 @@ function settingsChange(e){
       const v = el.value.trim(), old = s.n;
       if(!v || v === old || l.some((x,k) => k !== i && x.n.toLowerCase() === v.toLowerCase())){ renderPanel(); return; }
       s.n = v; savePstat(l);
+      { const mc = modCfg(); if(mc.auto === old) saveMeta({modeles: {...mc, auto: v}}); }
       allP().filter(p => p.status === old).forEach(p => patch('p', p.id, {status:v}));
     } else if(el.dataset.ps === 'c'){ s.c = okColor(el.value); savePstat(l); }
     else { s.g = el.value; savePstat(l); }
@@ -2445,6 +2704,22 @@ function settingsChange(e){
     });
     return;
   }
+  if(el.id === 'mod-code'){ S.modCode = el.value; renderPanel(); const m = $('#mod-code'); if(m) m.focus(); return; }
+  if(el.id === 'mod-auto'){ if(!isAdmin()) return; const c = modCfg(); saveMeta({modeles: {...c, auto: el.value}}); renderPanel(); return; }
+  if(el.dataset.mod){
+    if(!isAdmin()) return;
+    const c = modCfg(), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (c.listes[code] || []).map(x => ({...x})), x = l[+el.dataset.i], k = el.dataset.mod; if(!x) return;
+    if(k === 'n'){ const v = el.value.replace(/\s+/g, ' ').trim(); if(!v || l.some((y, j) => j !== +el.dataset.i && y.n.toLowerCase() === v.toLowerCase())){ renderPanel(); return; } x.n = v; }
+    else if(k === 'r'){ const m = /^(debut|fin|deadline)([+-])$/.exec(el.value); const n = Math.abs(x.d) || (m && m[1] === 'debut' && m[2] === '-' ? 7 : 0);
+      if(m){ x.r = m[1]; x.d = m[2] === '-' ? -n : n; } else { x.r = ''; x.d = 0; } }
+    else if(k === 'd'){ const n = Math.max(0, Math.min(365, Math.round(Number(el.value) || 0))); x.d = x.d < 0 || (x.d === 0 && /-$/.test((el.parentNode.querySelector('[data-mod="r"]') || {}).value || '')) ? -n : n; }
+    else if(k === 'o') x.o = el.value;
+    else if(k === 't') x.t = el.value;
+    saveModListe(code, l); renderPanel(); return;
+  }
+  if(el.dataset.nt){ if(!isAdmin()) return; const k = el.dataset.nt;
+    if(k === 'heure') saveNotif({heure: Number(el.value)}); else saveNotif({[k]: el.checked});
+    return; }
   if(el.dataset.dg){ const k = el.dataset.dg, c = digestCfg();
     if(k === 'enabled') saveDigest({enabled: el.checked});
     else if(k === 'day' || k === 'hour') saveDigest({[k]: Number(el.value)});
@@ -2550,6 +2825,7 @@ panel.addEventListener('click', async e => {
     else if(a === 'arch') guardDraft(() => archiveItem(kind, id, true));
     else if(a === 'unarch') guardDraft(() => archiveItem(kind, id, false));
     else if(a === 'addtask') guardDraft(() => create('t', {project:id}));
+    else if(a === 'modele'){ const r = applyModele(id); S.qMsg = {id, t: modeleMsg(r) || 'Ce projet n’a pas de modèle de tâches.'}; renderMain(); renderPanel(); }
     else if(a === 'addperson'){ const pf = act.dataset.pf || 'owners'; const v = $('#f-newperson').value; const pid = await addPerson(v, [pf]); S.newPerson = false; if(pid) await patch(kind, id, {[pf]:[...(it[pf]||[]), pid]}); renderPanel(); }
     else if(a === 'addclient'){ await commitClient(); }
     return;
@@ -2655,7 +2931,7 @@ panel.addEventListener('toggle', e => { if(e.target.matches && e.target.matches(
 panel.addEventListener('keydown', e => {
   if(S.open && S.open.kind === 's' && e.key === 'Enter' && e.target.matches('input[type=text]')){
     e.preventDefault();
-    if(e.target.id === 's-new'){ const b = e.target.parentNode.querySelector('[data-sact]'); if(b) b.click(); } else e.target.blur();
+    if(e.target.id === 's-new' || e.target.id === 'mod-new'){ const b = e.target.parentNode.querySelector('[data-sact]'); if(b) b.click(); } else e.target.blur();
     return;
   }
   if(e.key === 'Enter' && (e.target.id === 'f-name' || e.target.id === 'f-code' || /^(m-(nom|ref|cat|dim|col|qte|hs|empl|prix)|r-(qte|prix))$/.test(e.target.id))){ e.preventDefault(); e.target.blur(); }
@@ -2691,7 +2967,8 @@ document.addEventListener('drop', e => {
   const v = val || null; if((it[field]||null) === v) return;
   const data = {[field]: v};
   if(kind === 't' && field === 'status' && (find(TSTAT, v)||{}).g === 'done' && !it.doneOn) data.doneOn = iso(today());
-  patch(kind, id, data);
+  const w = patch(kind, id, data);
+  if(kind === 'p' && field === 'status' && w && !(S.draft && S.draft.id === id)) w.then(() => autoModele(id, v));
 });
 
 /* ---------- mobilier ---------- */
@@ -4019,7 +4296,7 @@ let loadTimer = null;
 function onData(){
   if(S.loaded.p && S.loaded.t && S.loaded.u){
     if(loadTimer){ clearTimeout(loadTimer); loadTimer = null; }
-    if(!S.readOnly && !S.err) setSync('Enregistré automatiquement · partagé avec les membres autorisés.');
+    if(!S.readOnly && !S.err && !(S.syncHold > Date.now())) setSync('Enregistré automatiquement · partagé avec les membres autorisés.');
   }
   renderMain();
   if(S.open){ if(panel.contains(document.activeElement)) S.panelDirty = true; else renderPanel(); }
