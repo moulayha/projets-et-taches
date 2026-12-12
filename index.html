@@ -874,6 +874,7 @@ section.db .db-head h2 .n{font-family:var(--body);font-size:15px;font-weight:500
     <div class="sg">Pilotage</div>
     <button type="button" class="navi" id="tabP" data-sec="p" aria-controls="secP"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h4.2l1.3 1.6H14v6.9H2z"/></svg><span class="nl">Projets</span><span class="mc" id="mcP"></span></button>
     <button type="button" class="navi" id="tabT" data-sec="t" aria-controls="secT"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.2 8.2l1.9 1.9 3.8-4"/></svg><span class="nl">Tâches</span><span class="mc" id="mcT"></span></button>
+    <a class="navi" id="mesTachesBtn" href="taches.html" title="Mes tâches, à cocher sur le téléphone, et mon lien d’agenda"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1.6"/><path d="M6.2 7.6l1.3 1.3 2.4-2.6"/></svg><span class="nl">Mes tâches</span></a>
     <div class="sg">Logistique</div>
     <button type="button" class="navi" id="tabM" data-sec="m" aria-controls="secM"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9V6.5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5V9M2.5 9h11v2.5h-11zM4 11.5V14M12 11.5V14"/></svg><span class="nl">Mobilier</span><span class="mc" id="mcM"></span></button>
     <div class="sg" id="finSg" hidden>Finances</div>
@@ -4234,6 +4235,7 @@ $('#acctBtn').addEventListener('click', e => {
   const p = S.me && S.people.get(S.me.pid);
   m.innerHTML = `<div class="who-id"><span class="who-av">${esc(initialsOf(p && p.name))}</span><span class="who-t"><strong>${esc(p ? p.name || '' : '')}</strong><span>${esc(ROLE_LABEL[S.me && S.me.role] || '')}</span><span>${esc(S.myEmail || '')}</span></span></div>
     ${$('#settingsBtn').hidden ? '' : '<button class="btn" type="button" data-acct="settingsBtn">Paramètres</button>'}
+    <a class="btn" href="taches.html">Mes tâches</a>
     <button class="btn" type="button" data-acct="mypwdBtn">Mon mot de passe</button><button class="btn" type="button" data-acct="logout">Déconnexion</button>`;
   m.addEventListener('click', ev => { const b = ev.target.closest('[data-acct]'); if(!b) return; closeAcct(); document.getElementById(b.dataset.acct).click(); });
   document.body.appendChild(m); $('#acctBtn').setAttribute('aria-expanded', 'true');

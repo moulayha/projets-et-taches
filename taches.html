@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F6B66">
+<meta name="robots" content="noindex">
+<title>Mes tâches · Clic Event</title>
+<link rel="manifest" href="taches.webmanifest">
+<link rel="icon" href="taches-icone-192.png">
+<link rel="apple-touch-icon" href="taches-icone-192.png">
+<style>
+/* Écran « Mes tâches » pour le téléphone : les tâches dont je suis responsable, à cocher sur le terrain.
+   Même compte et même connexion que la page principale (index.html) ; les droits viennent de la base (RLS).
+   On y crée aussi son lien d'abonnement agenda (fonction taches-agenda). */
+:root{
+  --bg:#F6F8F7; --surface:#FFFFFF; --fg:#1C2321; --muted:#65706C; --line:#E0E5E3;
+  --accent:#0F6B66; --accent-soft:#DDEEEC; --ok:#22663A; --ok-bg:#DDF0E2;
+  --bad:#B3362A; --bad-bg:#FBE0DC; --warn:#954610; --warn-bg:#FBE5D2; --blue:#1D5889; --blue-bg:#DCEAF8;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#131716; --surface:#1A1F1E; --fg:#E4EAE8; --muted:#93A09B; --line:#2B3331;
+  --accent:#52B9B0; --accent-soft:#1D3432; --ok:#7CC995; --ok-bg:#1C3324; --bad:#EE8A7E; --bad-bg:#3A1F1B;
+  --warn:#F0B27E; --warn-bg:#3A2A1B; --blue:#8DB9E6; --blue-bg:#1B2A3A;
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a{color:var(--accent)}
+[hidden]{display:none!important}
+
+header{position:sticky;top:0;z-index:5;background:#0F6B66;color:#fff;padding:max(12px, env(safe-area-inset-top)) 16px 0}
+.hrow{display:flex;align-items:center;gap:10px;max-width:680px;margin:0 auto}
+.hrow h1{flex:1;margin:0;font-size:21px;line-height:1.2}
+.hrow h1 small{display:block;font-size:13.5px;font-weight:500;opacity:.85}
+.rond{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;flex:none;font-size:20px}
+.onglets{display:flex;gap:4px;max-width:680px;margin:10px auto 0}
+.onglets button{flex:1;color:rgba(255,255,255,.8);padding:10px 8px 12px;font-weight:700;font-size:15.5px;border-bottom:3px solid transparent}
+.onglets button[aria-selected="true"]{color:#fff;border-bottom-color:#fff}
+.onglets .n{display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:999px;background:rgba(255,255,255,.22);font-size:13px}
+
+main{max-width:680px;margin:0 auto;padding:12px 12px 110px}
+.info{background:var(--blue-bg);color:var(--blue);border-radius:14px;padding:10px 14px;margin:0 0 12px;font-size:15px}
+.vide{text-align:center;color:var(--muted);padding:40px 16px}
+.vide b{display:block;color:var(--fg);font-size:19px;margin-bottom:4px}
+h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:18px 6px 8px;display:flex;gap:8px;align-items:center}
+h2 .n{font-weight:600}
+h2.retard{color:var(--bad)}
+
+.tache{display:flex;align-items:flex-start;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 12px 12px 10px;margin-bottom:8px}
+.coche{flex:none;width:44px;height:44px;margin:-4px 0;display:grid;place-items:center;border-radius:50%}
+.coche span{width:28px;height:28px;border-radius:50%;border:2.5px solid var(--muted);display:grid;place-items:center;transition:all .15s}
+.coche[aria-checked="true"] span{background:var(--ok);border-color:var(--ok)}
+.coche[aria-checked="true"] span::after{content:"";width:12px;height:7px;border:solid #fff;border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+.coche:disabled{cursor:default;opacity:.55}
+.droite{flex:1;min-width:0}
+.corps{display:block;width:100%;text-align:left;padding:0}
+.nom{font-weight:700;font-size:17.5px;line-height:1.3;overflow-wrap:anywhere}
+.tache.faite .nom{text-decoration:line-through;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-top:4px;font-size:14px;color:var(--muted)}
+.pil{display:inline-block;font-weight:700;font-size:13px;padding:2px 9px;border-radius:999px;background:var(--bg);color:var(--muted)}
+.pil.retard{background:var(--bad-bg);color:var(--bad)}
+.pil.auj{background:var(--warn-bg);color:var(--warn)}
+.pil.cours{background:var(--blue-bg);color:var(--blue)}
+.pil.haute{background:var(--bad-bg);color:var(--bad)}
+.projet{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.plus{margin-top:10px;display:flex;flex-direction:column;gap:10px}
+.plus .notes{white-space:pre-wrap;font-size:15px;background:var(--bg);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
+.boutons{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:9px 14px;font-weight:700;font-size:15px;text-decoration:none;color:var(--fg)}
+.btn.primaire{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){ .btn.primaire{color:#06201D} }
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.5}
+
+.bloc{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:22px}
+.bloc h3{margin:0 0 6px;font-size:18px}
+.bloc p{margin:6px 0;color:var(--muted);font-size:15px}
+.lien{font:14px/1.35 ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-wrap:anywhere;user-select:all;color:var(--fg);margin:8px 0}
+.bloc ol{margin:6px 0 0;padding-left:20px;font-size:15px;color:var(--muted)}
+.bloc .boutons{margin-top:10px}
+
+.connexion{max-width:420px;margin:30px auto;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px}
+.connexion h2{all:unset;display:block;font-size:21px;font-weight:800;margin-bottom:10px}
+.connexion label{display:block;font-weight:700;font-size:15px;margin:12px 0 4px}
+.connexion input{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);font-size:17px}
+.connexion .btn{width:100%;margin-top:16px;padding:13px}
+.connexion p{color:var(--muted);font-size:14.5px}
+
+.pied{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:24px;font-size:15px}
+.toast{position:fixed;left:50%;bottom:max(18px, env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;background:#1C2321;color:#fff;border-radius:14px;padding:12px 14px 12px 16px;display:flex;align-items:center;gap:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 24px);font-size:15.5px}
+.toast button{color:#7FD3CB;font-weight:800;padding:4px 6px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <h1>Mes tâches<small id="qui">Clic Event</small></h1>
+    <button class="rond" id="maj" type="button" aria-label="Actualiser" title="Actualiser">↻</button>
+  </div>
+  <div class="onglets" role="tablist" id="onglets" hidden>
+    <button role="tab" id="ongOuv" aria-selected="true" data-ong="ouv">À faire<span class="n" id="nOuv">0</span></button>
+    <button role="tab" id="ongFait" aria-selected="false" data-ong="fait">Terminées</button>
+  </div>
+</header>
+<main id="main"><p class="vide">Chargement…</p></main>
+<div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button type="button" id="toastB" hidden>Annuler</button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const FAIT = 'Terminé';
+const S = { sb: null, pid: null, role: null, nom: '', taches: [], projets: new Map(), ong: 'ouv', ouvert: null, agenda: null, jeton: null, charge: false };
+const peutModifier = () => ['superadmin', 'admin', 'member'].includes(S.role);
+
+/* ---------- dates (jour local) ---------- */
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const auj = () => iso(new Date());
+const plusJours = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+const ecart = (a, b) => Math.round((Date.parse(b + 'T12:00:00') - Date.parse(a + 'T12:00:00')) / 86400000);
+const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+function dateCourte(s){ const d = new Date(s + 'T12:00:00'); return `${JOURS[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`; }
+function echeance(t){
+  if(!t.due) return '';
+  if(t.status === FAIT) return `<span class="pil">${esc(dateCourte(t.due))}</span>`;
+  const n = ecart(auj(), t.due);
+  if(n < 0) return `<span class="pil retard">En retard de ${-n} j</span>`;
+  if(n === 0) return '<span class="pil auj">Aujourd’hui</span>';
+  if(n === 1) return '<span class="pil auj">Demain</span>';
+  return `<span class="pil">${esc(dateCourte(t.due))}</span>`;
+}
+
+/* ---------- message en bas d'écran ---------- */
+let toastMinuteur = null;
+function toast(texte, annuler){
+  $('#toastT').textContent = texte;
+  const b = $('#toastB'); b.hidden = !annuler; b.onclick = () => { masquerToast(); annuler(); };
+  $('#toast').hidden = false; clearTimeout(toastMinuteur);
+  toastMinuteur = setTimeout(masquerToast, annuler ? 6000 : 3500);
+}
+function masquerToast(){ $('#toast').hidden = true; }
+
+/* ---------- connexion ---------- */
+function formulaireConnexion(msg){
+  $('#onglets').hidden = true;
+  $('#main').innerHTML = `<form class="connexion" id="fConn"><h2>Connexion</h2>
+    <p>Utilise le même email et le même mot de passe que pour Projets et tâches.</p>
+    <label for="cEmail">Adresse email</label><input type="email" id="cEmail" required autocomplete="username">
+    <label for="cPwd">Mot de passe</label><input type="password" id="cPwd" required autocomplete="current-password">
+    <button class="btn primaire" type="submit" id="cBtn">Se connecter</button>
+    <p id="cMsg" role="status">${esc(msg || '')}</p>
+    <p>Mot de passe oublié ? Demande à un administrateur de t’en définir un nouveau.</p></form>`;
+  $('#fConn').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#cBtn').disabled = true; $('#cMsg').textContent = 'Connexion…';
+    const r = await S.sb.auth.signInWithPassword({ email: $('#cEmail').value.trim(), password: $('#cPwd').value });
+    $('#cBtn').disabled = false;
+    if(r.error){
+      $('#cMsg').textContent = /invalid/i.test(r.error.message || '') ? 'Email ou mot de passe incorrect.'
+        : r.error.status === 429 ? 'Trop de tentatives. Patiente quelques minutes.' : 'Connexion impossible : ' + r.error.message;
+    }
+  });
+}
+
+/* ---------- données ---------- */
+async function charger(){
+  const r = await S.sb.from('tasks')
+    .select('id,name,status,due,done_on,priority,project,notes,owners')
+    .contains('owners', [S.pid]).is('archived_at', null).limit(2000);
+  if(r.error){ afficherErreur('Tes tâches ne peuvent pas être lues pour le moment. Réessaie dans un instant.'); return; }
+  S.taches = r.data;
+  const ids = [...new Set(r.data.map((t) => t.project).filter(Boolean))].filter((id) => !S.projets.has(id));
+  if(ids.length){
+    const p = await S.sb.from('projects').select('id,name,code,archived_at').in('id', ids);
+    if(!p.error) p.data.forEach((x) => S.projets.set(x.id, x));
+  }
+  S.charge = true;
+  rendre();
+}
+let rechargeMinuteur = null;
+const rechargerBientot = () => { clearTimeout(rechargeMinuteur); rechargeMinuteur = setTimeout(charger, 400); };
+function afficherErreur(texte){ $('#main').innerHTML = `<p class="vide"><b>Oups</b>${esc(texte)}</p>`; }
+
+function projetDe(t){
+  const p = t.project && S.projets.get(t.project);
+  return p ? [p.code, p.name].filter((x) => x && x.trim()).join(' · ') : '';
+}
+const visible = (t) => { const p = t.project && S.projets.get(t.project); return !(p && p.archived_at); };
+
+/* ---------- affichage ---------- */
+function carte(t){
+  const fait = t.status === FAIT, ouvert = S.ouvert === t.id, proj = projetDe(t);
+  const meta = [
+    echeance(t),
+    t.status === 'En cours' ? '<span class="pil cours">En cours</span>' : '',
+    /haute|urgent/i.test(t.priority || '') ? `<span class="pil haute">${esc(t.priority)}</span>` : '',
+    proj ? `<span class="projet">${esc(proj)}</span>` : '',
+  ].filter(Boolean).join('');
+  let plus = '';
+  if(ouvert){
+    const b = [];
+    if(peutModifier() && !fait) b.push(`<button class="btn" type="button" data-cours="${esc(t.id)}">${t.status === 'En cours' ? 'Remettre « À faire »' : 'Passer « En cours »'}</button>`);
+    plus = `<div class="plus">
+      ${(t.notes || '').trim() ? `<div class="notes">${esc(t.notes.trim())}</div>` : ''}
+      ${fait && t.done_on ? `<div class="meta">Fait le ${esc(dateCourte(t.done_on))}</div>` : ''}
+      ${t.priority ? `<div class="meta">Priorité : ${esc(t.priority)}</div>` : ''}
+      ${b.length ? `<div class="boutons">${b.join('')}</div>` : ''}
+    </div>`;
+  }
+  return `<div class="tache${fait ? ' faite' : ''}">
+    <button class="coche" type="button" role="checkbox" aria-checked="${fait}" data-coche="${esc(t.id)}"
+      aria-label="${fait ? 'Remettre à faire' : 'Marquer comme faite'} : ${esc(t.name || 'tâche')}"${peutModifier() ? '' : ' disabled'}><span></span></button>
+    <div class="droite"><button class="corps" type="button" data-ouvrir="${esc(t.id)}" aria-expanded="${ouvert}">
+      <div class="nom">${esc(t.name || 'Tâche sans nom')}</div>${meta ? `<div class="meta">${meta}</div>` : ''}
+    </button>${plus}</div>
+  </div>`;
+}
+
+function groupe(titre, liste, cls){
+  if(!liste.length) return '';
+  return `<h2 class="${cls || ''}">${esc(titre)} <span class="n">${liste.length}</span></h2>${liste.map(carte).join('')}`;
+}
+
+function rendre(){
+  if(!S.charge) return;
+  $('#onglets').hidden = false;
+  const a = auj(), j1 = plusJours(1), j7 = plusJours(7);
+  const tri = (x, y) => (x.due || '9999').localeCompare(y.due || '9999') || (x.name || '').localeCompare(y.name || '', 'fr');
+  const ouvertes = S.taches.filter((t) => t.status !== FAIT && visible(t)).sort(tri);
+  const faites = S.taches.filter((t) => t.status === FAIT && visible(t))
+    .sort((x, y) => (y.done_on || y.due || '').localeCompare(x.done_on || x.due || ''));
+  $('#nOuv').textContent = ouvertes.length;
+  ['ouv', 'fait'].forEach((k) => $(k === 'ouv' ? '#ongOuv' : '#ongFait').setAttribute('aria-selected', String(S.ong === k)));
+  let h = peutModifier() ? '' : '<p class="info">Ton compte est en lecture seule : tu vois tes tâches mais tu ne peux pas les cocher.</p>';
+  if(S.ong === 'ouv'){
+    if(!ouvertes.length) h += '<p class="vide"><b>Rien à faire 🎉</b>Aucune tâche ouverte à ton nom.</p>';
+    h += groupe('En retard', ouvertes.filter((t) => t.due && t.due < a), 'retard')
+      + groupe('Aujourd’hui', ouvertes.filter((t) => t.due === a))
+      + groupe('Demain', ouvertes.filter((t) => t.due === j1))
+      + groupe('Cette semaine', ouvertes.filter((t) => t.due > j1 && t.due <= j7))
+      + groupe('Plus tard', ouvertes.filter((t) => t.due > j7))
+      + groupe('Sans date', ouvertes.filter((t) => !t.due));
+  } else {
+    const recentes = faites.slice(0, S.toutFait ? faites.length : 30);
+    h += faites.length ? groupe('Terminées', recentes) : '<p class="vide"><b>Rien pour l’instant</b>Les tâches que tu coches apparaîtront ici.</p>';
+    if(faites.length > recentes.length) h += `<div class="pied"><button class="btn" type="button" id="toutFait">Voir les ${faites.length - recentes.length} plus anciennes</button></div>`;
+  }
+  h += blocAgenda() + `<div class="pied">
+    <button class="btn" type="button" id="installer" hidden>📲 Installer sur l’écran d’accueil</button>
+    <a class="btn" href="index.html">Ouvrir l’appli complète</a>
+    <button class="btn" type="button" id="deco">Déconnexion</button></div>
+    <p class="vide" id="astuceIos" hidden style="padding:12px">Pour l’avoir sur l’écran d’accueil : touche Partager, puis « Sur l’écran d’accueil ».</p>`;
+  $('#main').innerHTML = h;
+  majInstallation();
+}
+
+/* ---------- cocher / décocher ---------- */
+async function enregistrer(t, champs, avant){
+  Object.assign(t, champs); rendre();
+  const r = await S.sb.from('tasks').update(champs).eq('id', t.id).select('id');
+  if(r.error || !r.data || !r.data.length){
+    Object.assign(t, avant); rendre();
+    toast(r.error ? 'Pas enregistré : vérifie le réseau et réessaie.' : 'Tu ne peux pas modifier cette tâche.');
+    return false;
+  }
+  return true;
+}
+async function basculer(id){
+  const t = S.taches.find((x) => x.id === id); if(!t || !peutModifier()) return;
+  const avant = { status: t.status, done_on: t.done_on };
+  const champs = t.status === FAIT ? { status: 'À faire', done_on: null } : { status: FAIT, done_on: t.done_on || auj() };
+  if(await enregistrer(t, champs, avant)){
+    toast(champs.status === FAIT ? 'Tâche faite ✓' : 'Tâche remise à faire', () => enregistrer(t, avant, champs));
+  }
+}
+async function enCours(id){
+  const t = S.taches.find((x) => x.id === id); if(!t || !peutModifier()) return;
+  const avant = { status: t.status };
+  await enregistrer(t, { status: t.status === 'En cours' ? 'À faire' : 'En cours' }, avant);
+}
+
+/* ---------- abonnement agenda ---------- */
+const urlAgenda = (jeton) => `${window.APP_CONFIG.supabaseUrl}/functions/v1/taches-agenda/${jeton}.ics`;
+function blocAgenda(){
+  const a = S.agenda;
+  if(!a) return '';
+  if(a.erreur) return `<section class="bloc"><h3>📅 Mes tâches dans mon agenda</h3><p>${esc(a.erreur)}</p></section>`;
+  if(S.jeton){
+    const u = urlAgenda(S.jeton), webcal = u.replace(/^https:/, 'webcal:');
+    return `<section class="bloc" id="agenda"><h3>📅 Ton lien d’agenda est prêt</h3>
+      <p>Ajoute-le maintenant : pour des raisons de sécurité, il ne sera plus affiché ensuite. Garde-le pour toi, car toute personne qui l’a voit tes tâches.</p>
+      <div class="lien" id="lienAgenda">${esc(u)}</div>
+      <div class="boutons">
+        <button class="btn primaire" type="button" id="copier">Copier le lien</button>
+        <a class="btn" href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}" target="_blank" rel="noopener">Google Agenda</a>
+        <a class="btn" href="${esc(webcal)}">Calendrier du téléphone</a>
+      </div>
+      <ol><li>Google Agenda : le bouton ci-dessus, puis « Ajouter ».</li>
+        <li>iPhone : « Calendrier du téléphone », puis « S’abonner ».</li>
+        <li>Outlook : Ajouter un calendrier → À partir d’Internet, puis colle le lien.</li></ol>
+      <p>Tes tâches avec une date limite y apparaissent le jour prévu. L’agenda se met à jour tout seul, en général en quelques heures.</p>
+      <div class="boutons"><button class="btn" type="button" id="jetonVu">C’est fait</button></div></section>`;
+  }
+  if(a.actif){
+    const lu = a.lu_le ? `Ton agenda l’a lu pour la dernière fois le ${esc(new Date(a.lu_le).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}.` : 'Aucun agenda ne l’a encore lu.';
+    return `<section class="bloc" id="agenda"><h3>📅 Mes tâches dans mon agenda</h3>
+      <p>Ton lien d’agenda est actif depuis le ${esc(new Date(a.cree_le).toLocaleDateString('fr-FR'))}. ${lu}</p>
+      <p>Si tu l’as perdu ou partagé par erreur, crée un nouveau lien : l’ancien cessera aussitôt de marcher.</p>
+      <div class="boutons"><button class="btn" type="button" id="creerLien">Créer un nouveau lien</button>
+        <button class="btn danger" type="button" id="couperLien">Couper le lien</button></div></section>`;
+  }
+  return `<section class="bloc" id="agenda"><h3>📅 Mes tâches dans mon agenda</h3>
+    <p>Reçois tes tâches dans Google Agenda, Outlook ou le calendrier de ton téléphone, le jour de leur date limite. Le lien est personnel et ne montre que tes tâches.</p>
+    <div class="boutons"><button class="btn primaire" type="button" id="creerLien">Créer mon lien d’agenda</button></div></section>`;
+}
+async function chargerAgenda(){
+  const r = await S.sb.rpc('agenda_lien_etat');
+  S.agenda = r.error ? { erreur: 'Le lien d’agenda n’est pas disponible pour le moment.' } : r.data;
+  rendre();
+}
+async function creerLien(){
+  if(S.agenda && S.agenda.actif && !confirm('Créer un nouveau lien ? L’ancien lien cessera de marcher dans les agendas où tu l’as ajouté.')) return;
+  const r = await S.sb.rpc('agenda_lien_creer');
+  if(r.error || !r.data){ toast('Le lien n’a pas pu être créé. Réessaie dans un instant.'); return; }
+  S.jeton = r.data; S.agenda = { actif: true, cree_le: new Date().toISOString(), lu_le: null };
+  rendre(); const b = $('#agenda'); if(b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function couperLien(){
+  if(!confirm('Couper ton lien d’agenda ? Tes tâches disparaîtront des agendas où tu l’as ajouté.')) return;
+  const r = await S.sb.rpc('agenda_lien_couper');
+  if(r.error){ toast('Le lien n’a pas pu être coupé. Réessaie dans un instant.'); return; }
+  S.jeton = null; S.agenda = { actif: false }; rendre(); toast('Lien d’agenda coupé.');
+}
+async function copier(){
+  const u = urlAgenda(S.jeton);
+  try { await navigator.clipboard.writeText(u); toast('Lien copié.'); }
+  catch(_){ const r = document.createRange(); r.selectNodeContents($('#lienAgenda')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Lien sélectionné : copie-le.'); }
+}
+
+/* ---------- installation sur le téléphone ---------- */
+let invite = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); invite = e; majInstallation(); });
+const installee = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function majInstallation(){
+  const b = $('#installer'); if(b) b.hidden = !invite || installee();
+  const i = $('#astuceIos'); if(i) i.hidden = installee() || !/iphone|ipad/i.test(navigator.userAgent);
+}
+
+/* ---------- clics ---------- */
+document.addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-coche]'); if(c){ basculer(c.dataset.coche); return; }
+  const k = e.target.closest('[data-cours]'); if(k){ enCours(k.dataset.cours); return; }
+  const o = e.target.closest('[data-ouvrir]'); if(o){ S.ouvert = S.ouvert === o.dataset.ouvrir ? null : o.dataset.ouvrir; rendre(); return; }
+  const g = e.target.closest('[data-ong]'); if(g){ S.ong = g.dataset.ong; S.ouvert = null; rendre(); scrollTo({ top: 0 }); return; }
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if(id === 'maj'){ if(S.pid){ charger(); chargerAgenda(); } return; }
+  if(id === 'toutFait'){ S.toutFait = true; rendre(); return; }
+  if(id === 'creerLien') return creerLien();
+  if(id === 'couperLien') return couperLien();
+  if(id === 'copier') return copier();
+  if(id === 'jetonVu'){ S.jeton = null; rendre(); return; }
+  if(id === 'deco'){ await S.sb.auth.signOut(); return; }
+  if(id === 'installer' && invite){ invite.prompt(); invite = null; majInstallation(); }
+});
+
+/* ---------- démarrage ---------- */
+(async () => {
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('taches-sw.js', { scope: './taches' }).catch(() => {});
+  const cfg = window.APP_CONFIG;
+  S.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  let attendConnexion = false, avaitSession = false;
+  S.sb.auth.onAuthStateChange((ev) => {
+    if(ev === 'SIGNED_IN' && attendConnexion){ attendConnexion = false; location.reload(); }
+    if(ev === 'SIGNED_OUT' && avaitSession){ avaitSession = false; location.reload(); }
+  });
+  const { data: { session } } = await S.sb.auth.getSession();
+  if(!session){ attendConnexion = true; formulaireConnexion(); return; }
+  avaitSession = true;
+  const email = String(session.user.email || '').toLowerCase();
+  const moi = await S.sb.from('app_users').select('id,role').eq('email', email).maybeSingle();
+  if(moi.error || !moi.data){ afficherErreur(`Le compte ${email} n’a pas accès aux projets. Demande à un administrateur de l’ajouter.`); return; }
+  S.pid = moi.data.id; S.role = moi.data.role;
+  const p = await S.sb.from('people').select('name').eq('id', S.pid).maybeSingle();
+  S.nom = (p.data && p.data.name) || email;
+  $('#qui').textContent = S.nom;
+  await charger();
+  chargerAgenda();
+  // Mise à jour en direct quand une de mes tâches change ailleurs (page principale, collègue).
+  S.sb.channel('rt-mes-taches').on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (pl) => {
+    const lignes = [pl.new, pl.old].filter(Boolean);
+    if(lignes.some((l) => (l.owners || []).includes(S.pid) || S.taches.some((t) => t.id === l.id))) rechargerBientot();
+  }).subscribe();
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') charger(); });
+})();
+</script>
+</body>
+</html>

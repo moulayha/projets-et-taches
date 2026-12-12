@@ -1,0 +1,17 @@
+{
+  "name": "Mes tâches · Clic Event",
+  "short_name": "Mes tâches",
+  "description": "Les tâches dont je suis responsable, à cocher sur le terrain.",
+  "lang": "fr",
+  "id": "taches.html",
+  "start_url": "taches.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F8F7",
+  "theme_color": "#0F6B66",
+  "icons": [
+    { "src": "taches-icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "taches-icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

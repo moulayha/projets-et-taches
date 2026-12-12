@@ -13,10 +13,13 @@ L'application tient dans une seule page statique (`index.html`). Les données so
 | `app.html` | Application des intervenants (installable sur le téléphone) : déclarer une dépense par vocal, photo du ticket ou texte, voir son solde. Ouverte avec un lien personnel créé dans Caisse → Intervenants → « 📱 Lien » ; serveur : fonction `caisse-app` |
 | Onglet **Mobilier** (`index.html`) | Stock du mobilier Clic Event (photos, quantités, hors service) et réservations par projet / tâche, façon boutique (catalogue, + / −, panier). La base refuse toute réservation qui dépasse le stock (SQL : `supabase/migrations/mobilier/`) |
 | `depot.html` | Application du responsable dépôt (installable sur le téléphone) : commandes de mobilier à sortir et à rentrer, quantités sorties et rentrées, sans les prix. Ouverte avec un lien personnel créé dans Mobilier → « Dépôt » (super admin) ; serveur : fonction `mobilier-depot` |
+| `taches.html` | Écran « Mes tâches » pour le téléphone (installable) : les tâches dont je suis responsable, groupées par échéance, à cocher sur le terrain, et mon lien d’abonnement agenda. Même compte et mêmes droits que `index.html` ; lien « Mes tâches » dans le menu. Service : `taches-sw.js` |
+| Fonction `taches-agenda` | Abonnement agenda des tâches (Google Agenda, Outlook, téléphone) : renvoie au format `.ics` les tâches avec date limite de la personne dont le lien secret est donné. Lien créé, remplacé ou coupé dans `taches.html` ; seule l’empreinte du jeton est en base (`agenda_liens`, SQL : `supabase/migrations/taches/`). Déployer avec `verify_jwt = false` |
 | `bureau-sw.js` | Notifications du bureau (cloche 🔔 de `index.html`) : quand le dépôt sort moins de pièces que commandé, le créateur du projet est prévenu, même page fermée s’il a activé les notifications sur son appareil |
 | `config.js` | Adresse et clé publique du projet Supabase |
 | `supabase/schema.sql` | Référence complète de la base (tables, fonctions, sécurité RLS, temps réel, dossiers de fichiers), Caisse et Mobilier compris, régénérée depuis la base réelle |
 | `supabase/migrations/mobilier/` | Scripts numérotés du module Mobilier, dans l'ordre où ils ont été appliqués |
+| `supabase/migrations/taches/` | Scripts numérotés des ajouts aux tâches (abonnement agenda) |
 
 ## Mise en place
 
