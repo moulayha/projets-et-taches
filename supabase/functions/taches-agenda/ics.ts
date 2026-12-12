@@ -18,7 +18,7 @@ const CRLF = "\r\n";
 
 // Texte iCalendar : \ ; , et retours à la ligne échappés.
 export const texte = (s: string) =>
-  s.replace(/\r\n?/g, "\n").replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+  s.replace(/\r\n?/g, "\n").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
 
 // Lignes de 75 octets au plus (UTF-8), suite précédée d'un espace, sans couper un caractère.
 export function plier(ligne: string): string {
