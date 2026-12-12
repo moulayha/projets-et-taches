@@ -285,6 +285,7 @@ async function enCours(id){
 }
 
 /* ---------- abonnement agenda ---------- */
+const estAndroid = () => /android/i.test(navigator.userAgent);
 const urlAgenda = (jeton) => `${window.APP_CONFIG.supabaseUrl}/functions/v1/taches-agenda/${jeton}.ics`;
 function blocAgenda(){
   const a = S.agenda;
@@ -297,17 +298,19 @@ function blocAgenda(){
       <div class="lien" id="lienAgenda">${esc(u)}</div>
       <div class="boutons">
         <button class="btn primaire" type="button" id="copier">Copier le lien</button>
-        <a class="btn" href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}" target="_blank" rel="noopener">Google Agenda</a>
-        <a class="btn" href="${esc(webcal)}">Calendrier du téléphone</a>
+        ${navigator.share ? '<button class="btn" type="button" id="partager">Envoyer le lien</button>' : ''}
+        ${estAndroid() ? '' : `<a class="btn" href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}" target="_blank" rel="noopener">Google Agenda</a>
+        <a class="btn" href="${esc(webcal)}">Calendrier du téléphone</a>`}
       </div>
-      <ol><li>Google Agenda : le bouton ci-dessus, puis « Ajouter ».</li>
+      ${estAndroid() ? `<p class="info"><b>Sur Android</b>, l’appli Google Agenda ne permet pas d’ajouter un lien. Envoie-toi le lien (e-mail, WhatsApp…), puis fais l’étape Google Agenda depuis un ordinateur : tes tâches apparaîtront ensuite sur ton téléphone.</p>` : ''}
+      <ol><li>Google Agenda, depuis un ordinateur : sur calendar.google.com, « Autres agendas » → « + » → « À partir de l’URL », puis colle le lien.${estAndroid() ? '' : ' Le bouton « Google Agenda » ci-dessus ouvre directement cette page.'}</li>
         <li>iPhone : « Calendrier du téléphone », puis « S’abonner ».</li>
         <li>Outlook : Ajouter un calendrier → À partir d’Internet, puis colle le lien.</li></ol>
       <p>Tes tâches avec une date limite y apparaissent le jour prévu. L’agenda se met à jour tout seul, en général en quelques heures.</p>
       <div class="boutons"><button class="btn" type="button" id="jetonVu">C’est fait</button></div></section>`;
   }
   if(a.actif){
-    const lu = a.lu_le ? `Ton agenda l’a lu pour la dernière fois le ${esc(new Date(a.lu_le).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}.` : 'Aucun agenda ne l’a encore lu.';
+    const lu = a.lu_le ? `Ton agenda l’a lu pour la dernière fois le ${esc(new Date(a.lu_le).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}.` : 'Aucun agenda ne l’a encore lu.' + (estAndroid() ? ' Sur Android, l’abonnement se fait depuis un ordinateur : crée un nouveau lien, envoie-le-toi, puis ajoute-le sur calendar.google.com.' : '');
     return `<section class="bloc" id="agenda"><h3>📅 Mes tâches dans mon agenda</h3>
       <p>Ton lien d’agenda est actif depuis le ${esc(new Date(a.cree_le).toLocaleDateString('fr-FR'))}. ${lu}</p>
       <p>Si tu l’as perdu ou partagé par erreur, crée un nouveau lien : l’ancien cessera aussitôt de marcher.</p>
@@ -336,6 +339,10 @@ async function couperLien(){
   if(r.error){ toast('Le lien n’a pas pu être coupé. Réessaie dans un instant.'); return; }
   S.jeton = null; S.agenda = { actif: false }; rendre(); toast('Lien d’agenda coupé.');
 }
+async function partager(){
+  try { await navigator.share({ title: 'Mon lien d’agenda · Mes tâches', text: urlAgenda(S.jeton) }); }
+  catch(e){ if(e && e.name !== 'AbortError') copier(); }
+}
 async function copier(){
   const u = urlAgenda(S.jeton);
   try { await navigator.clipboard.writeText(u); toast('Lien copié.'); }
@@ -363,6 +370,7 @@ document.addEventListener('click', async (e) => {
   if(id === 'creerLien') return creerLien();
   if(id === 'couperLien') return couperLien();
   if(id === 'copier') return copier();
+  if(id === 'partager') return partager();
   if(id === 'jetonVu'){ S.jeton = null; rendre(); return; }
   if(id === 'deco'){ await S.sb.auth.signOut(); return; }
   if(id === 'installer' && invite){ invite.prompt(); invite = null; majInstallation(); }
