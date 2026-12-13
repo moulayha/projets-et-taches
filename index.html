@@ -283,6 +283,11 @@ body{margin:0}
 .qbar{margin-bottom:12px;padding:10px;border:1px dashed color-mix(in srgb, var(--s-orange) 45%, var(--line));border-radius:10px;background:var(--surface)}
 .qmsg{color:var(--accent)}
 .qmod{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);font-size:13px}
+.modetats{gap:4px}
+.modetat{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;justify-content:space-between}
+.modetat:hover{border-color:var(--accent)}
+.modetat.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.modetat:disabled{cursor:default}
 .modrow input.modj{width:64px;flex:none;border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:4px 6px}
 @media (max-width:640px){ .qadd select{flex:1 1 45%} }
 /* boutons d'action en bas de fiche : couleur + icône */
@@ -1740,7 +1745,7 @@ function renderPanel(){
     const qadd = !canAdd ? '' : unsaved ? '<p class="muted shelp">Valide d’abord le projet pour lui ajouter des tâches.</p>'
       : `<form class="qadd" data-qadd="p" autocomplete="off"><input type="text" class="qadd-in" id="qadd-p" placeholder="+ Ajouter une tâche : tape son nom puis Entrée" aria-label="Nom de la nouvelle tâche" maxlength="300" enterkeyhint="done"><button class="btn tbtn" type="submit">Ajouter</button></form>
         <p class="muted shelp">Entrée ajoute la tâche et laisse le champ prêt pour la suivante. Tu peux aussi coller une liste, une tâche par ligne. Clique sur une tâche pour la compléter. <button type="button" class="linkbtn" data-act="addtask">Ouvrir une fiche complète à la place</button></p>`;
-    const mod = canAdd && !unsaved && md.rows.length ? `<div class="qmod"><span>Modèle <strong>${esc(md.label)}</strong> · ${plural(md.rows.length, 'tâche')}</span><button class="btn" type="button" data-act="modele" title="${esc(md.rows.map(l => l.n).join(', '))}">Ajouter les tâches du modèle</button></div>` : '';
+    const mod = canAdd && !unsaved && md.rows.length ? `<div class="qmod"><span>Modèle de l’état <strong>${esc(md.etat)}</strong>${md.code !== '*' ? ` · ${esc(modLabel(md.code))}` : ''} · ${plural(md.rows.length, 'tâche')}</span><button class="btn" type="button" data-act="modele" title="${esc(md.rows.map(l => l.n).join(', '))}">Ajouter les tâches de cet état</button></div>` : '';
     linked = `<div class="sect"><h3>Tâches du projet</h3>${qadd}${qm ? `<p class="shelp qmsg" role="status">${esc(qm)}</p>` : ''}<div class="linked">${
       tasksOf(id).map(t => `<button type="button" class="item" data-open="t:${esc(t.id)}"><span>${t.name ? esc(t.name) : '<span class="muted">Sans titre</span>'}${t.due && !isDoneT(t) ? ` <span class="muted small">· ${esc(fmtS.format(parseD(t.due)))}</span>` : ''}${(t.owners||[]).length ? ` <span class="muted small">· ${esc((t.owners||[]).map(personName).join(', '))}</span>` : ''}</span>${statusPill(TSTAT, t.status)}</button>`).join('') || '<span class="muted">Aucune tâche liée.</span>'
     }</div>${mod}</div>`;
@@ -1922,10 +1927,14 @@ document.addEventListener('change', e => {
   if(e.target.id === 'qadd-proj'){ S.qProj = e.target.value; LS.set('pt.qproj', S.qProj); }
   else if(e.target.id === 'qadd-own'){ S.qOwner = e.target.value; LS.set('pt.qown', S.qOwner); }
 });
-/* ---------- Modèles de tâches par typologie de projet ----------
-   S.meta.modeles = {auto: état de projet ou '', listes: {'*': [ligne…], CONF: [ligne…], …}}
+/* ---------- Modèles de tâches par état d'avancement (et typologie) ----------
+   S.meta.modeles.parEtat = {[état]: {auto: true|false, listes: {'*': [ligne…], CONF: [ligne…], …}}}
    ligne = {n: nom, r: '' | 'debut' | 'fin' | 'deadline', d: jours (négatif = avant), o: '' | 'owners' | 'pilots' | 'creas', t: étiquette}
-   Un projet prend le modèle de sa typologie s'il en a un, sinon le modèle par défaut ('*'). */
+   Quand un projet passe à un état dont la liste est en ajout automatique, il reçoit la liste de sa typologie
+   pour cet état si elle existe, sinon la liste par défaut ('*') de cet état. Une tâche déjà dans le projet
+   (même nom, même terminée ou archivée) n'est jamais ajoutée deux fois : un aller-retour entre états ne crée pas de doublon.
+   Ancien format {auto: état, listes} (avant le 13/12) : lu comme la liste de cet état ; s'il n'y avait pas d'état
+   choisi, comme la liste du premier état, sans ajout automatique. Les champs auto et listes restent en place, non utilisés. */
 const MOD_REFS = [['', 'Pas de date limite'], ['debut', 'Début du projet'], ['fin', 'Fin du projet'], ['deadline', 'Deadline du projet']];
 const MOD_OWN = [['', 'Personne'], ['owners', 'Responsable du projet'], ['pilots', 'Pilote de projet'], ['creas', 'Responsable créa']];
 const MOD_TYPE = [
@@ -1941,24 +1950,56 @@ function cleanModLigne(x){
   return {n: x.n.replace(/\s+/g, ' ').trim().slice(0, 300), r, d: r ? Math.max(-365, Math.min(365, Math.round(Number(x.d) || 0))) : 0,
     o: MOD_OWN.some(k => k[0] === x.o) ? x.o : '', t: typeof x.t === 'string' ? x.t : ''};
 }
-function modCfg(){
-  const m = S.meta.modeles || {}, listes = {};
-  if(m.listes && typeof m.listes === 'object') for(const k in m.listes){
-    if(!Array.isArray(m.listes[k])) continue;
-    const l = m.listes[k].map(cleanModLigne).filter(Boolean); if(l.length) listes[k] = l;
+function cleanModListes(src){
+  const listes = {};
+  if(src && typeof src === 'object') for(const k in src){
+    if(!Array.isArray(src[k])) continue;
+    const l = src[k].map(cleanModLigne).filter(Boolean); if(l.length) listes[k] = l;
   }
-  return {auto: typeof m.auto === 'string' ? m.auto : '', listes};
+  return listes;
 }
-function saveModListe(code, lignes){
-  const c = modCfg(), listes = {...c.listes}, l = lignes.map(cleanModLigne).filter(Boolean);
+// {etats: {[état]: {auto, listes}}} ; seuls les états qui ont au moins une liste
+function modCfg(){
+  const m = S.meta.modeles || {}, etats = {};
+  let src = m.parEtat && typeof m.parEtat === 'object' && !Array.isArray(m.parEtat) ? m.parEtat : null;
+  if(!src){
+    src = {};
+    const old = cleanModListes(m.listes), auto = typeof m.auto === 'string' ? m.auto : '';
+    const e = auto || (PSTAT[0] && PSTAT[0].n);
+    if(e && Object.keys(old).length) src[e] = {auto: !!auto, listes: old};
+  }
+  for(const e in src){
+    const x = src[e]; if(!e || !x || typeof x !== 'object') continue;
+    const listes = cleanModListes(x.listes);
+    if(Object.keys(listes).length) etats[e] = {auto: x.auto !== false, listes};
+  }
+  return {etats};
+}
+const modEtatCourant = c => PSTAT.some(s => s.n === S.modEtat) ? S.modEtat : (PSTAT.find(s => c.etats[s.n]) || PSTAT[0] || {n: ''}).n;
+function saveModCfg(c){ saveMeta({modeles: {...(S.meta.modeles || {}), v: 2, parEtat: c.etats}}); }
+const modEtatCfg = (c, e) => c.etats[e] || {auto: true, listes: {}};
+function saveModListe(etat, code, lignes){
+  const c = modCfg(), x = modEtatCfg(c, etat), listes = {...x.listes}, l = lignes.map(cleanModLigne).filter(Boolean);
   if(l.length) listes[code] = l; else delete listes[code];
-  saveMeta({modeles: {...c, listes}});
+  if(Object.keys(listes).length) c.etats[etat] = {auto: x.auto, listes}; else delete c.etats[etat];
+  saveModCfg(c);
+}
+function saveModAuto(etat, on){
+  const c = modCfg(); if(!c.etats[etat]) return;
+  c.etats[etat] = {...c.etats[etat], auto: !!on}; saveModCfg(c);
+}
+// un état renommé dans Paramètres → État d'avancement garde ses listes
+function renameModEtat(old, v){
+  const c = modCfg(); if(!c.etats[old] || c.etats[v]) return;
+  c.etats[v] = c.etats[old]; delete c.etats[old]; saveModCfg(c);
 }
 const modLabel = code => code === '*' ? 'Par défaut' : ((TYPOS.find(t => t.c === code) || {}).d || code);
-function modeleDe(p){
-  const c = modCfg();
-  if(p && p.typologie && c.listes[p.typologie]) return {code: p.typologie, label: modLabel(p.typologie), rows: c.listes[p.typologie]};
-  return {code: '*', label: 'par défaut', rows: c.listes['*'] || []};
+// liste de tâches d'un projet pour un état (par défaut son état actuel) : celle de sa typologie, sinon celle par défaut
+function modeleDe(p, etat){
+  const e = etat || (p && p.status) || '', x = modCfg().etats[e];
+  if(!p || !x) return {etat: e, code: '*', label: '', rows: [], auto: false};
+  const code = p.typologie && x.listes[p.typologie] ? p.typologie : '*', rows = x.listes[code] || [];
+  return {etat: e, code, auto: x.auto, rows, label: `de l’état « ${e} »${code !== '*' ? ` (${modLabel(code)})` : ''}`};
 }
 function modDue(p, l){
   if(!l.r) return null;
@@ -1966,12 +2007,13 @@ function modDue(p, l){
   d.setDate(d.getDate() + l.d); return iso(d);
 }
 const modJ = l => !l.r ? '' : `${l.r === 'debut' ? 'Début' : l.r === 'fin' ? 'Fin' : 'Deadline'}${l.d ? (l.d > 0 ? ' + ' : ' − ') + Math.abs(l.d) + ' j' : ''}`;
-// Ajoute au projet les tâches de son modèle qui n'y sont pas encore (même nom), avec date limite et responsable
-function applyModele(pid){
+const modKey = n => String(n || '').replace(/\s+/g, ' ').trim().toLowerCase();
+// Ajoute au projet les tâches du modèle de l'état qui n'y sont pas encore (même nom, terminées et archivées comprises)
+function applyModele(pid, etat){
   const p = S.projects.get(pid); if(!p || !canQuickAdd()) return null;
-  const md = modeleDe(p); if(!md.rows.length) return null;
-  const have = new Set(allT().filter(t => t.project === pid && !t.archivedAt).map(t => String(t.name || '').trim().toLowerCase()));
-  const todo = md.rows.filter(l => !have.has(l.n.toLowerCase()));
+  const md = modeleDe(p, etat); if(!md.rows.length) return null;
+  const have = new Set(allT().filter(t => t.project === pid).map(t => modKey(t.name)));
+  const todo = md.rows.filter(l => !have.has(modKey(l.n)));
   let noDate = 0;
   todo.forEach(l => {
     const due = modDue(p, l); if(l.r && !due) noDate++;
@@ -1981,17 +2023,16 @@ function applyModele(pid){
 }
 function modeleMsg(r){
   if(!r) return '';
-  if(!r.added) return `Toutes les tâches du modèle ${r.label} sont déjà dans le projet.`;
-  return `${plural(r.added, 'tâche')} du modèle ${r.label} ajoutée${r.added > 1 ? 's' : ''}`
+  if(!r.added) return `Les tâches ${r.label} sont déjà dans le projet.`;
+  return `${plural(r.added, 'tâche')} ${r.label} ajoutée${r.added > 1 ? 's' : ''}`
     + (r.skipped ? `, ${r.skipped} déjà présente${r.skipped > 1 ? 's' : ''}` : '')
     + (r.noDate ? `. ${r.noDate} sans date limite : renseigne les dates du projet` : '') + '.';
 }
-// Ajout automatique quand un projet passe à l'état choisi dans Paramètres → Modèles de tâches (s'il n'a encore aucune tâche)
+// Ajout automatique quand un projet passe à un état dont la liste est en ajout automatique (Paramètres → Modèles de tâches)
 function autoModele(pid, status){
-  const c = modCfg(), p = S.projects.get(pid);
-  if(!c.auto || !status || status !== c.auto || !p || p.status !== status || !canQuickAdd()) return '';
-  if(allT().some(t => t.project === pid && !t.archivedAt)) return '';
-  const r = applyModele(pid);
+  const c = modCfg(), p = S.projects.get(pid), x = c.etats[status];
+  if(!x || !x.auto || !status || !p || p.status !== status || !canQuickAdd()) return '';
+  const r = applyModele(pid, status);
   if(!r || !r.added) return '';
   const msg = `${p.name || 'Projet'} : ${modeleMsg(r)}`;
   S.qMsg = {id: pid, t: modeleMsg(r)};
@@ -2343,30 +2384,38 @@ function renderSettings(){
     <div class="sadd"><button class="btn primary" type="button" data-sact="dgtest"${S.dgBusy ? ' disabled' : ''}>${S.dgBusy ? 'Envoi…' : 'M’envoyer un test maintenant'}</button></div>`;
   } else if(tab === 'modeles'){
     const c = modCfg(), adm = isAdmin() && !ro, codes = ['*', ...TYPOS.map(t => t.c)];
-    const code = codes.includes(S.modCode) ? S.modCode : '*', rows = c.listes[code] || [];
+    const etat = modEtatCourant(c);
+    const ec = modEtatCfg(c, etat), has = Object.keys(ec.listes).length > 0;
+    const code = codes.includes(S.modCode) ? S.modCode : '*', rows = ec.listes[code] || [], def = ec.listes['*'] || [];
     const tagOpts = TAGS.map(t => ({v: t.n, l: t.n}));
     const refSel = (l, i) => { const v = !l.r ? '' : l.r + (l.d < 0 ? '-' : '+');
       const o = [['', 'Pas de date limite'], ['debut-', 'Jours avant le début'], ['debut+', 'Jours après le début'], ['fin-', 'Jours avant la fin'], ['fin+', 'Jours après la fin'], ['deadline-', 'Jours avant la deadline'], ['deadline+', 'Jours après la deadline']];
       return `<select data-mod="r" data-i="${i}" aria-label="Date limite de « ${esc(l.n)} »">${o.map(([k, lb]) => `<option value="${k}"${k === v ? ' selected' : ''}>${lb}</option>`).join('')}</select>`; };
-    body = `<p class="muted shelp">Une liste de tâches type, ajoutée en un clic depuis l’onglet <strong>Tâches</strong> d’un projet (bouton « Ajouter les tâches du modèle »). Un projet prend le modèle de sa typologie s’il en a un, sinon le modèle par défaut. Les dates limites se calculent depuis les dates du projet, et le responsable de chaque tâche est repris du projet. Une tâche déjà présente (même nom) n’est pas ajoutée deux fois.</p>
+    // résumé d'un état : « 3 tâches · Gala : 4 · ajout automatique »
+    const resumeEtat = x => { if(!x) return 'aucune tâche';
+      const d = (x.listes['*'] || []).length, ty = Object.keys(x.listes).filter(k => k !== '*').map(k => `${modLabel(k)} : ${x.listes[k].length}`);
+      return [d ? plural(d, 'tâche') : 'aucune tâche par défaut', ...ty, x.auto ? 'ajout automatique' : 'en un clic'].join(' · '); };
+    const resume = PSTAT.map(s => `<button type="button" class="srow modetat${s.n === etat ? ' on' : ''}" data-sact="modetat" data-e="${esc(s.n)}"${s.n === etat ? ' aria-current="true"' : ''}>${statusPill(PSTAT, s.n)}<span class="suse">${esc(resumeEtat(c.etats[s.n]))}</span></button>`).join('');
+    body = `<p class="muted shelp">Pour chaque état d’avancement, une liste de tâches type. Quand un projet passe à cet état, les tâches de la liste lui sont ajoutées toutes seules (ou en un clic depuis l’onglet <strong>Tâches</strong> du projet, bouton « Ajouter les tâches de cet état »). Pour un état, tu peux aussi faire une liste propre à une typologie : ses projets la prennent à la place de la liste par défaut. Les dates limites se calculent depuis les dates du projet, et le responsable de chaque tâche est repris du projet. Une tâche déjà dans le projet (même nom, même terminée) n’est jamais ajoutée deux fois, même si le projet revient plusieurs fois au même état.</p>
     ${adm ? '' : '<p class="muted shelp">Seul un administrateur peut modifier les modèles.</p>'}
-    <div class="sadd"><label for="mod-code" class="muted small">Modèle</label><select id="mod-code">${codes.map(k => { const n = (c.listes[k] || []).length;
-      return `<option value="${esc(k)}"${k === code ? ' selected' : ''}>${esc(k === '*' ? 'Par défaut (tous les projets)' : `${k} · ${modLabel(k)}`)} · ${n ? plural(n, 'tâche') : (k === '*' ? 'vide' : 'prend le modèle par défaut')}</option>`; }).join('')}</select></div>
-    <h3 class="sh">Tâches du modèle ${esc(code === '*' ? 'par défaut' : modLabel(code))} <span class="suse">${rows.length}</span></h3>
+    <h3 class="sh">États d’avancement</h3>
+    <div class="slist modetats">${resume}</div>
+    <h3 class="sh">Tâches quand un projet passe à ${statusPill(PSTAT, etat)}</h3>
+    <div class="sadd"><label for="mod-code" class="muted small">Typologie</label><select id="mod-code">${codes.map(k => { const n = (ec.listes[k] || []).length;
+      return `<option value="${esc(k)}"${k === code ? ' selected' : ''}>${esc(k === '*' ? 'Par défaut (toutes les typologies)' : `${k} · ${modLabel(k)}`)} · ${n ? plural(n, 'tâche') : (k === '*' ? 'vide' : 'prend la liste par défaut')}</option>`; }).join('')}</select></div>
     <div class="slist">${rows.map((l, i) => `<div class="srow modrow">
         <input type="text" value="${esc(l.n)}" data-mod="n" data-i="${i}" aria-label="Nom de la tâche">
         ${refSel(l, i)}${l.r ? `<input type="number" class="modj" min="0" max="365" value="${Math.abs(l.d)}" data-mod="d" data-i="${i}" aria-label="Nombre de jours"><span class="muted small">j</span>` : ''}
         <select data-mod="o" data-i="${i}" aria-label="Responsable de « ${esc(l.n)} »">${MOD_OWN.map(([k, lb]) => `<option value="${k}"${k === l.o ? ' selected' : ''}>${k ? lb : 'Sans responsable'}</option>`).join('')}</select>
         <select data-mod="t" data-i="${i}" aria-label="Étiquette de « ${esc(l.n)} »">${opts(tagOpts, l.t, 'Sans étiquette')}</select>
         <span class="sact"><button class="iconbtn" type="button" data-sact="modup" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="Monter">↑</button><button class="iconbtn" type="button" data-sact="moddown" data-i="${i}"${i === rows.length - 1 ? ' disabled' : ''} aria-label="Descendre">↓</button><button class="iconbtn" type="button" data-sact="moddel" data-i="${i}" title="Retirer" aria-label="Retirer ${esc(l.n)}">×</button></span></div>`).join('')
-      || `<p class="muted shelp">${code === '*' ? 'Aucune tâche dans le modèle par défaut.' : `Pas de modèle propre : les projets ${esc(code)} prennent le modèle par défaut${(c.listes['*'] || []).length ? ` (${plural(c.listes['*'].length, 'tâche')})` : ', vide pour l’instant'}.`}</p>`}</div>
-    <div class="sadd"><input type="text" id="mod-new" placeholder="Nouvelle tâche du modèle" aria-label="Nom de la nouvelle tâche du modèle" maxlength="300"><button class="btn" type="button" data-sact="addmod">Ajouter</button>
+      || `<p class="muted shelp">${code === '*' ? `Aucune tâche pour l’état « ${esc(etat)} ».` : `Pas de liste propre : les projets ${esc(code)} prennent la liste par défaut de cet état${def.length ? ` (${plural(def.length, 'tâche')})` : ', vide pour l’instant'}.`}</p>`}</div>
+    <div class="sadd"><input type="text" id="mod-new" placeholder="Nouvelle tâche pour cet état" aria-label="Nom de la nouvelle tâche du modèle" maxlength="300"><button class="btn" type="button" data-sact="addmod">Ajouter</button>
       ${!rows.length && code === '*' ? '<button class="btn" type="button" data-sact="modtype" title="Devis, validation créa, logistique, montage, démontage, facturation">Partir de la liste type</button>' : ''}
-      ${!rows.length && code !== '*' && (c.listes['*'] || []).length ? '<button class="btn" type="button" data-sact="modcopy">Copier le modèle par défaut</button>' : ''}</div>
-    <h3 class="sh">Ajout automatique</h3>
-    <p class="muted shelp">Quand un projet passe à l’état choisi et n’a encore aucune tâche, les tâches de son modèle sont ajoutées toutes seules.</p>
-    <div class="sadd"><label for="mod-auto" class="muted small">Quand un projet passe à</label><select id="mod-auto">${opts(PSTAT.map(s => ({v: s.n, l: s.n})), c.auto, 'Jamais (ajout en un clic seulement)')}</select></div>`;
-    if(!adm) body = body.replace(/<(input|select|button)(?![^>]*id="mod-code")/g, '<$1 disabled');
+      ${!rows.length && code !== '*' && def.length ? '<button class="btn" type="button" data-sact="modcopy">Copier la liste par défaut</button>' : ''}</div>
+    ${has ? `<label class="dgon"><input type="checkbox" id="mod-auto"${ec.auto ? ' checked' : ''}> <strong>Ajouter ces tâches automatiquement quand un projet passe à « ${esc(etat)} »</strong></label>
+    <p class="muted shelp">${ec.auto ? 'Activé.' : 'Désactivé : ces tâches s’ajoutent seulement en un clic, depuis l’onglet Tâches du projet.'}</p>` : ''}`;
+    if(!adm) body = body.replace(/<(input|select|button)(?![^>]*(id="mod-code"|data-sact="modetat"))/g, '<$1 disabled');
   } else if(tab === 'notifs'){
     const c = notifCfg(), adm = isAdmin() && !ro;
     body = `<p class="muted shelp">La personne à qui on confie une tâche reçoit un email quelques minutes après. Les tâches confiées entre-temps arrivent dans le même email. Personne ne reçoit d’email pour une tâche qu’il s’est confiée lui-même, ni pour une tâche déjà terminée ou archivée. Seules les personnes qui ont un compte reçoivent ces emails.</p>
@@ -2519,7 +2568,7 @@ function settingsCount(k){
   if(k === 'tags') return TAGS.length;
   if(k === 'typos') return TYPOS.length;
   if(k === 'backup') return '';
-  if(k === 'modeles') return Object.keys(modCfg().listes).length || '';
+  if(k === 'modeles') return Object.keys(modCfg().etats).filter(e => PSTAT.some(s => s.n === e)).length || '';
   if(k === 'notifs'){ const c = notifCfg(); return (c.affectation ? 1 : 0) + (c.veille ? 1 : 0) || ''; }
   if(k === 'digest'){ const c = digestCfg(); return c.enabled ? c.recipients.filter(id => S.users.get(id)).length : ''; }
   if(ROLES[k]) return [...S.people.values()].filter(p => inRole(p, k)).length;
@@ -2622,16 +2671,17 @@ function settingsClick(e){
   else if(a === 'delty'){ const t = TYPOS[i]; if(t && !allP().some(p => p.typologie === t.c)) saveTypos(TYPOS.filter((_, k) => k !== i)); }
   else if(a === 'dgtest'){ sendDigestTest(); return; }
   else if(a === 'nttest'){ sendNotifTest(); return; }
+  else if(a === 'modetat'){ S.modEtat = b.dataset.e; S.modCode = '*'; renderPanel(); const f = document.querySelector('.modetat.on'); if(f) f.focus(); return; }
   else if(['addmod','modup','moddown','moddel','modtype','modcopy'].includes(a)){
     if(!isAdmin()) return;
-    const c = modCfg(), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (c.listes[code] || []).slice();
+    const c = modCfg(), etat = modEtatCourant(c), ec = modEtatCfg(c, etat), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (ec.listes[code] || []).slice();
     if(a === 'addmod'){ const inp2 = $('#mod-new'), names = splitTaskNames(inp2 ? inp2.value : ''); if(!names.length) return;
       names.forEach(n => { if(!l.some(x => x.n.toLowerCase() === n.toLowerCase())) l.push({n, r:'', d:0, o:'', t:''}); }); }
     else if(a === 'modup' || a === 'moddown'){ const j = a === 'modup' ? i - 1 : i + 1; if(j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; }
     else if(a === 'moddel') l.splice(i, 1);
     else if(a === 'modtype'){ if(l.length) return; MOD_TYPE.forEach(x => l.push({...x, t: TAGS.some(t => t.n === x.t) ? x.t : ''})); }
-    else if(a === 'modcopy'){ if(l.length) return; (c.listes['*'] || []).forEach(x => l.push({...x})); }
-    saveModListe(code, l); renderPanel();
+    else if(a === 'modcopy'){ if(l.length) return; (ec.listes['*'] || []).forEach(x => l.push({...x})); }
+    saveModListe(etat, code, l); renderPanel();
     if(a === 'addmod'){ const ni2 = $('#mod-new'); if(ni2) ni2.focus(); }
     return;
   }
@@ -2673,7 +2723,7 @@ function settingsChange(e){
       const v = el.value.trim(), old = s.n;
       if(!v || v === old || l.some((x,k) => k !== i && x.n.toLowerCase() === v.toLowerCase())){ renderPanel(); return; }
       s.n = v; savePstat(l);
-      { const mc = modCfg(); if(mc.auto === old) saveMeta({modeles: {...mc, auto: v}}); }
+      renameModEtat(old, v); if(S.modEtat === old) S.modEtat = v;
       allP().filter(p => p.status === old).forEach(p => patch('p', p.id, {status:v}));
     } else if(el.dataset.ps === 'c'){ s.c = okColor(el.value); savePstat(l); }
     else { s.g = el.value; savePstat(l); }
@@ -2705,17 +2755,17 @@ function settingsChange(e){
     return;
   }
   if(el.id === 'mod-code'){ S.modCode = el.value; renderPanel(); const m = $('#mod-code'); if(m) m.focus(); return; }
-  if(el.id === 'mod-auto'){ if(!isAdmin()) return; const c = modCfg(); saveMeta({modeles: {...c, auto: el.value}}); renderPanel(); return; }
+  if(el.id === 'mod-auto'){ if(!isAdmin()) return; saveModAuto(modEtatCourant(modCfg()), el.checked); renderPanel(); return; }
   if(el.dataset.mod){
     if(!isAdmin()) return;
-    const c = modCfg(), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (c.listes[code] || []).map(x => ({...x})), x = l[+el.dataset.i], k = el.dataset.mod; if(!x) return;
+    const c = modCfg(), etat = modEtatCourant(c), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (modEtatCfg(c, etat).listes[code] || []).map(x => ({...x})), x = l[+el.dataset.i], k = el.dataset.mod; if(!x) return;
     if(k === 'n'){ const v = el.value.replace(/\s+/g, ' ').trim(); if(!v || l.some((y, j) => j !== +el.dataset.i && y.n.toLowerCase() === v.toLowerCase())){ renderPanel(); return; } x.n = v; }
     else if(k === 'r'){ const m = /^(debut|fin|deadline)([+-])$/.exec(el.value); const n = Math.abs(x.d) || (m && m[1] === 'debut' && m[2] === '-' ? 7 : 0);
       if(m){ x.r = m[1]; x.d = m[2] === '-' ? -n : n; } else { x.r = ''; x.d = 0; } }
     else if(k === 'd'){ const n = Math.max(0, Math.min(365, Math.round(Number(el.value) || 0))); x.d = x.d < 0 || (x.d === 0 && /-$/.test((el.parentNode.querySelector('[data-mod="r"]') || {}).value || '')) ? -n : n; }
     else if(k === 'o') x.o = el.value;
     else if(k === 't') x.t = el.value;
-    saveModListe(code, l); renderPanel(); return;
+    saveModListe(etat, code, l); renderPanel(); return;
   }
   if(el.dataset.nt){ if(!isAdmin()) return; const k = el.dataset.nt;
     if(k === 'heure') saveNotif({heure: Number(el.value)}); else saveNotif({[k]: el.checked});
