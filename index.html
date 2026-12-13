@@ -299,6 +299,7 @@ body{margin:0}
 .qadd .qadd-in{flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font:inherit}
 .qadd .qadd-in:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .qadd select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 8px;max-width:100%;flex:0 1 190px;min-width:0}
+.qadd .qadd-date{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;font:inherit;flex:0 0 auto;max-width:100%;min-width:0}
 .qbar{margin-bottom:12px;padding:10px;border:1px dashed color-mix(in srgb, var(--s-orange) 45%, var(--line));border-radius:10px;background:var(--surface)}
 .qmsg{color:var(--accent)}
 .qmod{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);font-size:13px}
@@ -1781,7 +1782,7 @@ function renderPanel(){
     const unsaved = !!(S.draft && S.draft.isNew && S.draft.id === id), canAdd = !gro && canQuickAdd();
     const md = modeleDe(it), qm = S.qMsg && S.qMsg.id === id ? S.qMsg.t : '';
     const qadd = !canAdd ? '' : unsaved ? '<p class="muted shelp">Valide d’abord le projet pour lui ajouter des tâches.</p>'
-      : `<form class="qadd" data-qadd="p" autocomplete="off"><input type="text" class="qadd-in" id="qadd-p" placeholder="+ Ajouter une tâche : tape son nom puis Entrée" aria-label="Nom de la nouvelle tâche" maxlength="300" enterkeyhint="done"><button class="btn tbtn" type="submit">Ajouter</button></form>
+      : `<form class="qadd" data-qadd="p" autocomplete="off"><input type="text" class="qadd-in" id="qadd-p" placeholder="+ Ajouter une tâche : tape son nom puis Entrée" aria-label="Nom de la nouvelle tâche" maxlength="300" enterkeyhint="done">${qDueInput('qadd-pd')}<button class="btn tbtn" type="submit">Ajouter</button></form>
         <p class="muted shelp">Entrée ajoute la tâche et laisse le champ prêt pour la suivante. Tu peux aussi coller une liste, une tâche par ligne. Clique sur une tâche pour la compléter. <button type="button" class="linkbtn" data-act="addtask">Ouvrir une fiche complète à la place</button></p>`;
     const mod = canAdd && !unsaved && md.rows.length ? `<div class="qmod"><span>Modèle de l’état <strong>${esc(md.etat)}</strong>${md.code !== '*' ? ` · ${esc(modLabel(md.code))}` : ''} · ${plural(md.rows.length, 'tâche')}</span><button class="btn" type="button" data-act="modele" title="${esc(md.rows.map(l => l.n).join(', '))}">Ajouter les tâches de cet état</button></div>` : '';
     linked = `<div class="sect"><h3>Tâches du projet</h3>${qadd}${qm ? `<p class="shelp qmsg" role="status">${esc(qm)}</p>` : ''}<div class="linked">${
@@ -1927,6 +1928,8 @@ function quickAddFrom(form, extraNames){
     const pj = form.querySelector('#qadd-proj'), ow = form.querySelector('#qadd-own');
     preset = {project: pj && pj.value && S.projects.has(pj.value) ? pj.value : null, owners: ow && ow.value ? [ow.value] : []};
   }
+  const dd = form.querySelector('.qadd-date'), dv = dd && /^\d{4}-\d{2}-\d{2}$/.test(dd.value) ? dd.value : null;
+  preset.due = dv;
   const n = quickAddTasks(names, preset); if(!n) return;
   inp.value = '';
   const msg = quickAddMsg(n, names);
@@ -1935,6 +1938,9 @@ function quickAddFrom(form, extraNames){
   if(inPanel){ S.qMsg = {id: S.open.id, t: msg}; renderPanel(); }
   const again = document.getElementById(inPanel ? 'qadd-p' : 'qadd-t'); if(again) again.focus();
 }
+// date limite proposée dans les barres d'ajout rapide : la date du jour, ou celle choisie pendant la session
+const qDueVal = () => S.qDue != null ? S.qDue : iso(today());
+const qDueInput = id => `<input type="date" class="qadd-date" id="${id}" value="${esc(qDueVal())}" aria-label="Date limite de la nouvelle tâche" title="Date limite de la nouvelle tâche">`;
 function quickBar(){
   if(!canQuickAdd()) return '';
   const pj = S.qProj && S.projects.has(S.qProj) && !S.projects.get(S.qProj).archivedAt ? S.qProj : '';
@@ -1946,6 +1952,7 @@ function quickBar(){
     <input type="text" class="qadd-in" id="qadd-t" placeholder="+ Ajouter une tâche : tape son nom puis Entrée" aria-label="Nom de la nouvelle tâche" maxlength="300" enterkeyhint="done">
     <select id="qadd-proj" aria-label="Projet de la nouvelle tâche">${opts(projects().map(p => ({v: p.id, l: p.name || 'Sans titre'})), pj, 'Sans projet')}</select>
     <select id="qadd-own" aria-label="Responsable de la nouvelle tâche">${opts(owOpts, ow, 'Sans responsable')}</select>
+    ${qDueInput('qadd-td')}
     <button class="btn tbtn" type="submit">Ajouter</button>
   </form>`;
 }
@@ -1964,6 +1971,7 @@ document.addEventListener('paste', e => {
 document.addEventListener('change', e => {
   if(e.target.id === 'qadd-proj'){ S.qProj = e.target.value; LS.set('pt.qproj', S.qProj); }
   else if(e.target.id === 'qadd-own'){ S.qOwner = e.target.value; LS.set('pt.qown', S.qOwner); }
+  else if(e.target.classList && e.target.classList.contains('qadd-date')){ S.qDue = e.target.value || ''; }
 });
 /* ---------- Modèles de tâches par état d'avancement (et typologie) ----------
    S.meta.modeles.parEtat = {[état]: {auto: true|false, listes: {'*': [ligne…], CONF: [ligne…], …}}}
