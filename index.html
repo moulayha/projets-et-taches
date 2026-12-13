@@ -1929,14 +1929,23 @@ document.addEventListener('change', e => {
 });
 /* ---------- Modèles de tâches par état d'avancement (et typologie) ----------
    S.meta.modeles.parEtat = {[état]: {auto: true|false, listes: {'*': [ligne…], CONF: [ligne…], …}}}
-   ligne = {n: nom, r: '' | 'debut' | 'fin' | 'deadline', d: jours (négatif = avant), o: '' | 'owners' | 'pilots' | 'creas', t: étiquette}
+   ligne = {n: nom, r: '' | 'debut' | 'fin' | 'deadline', d: jours (négatif = avant), o: 'createur' | 'owners' | 'pilots' | 'creas' | '' (personne), t: étiquette}
    Quand un projet passe à un état dont la liste est en ajout automatique, il reçoit la liste de sa typologie
    pour cet état si elle existe, sinon la liste par défaut ('*') de cet état. Une tâche déjà dans le projet
    (même nom, même terminée ou archivée) n'est jamais ajoutée deux fois : un aller-retour entre états ne crée pas de doublon.
    Ancien format {auto: état, listes} (avant le 13/12) : lu comme la liste de cet état ; s'il n'y avait pas d'état
    choisi, comme la liste du premier état, sans ajout automatique. Les champs auto et listes restent en place, non utilisés. */
 const MOD_REFS = [['', 'Pas de date limite'], ['debut', 'Début du projet'], ['fin', 'Fin du projet'], ['deadline', 'Deadline du projet']];
-const MOD_OWN = [['', 'Personne'], ['owners', 'Responsable du projet'], ['pilots', 'Pilote de projet'], ['creas', 'Responsable créa']];
+// 'createur' = la personne qui a créé le projet : choix par défaut d'une nouvelle tâche de modèle,
+// et repli quand le rôle choisi (responsable, pilote, créa) n'a personne dans le projet
+const MOD_OWN = [['createur', 'Créateur du projet'], ['owners', 'Responsable du projet'], ['pilots', 'Pilote de projet'], ['creas', 'Responsable créa'], ['', 'Personne']];
+function modOwners(p, l){
+  if(!l.o) return [];
+  const cr = p.createdBy && S.people.has(p.createdBy) ? [p.createdBy] : [];
+  if(l.o === 'createur') return cr;
+  const r = (p[l.o] || []).filter(Boolean);
+  return r.length ? [...r] : cr;
+}
 const MOD_TYPE = [
   {n:'Devis', r:'debut', d:-21, o:'owners', t:''},
   {n:'Validation créa', r:'debut', d:-10, o:'creas', t:''},
@@ -2017,7 +2026,7 @@ function applyModele(pid, etat){
   let noDate = 0;
   todo.forEach(l => {
     const due = modDue(p, l); if(l.r && !due) noDate++;
-    quickAddTasks([l.n], {project: pid, due, owners: l.o ? (p[l.o] || []) : [], tags: l.t && TAGS.some(t => t.n === l.t) ? [l.t] : []});
+    quickAddTasks([l.n], {project: pid, due, owners: modOwners(p, l), tags: l.t && TAGS.some(t => t.n === l.t) ? [l.t] : []});
   });
   return {added: todo.length, skipped: md.rows.length - todo.length, noDate, label: md.label};
 }
@@ -2396,7 +2405,7 @@ function renderSettings(){
       const d = (x.listes['*'] || []).length, ty = Object.keys(x.listes).filter(k => k !== '*').map(k => `${modLabel(k)} : ${x.listes[k].length}`);
       return [d ? plural(d, 'tâche') : 'aucune tâche par défaut', ...ty, x.auto ? 'ajout automatique' : 'en un clic'].join(' · '); };
     const resume = PSTAT.map(s => `<button type="button" class="srow modetat${s.n === etat ? ' on' : ''}" data-sact="modetat" data-e="${esc(s.n)}"${s.n === etat ? ' aria-current="true"' : ''}>${statusPill(PSTAT, s.n)}<span class="suse">${esc(resumeEtat(c.etats[s.n]))}</span></button>`).join('');
-    body = `<p class="muted shelp">Pour chaque état d’avancement, une liste de tâches type. Quand un projet passe à cet état, les tâches de la liste lui sont ajoutées toutes seules (ou en un clic depuis l’onglet <strong>Tâches</strong> du projet, bouton « Ajouter les tâches de cet état »). Pour un état, tu peux aussi faire une liste propre à une typologie : ses projets la prennent à la place de la liste par défaut. Les dates limites se calculent depuis les dates du projet, et le responsable de chaque tâche est repris du projet. Une tâche déjà dans le projet (même nom, même terminée) n’est jamais ajoutée deux fois, même si le projet revient plusieurs fois au même état.</p>
+    body = `<p class="muted shelp">Pour chaque état d’avancement, une liste de tâches type. Quand un projet passe à cet état, les tâches de la liste lui sont ajoutées toutes seules (ou en un clic depuis l’onglet <strong>Tâches</strong> du projet, bouton « Ajouter les tâches de cet état »). Pour un état, tu peux aussi faire une liste propre à une typologie : ses projets la prennent à la place de la liste par défaut. Les dates limites se calculent depuis les dates du projet. Chaque tâche est confiée par défaut à la personne qui a créé le projet ; tu peux choisir à la place le responsable, le pilote ou le responsable créa du projet (s’il n’y en a pas, la tâche revient au créateur). Une tâche déjà dans le projet (même nom, même terminée) n’est jamais ajoutée deux fois, même si le projet revient plusieurs fois au même état.</p>
     ${adm ? '' : '<p class="muted shelp">Seul un administrateur peut modifier les modèles.</p>'}
     <h3 class="sh">États d’avancement</h3>
     <div class="slist modetats">${resume}</div>
@@ -2676,7 +2685,7 @@ function settingsClick(e){
     if(!isAdmin()) return;
     const c = modCfg(), etat = modEtatCourant(c), ec = modEtatCfg(c, etat), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (ec.listes[code] || []).slice();
     if(a === 'addmod'){ const inp2 = $('#mod-new'), names = splitTaskNames(inp2 ? inp2.value : ''); if(!names.length) return;
-      names.forEach(n => { if(!l.some(x => x.n.toLowerCase() === n.toLowerCase())) l.push({n, r:'', d:0, o:'', t:''}); }); }
+      names.forEach(n => { if(!l.some(x => x.n.toLowerCase() === n.toLowerCase())) l.push({n, r:'', d:0, o:'createur', t:''}); }); }
     else if(a === 'modup' || a === 'moddown'){ const j = a === 'modup' ? i - 1 : i + 1; if(j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; }
     else if(a === 'moddel') l.splice(i, 1);
     else if(a === 'modtype'){ if(l.length) return; MOD_TYPE.forEach(x => l.push({...x, t: TAGS.some(t => t.n === x.t) ? x.t : ''})); }
