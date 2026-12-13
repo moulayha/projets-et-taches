@@ -245,24 +245,24 @@ table.grid{border-collapse:collapse;width:100%;font-size:13.5px}
 .chip button{border:0;background:none;cursor:pointer;color:var(--muted);width:18px;height:18px;border-radius:50%;line-height:1}
 .chip button:hover{background:var(--line);color:var(--fg)}
 /* état d'avancement : barre d'étapes (remplace la liste déroulante) */
-.stepbar{min-width:0}
-.steps{display:flex;align-items:flex-start;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:thin}
-.step{flex:1 1 0;min-width:68px;display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:none;padding:0 2px;cursor:pointer;position:relative;text-align:center;color:inherit}
-.step::before{content:"";position:absolute;top:10px;left:-50%;right:50%;height:3px;background:var(--line)}
-.step:first-child::before{display:none}
-.step.past::before,.step.cur::before{background:var(--s-c)}
-.step .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;font-size:11.5px;font-weight:700;position:relative;color:var(--muted)}
-.step.past .dot,.step.cur .dot{border-color:var(--s-c);background:var(--s-c);color:#fff}
-.step.cur .dot{box-shadow:0 0 0 4px color-mix(in srgb, var(--s-c) 25%, transparent)}
-.step .st{font-size:12px;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
-.step.cur .st{color:var(--fg);font-weight:600}
-.step:not(:disabled):hover .dot{border-color:var(--s-c)}
-.step:disabled,.sexit:disabled{cursor:default}
-.sexits{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
-.sexit{border:1px dashed var(--line);background:none;border-radius:999px;padding:1px 10px;font-size:12.5px;cursor:pointer;color:var(--muted);line-height:1.6}
-.sexit.pill{border-style:solid;border-color:transparent}
-.sexit:not(:disabled):not(.pill):hover{border-color:var(--s-c);color:var(--fg)}
-@media (max-width:560px){ .props > .stepbar{grid-column:1 / -1} }
+.ea-bar{min-width:0}
+.ea-steps{display:flex;align-items:flex-start;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:thin}
+.ea-step{flex:1 1 0;min-width:68px;display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:none;padding:0 2px;cursor:pointer;position:relative;text-align:center;color:inherit}
+.ea-step::before{content:"";position:absolute;top:10px;left:-50%;right:50%;height:3px;background:var(--line)}
+.ea-step:first-child::before{display:none}
+.ea-step.ea-past::before,.ea-step.ea-cur::before{background:var(--s-c)}
+.ea-step .ea-dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;font-size:11.5px;font-weight:700;position:relative;color:var(--muted)}
+.ea-step.ea-past .ea-dot,.ea-step.ea-cur .ea-dot{border-color:var(--s-c);background:var(--s-c);color:#fff}
+.ea-step.ea-cur .ea-dot{box-shadow:0 0 0 4px color-mix(in srgb, var(--s-c) 25%, transparent)}
+.ea-step .ea-t{font-size:12px;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
+.ea-step.ea-cur .ea-t{color:var(--fg);font-weight:600}
+.ea-step:not(:disabled):hover .ea-dot{border-color:var(--s-c)}
+.ea-step:disabled,.ea-exit:disabled{cursor:default}
+.ea-exits{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.ea-exit{border:1px dashed var(--line);background:none;border-radius:999px;padding:1px 10px;font-size:12.5px;cursor:pointer;color:var(--muted);line-height:1.6}
+.ea-exit.pill{border-style:solid;border-color:transparent}
+.ea-exit:not(:disabled):not(.pill):hover{border-color:var(--s-c);color:var(--fg)}
+@media (max-width:560px){ .props > .ea-bar{grid-column:1 / -1} }
 .tagtoggle{border:1px solid transparent;cursor:pointer;opacity:.45}
 .tagtoggle[aria-pressed="true"]{opacity:1;border-color:currentColor}
 .sect{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
@@ -1705,12 +1705,12 @@ function stepBar(list, cur, ro){
   const {path, exits} = stepSplit(list), ci = path.findIndex(s => s.n === cur), dis = ro ? ' disabled' : '';
   const sv = c => `--s-c:var(--s-${okColor(c)})`;
   const unknown = cur && !list.some(s => s.n === cur) ? `<span class="pill status c-gray" title="Cet état n’existe plus dans la liste">${esc(cur)}</span>` : '';
-  return `<div class="steps" role="group" aria-label="État d’avancement">${path.map((s, i) => {
-      const cls = i === ci ? ' cur' : (ci >= 0 && i < ci ? ' past' : '');
-      return `<button type="button" class="step${cls}" style="${sv(s.c)}" data-setstatus="${esc(s.n)}" aria-pressed="${i === ci}"${i === ci ? ' aria-current="step"' : ''} aria-label="Étape ${i + 1} sur ${path.length} : ${esc(s.n)}"${dis}><span class="dot" aria-hidden="true">${ci >= 0 && i < ci ? '✓' : i + 1}</span><span class="st" aria-hidden="true">${esc(s.n)}</span></button>`; }).join('')}</div>
-    ${exits.length || unknown ? `<div class="sexits">${exits.map(s => s.n === cur
-      ? `<button type="button" class="sexit pill status c-${okColor(s.c)}" style="${sv(s.c)}" data-setstatus="${esc(s.n)}" aria-pressed="true"${dis}>${esc(s.n)}</button>`
-      : `<button type="button" class="sexit" style="${sv(s.c)}" data-setstatus="${esc(s.n)}" aria-pressed="false"${dis}>⤷ ${esc(s.n)}</button>`).join('')}${unknown}</div>` : ''}`;
+  return `<div class="ea-steps" role="group" aria-label="État d’avancement">${path.map((s, i) => {
+      const cls = i === ci ? ' ea-cur' : (ci >= 0 && i < ci ? ' ea-past' : '');
+      return `<button type="button" class="ea-step${cls}" style="${sv(s.c)}" data-setstatus="${esc(s.n)}" aria-pressed="${i === ci}"${i === ci ? ' aria-current="step"' : ''} aria-label="Étape ${i + 1} sur ${path.length} : ${esc(s.n)}"${dis}><span class="ea-dot" aria-hidden="true">${ci >= 0 && i < ci ? '✓' : i + 1}</span><span class="ea-t" aria-hidden="true">${esc(s.n)}</span></button>`; }).join('')}</div>
+    ${exits.length || unknown ? `<div class="ea-exits">${exits.map(s => s.n === cur
+      ? `<button type="button" class="ea-exit pill status c-${okColor(s.c)}" style="${sv(s.c)}" data-setstatus="${esc(s.n)}" aria-pressed="true"${dis}>${esc(s.n)}</button>`
+      : `<button type="button" class="ea-exit" style="${sv(s.c)}" data-setstatus="${esc(s.n)}" aria-pressed="false"${dis}>⤷ ${esc(s.n)}</button>`).join('')}${unknown}</div>` : ''}`;
 }
 function opts(list, cur, empty){ return (empty != null ? `<option value="">${esc(empty)}</option>` : '') + list.map(o => `<option value="${esc(o.v)}"${o.v===cur?' selected':''}>${esc(o.l)}</option>`).join(''); }
 function renderPanel(){
@@ -1745,7 +1745,7 @@ function renderPanel(){
       <label for="f-code">Code projet</label><div class="inline"><input type="text" id="f-code" data-field="code" value="${esc(it.code||'')}" placeholder="ex. 2026-CONF-18" autocomplete="off">${!ro && S.draft && S.draft.id === id && S.draft.refPreview ? `<span class="refhint" title="Référence suggérée d’après la typologie et son compteur de l’année">Suggérée : <b class="mono">${esc(S.draft.refPreview)}</b></span>` : ''}</div>
       <label for="f-client">Client</label><div class="inline"><input type="text" class="combo" id="f-client" list="dl-client" value="${esc(it.client||'')}" placeholder="${isAdmin() ? 'Tape un client (nouveau = créé)' : 'Tape un client…'}" autocomplete="off">
         <datalist id="dl-client">${cl.map(c => `<option value="${esc(c.n)}"></option>`).join('')}</datalist></div>
-      <span class="lab">État d’avancement</span><div class="stepbar">${stepBar(PSTAT, it.status, ro)}</div>
+      <span class="lab">État d’avancement</span><div class="ea-bar">${stepBar(PSTAT, it.status, ro)}</div>
       <span class="lab">Responsable</span>${peopleCtl('owners')}
       <span class="lab">Pilote de projet</span>${peopleCtl('pilots')}
       <span class="lab">Responsable créa</span>${peopleCtl('creas')}
@@ -1762,7 +1762,7 @@ function renderPanel(){
   } else {
     const subs = tasks().filter(t => t.parent === id);
     props = `
-      <span class="lab">État d’avancement</span><div class="stepbar">${stepBar(TSTAT, it.status, ro)}</div>
+      <span class="lab">État d’avancement</span><div class="ea-bar">${stepBar(TSTAT, it.status, ro)}</div>
       <span class="lab">Responsable</span>${peopleCtl('owners')}
       <label for="f-due">Date limite</label><div class="inline"><input type="date" id="f-due" data-field="due" value="${esc(it.due||'')}">${it.due && !isDoneT(it) && diffDays(parseD(it.due), today()) > 0 ? `<span class="cd late">${diffDays(parseD(it.due), today())} j de retard</span>` : ''}</div>
       <label for="f-done">Fait le</label><div><input type="date" id="f-done" data-field="doneOn" value="${esc(it.doneOn||'')}"></div>
