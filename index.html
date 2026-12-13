@@ -1929,13 +1929,14 @@ document.addEventListener('change', e => {
 });
 /* ---------- Modèles de tâches par état d'avancement (et typologie) ----------
    S.meta.modeles.parEtat = {[état]: {auto: true|false, listes: {'*': [ligne…], CONF: [ligne…], …}}}
-   ligne = {n: nom, r: '' | 'debut' | 'fin' | 'deadline', d: jours (négatif = avant), o: 'createur' | 'owners' | 'pilots' | 'creas' | '' (personne), t: étiquette}
+   ligne = {n: nom, r: '' | 'etat' (jour du changement d'état) | 'debut' | 'fin' | 'deadline', d: jours (négatif = avant), o: 'createur' | 'owners' | 'pilots' | 'creas' | '' (personne), t: étiquette}
    Quand un projet passe à un état dont la liste est en ajout automatique, il reçoit la liste de sa typologie
    pour cet état si elle existe, sinon la liste par défaut ('*') de cet état. Une tâche déjà dans le projet
    (même nom, même terminée ou archivée) n'est jamais ajoutée deux fois : un aller-retour entre états ne crée pas de doublon.
    Ancien format {auto: état, listes} (avant le 13/12) : lu comme la liste de cet état ; s'il n'y avait pas d'état
    choisi, comme la liste du premier état, sans ajout automatique. Les champs auto et listes restent en place, non utilisés. */
-const MOD_REFS = [['', 'Pas de date limite'], ['debut', 'Début du projet'], ['fin', 'Fin du projet'], ['deadline', 'Deadline du projet']];
+// 'etat' = le jour où le projet passe à l'état du modèle (ou le jour du clic sur « Ajouter les tâches de cet état »)
+const MOD_REFS = [['', 'Pas de date limite'], ['etat', 'Changement d’état'], ['debut', 'Début du projet'], ['fin', 'Fin du projet'], ['deadline', 'Deadline du projet']];
 // 'createur' = la personne qui a créé le projet : choix par défaut d'une nouvelle tâche de modèle,
 // et repli quand le rôle choisi (responsable, pilote, créa) n'a personne dans le projet
 const MOD_OWN = [['createur', 'Créateur du projet'], ['owners', 'Responsable du projet'], ['pilots', 'Pilote de projet'], ['creas', 'Responsable créa'], ['', 'Personne']];
@@ -2012,10 +2013,11 @@ function modeleDe(p, etat){
 }
 function modDue(p, l){
   if(!l.r) return null;
+  if(l.r === 'etat'){ const t = today(); t.setDate(t.getDate() + Math.max(0, l.d)); return iso(t); }
   const d = parseD(l.r === 'debut' ? p.start : l.r === 'fin' ? (p.end || p.start) : p.deadline); if(!d) return null;
   d.setDate(d.getDate() + l.d); return iso(d);
 }
-const modJ = l => !l.r ? '' : `${l.r === 'debut' ? 'Début' : l.r === 'fin' ? 'Fin' : 'Deadline'}${l.d ? (l.d > 0 ? ' + ' : ' − ') + Math.abs(l.d) + ' j' : ''}`;
+const modJ = l => !l.r ? '' : `${l.r === 'etat' ? 'Changement d’état' : l.r === 'debut' ? 'Début' : l.r === 'fin' ? 'Fin' : 'Deadline'}${l.d ? (l.d > 0 ? ' + ' : ' − ') + Math.abs(l.d) + ' j' : ''}`;
 const modKey = n => String(n || '').replace(/\s+/g, ' ').trim().toLowerCase();
 // Ajoute au projet les tâches du modèle de l'état qui n'y sont pas encore (même nom, terminées et archivées comprises)
 function applyModele(pid, etat){
@@ -2398,14 +2400,14 @@ function renderSettings(){
     const code = codes.includes(S.modCode) ? S.modCode : '*', rows = ec.listes[code] || [], def = ec.listes['*'] || [];
     const tagOpts = TAGS.map(t => ({v: t.n, l: t.n}));
     const refSel = (l, i) => { const v = !l.r ? '' : l.r + (l.d < 0 ? '-' : '+');
-      const o = [['', 'Pas de date limite'], ['debut-', 'Jours avant le début'], ['debut+', 'Jours après le début'], ['fin-', 'Jours avant la fin'], ['fin+', 'Jours après la fin'], ['deadline-', 'Jours avant la deadline'], ['deadline+', 'Jours après la deadline']];
+      const o = [['', 'Pas de date limite'], ['etat+', 'Jours après le changement d’état'], ['debut-', 'Jours avant le début'], ['debut+', 'Jours après le début'], ['fin-', 'Jours avant la fin'], ['fin+', 'Jours après la fin'], ['deadline-', 'Jours avant la deadline'], ['deadline+', 'Jours après la deadline']];
       return `<select data-mod="r" data-i="${i}" aria-label="Date limite de « ${esc(l.n)} »">${o.map(([k, lb]) => `<option value="${k}"${k === v ? ' selected' : ''}>${lb}</option>`).join('')}</select>`; };
     // résumé d'un état : « 3 tâches · Gala : 4 · ajout automatique »
     const resumeEtat = x => { if(!x) return 'aucune tâche';
       const d = (x.listes['*'] || []).length, ty = Object.keys(x.listes).filter(k => k !== '*').map(k => `${modLabel(k)} : ${x.listes[k].length}`);
       return [d ? plural(d, 'tâche') : 'aucune tâche par défaut', ...ty, x.auto ? 'ajout automatique' : 'en un clic'].join(' · '); };
     const resume = PSTAT.map(s => `<button type="button" class="srow modetat${s.n === etat ? ' on' : ''}" data-sact="modetat" data-e="${esc(s.n)}"${s.n === etat ? ' aria-current="true"' : ''}>${statusPill(PSTAT, s.n)}<span class="suse">${esc(resumeEtat(c.etats[s.n]))}</span></button>`).join('');
-    body = `<p class="muted shelp">Pour chaque état d’avancement, une liste de tâches type. Quand un projet passe à cet état, les tâches de la liste lui sont ajoutées toutes seules (ou en un clic depuis l’onglet <strong>Tâches</strong> du projet, bouton « Ajouter les tâches de cet état »). Pour un état, tu peux aussi faire une liste propre à une typologie : ses projets la prennent à la place de la liste par défaut. Les dates limites se calculent depuis les dates du projet. Chaque tâche est confiée par défaut à la personne qui a créé le projet ; tu peux choisir à la place le responsable, le pilote ou le responsable créa du projet (s’il n’y en a pas, la tâche revient au créateur). Une tâche déjà dans le projet (même nom, même terminée) n’est jamais ajoutée deux fois, même si le projet revient plusieurs fois au même état.</p>
+    body = `<p class="muted shelp">Pour chaque état d’avancement, une liste de tâches type. Quand un projet passe à cet état, les tâches de la liste lui sont ajoutées toutes seules (ou en un clic depuis l’onglet <strong>Tâches</strong> du projet, bouton « Ajouter les tâches de cet état »). Pour un état, tu peux aussi faire une liste propre à une typologie : ses projets la prennent à la place de la liste par défaut. Les dates limites se calculent depuis les dates du projet, ou depuis le jour où le projet passe à l’état. Chaque tâche est confiée par défaut à la personne qui a créé le projet ; tu peux choisir à la place le responsable, le pilote ou le responsable créa du projet (s’il n’y en a pas, la tâche revient au créateur). Une tâche déjà dans le projet (même nom, même terminée) n’est jamais ajoutée deux fois, même si le projet revient plusieurs fois au même état.</p>
     ${adm ? '' : '<p class="muted shelp">Seul un administrateur peut modifier les modèles.</p>'}
     <h3 class="sh">États d’avancement</h3>
     <div class="slist modetats">${resume}</div>
@@ -2769,8 +2771,8 @@ function settingsChange(e){
     if(!isAdmin()) return;
     const c = modCfg(), etat = modEtatCourant(c), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (modEtatCfg(c, etat).listes[code] || []).map(x => ({...x})), x = l[+el.dataset.i], k = el.dataset.mod; if(!x) return;
     if(k === 'n'){ const v = el.value.replace(/\s+/g, ' ').trim(); if(!v || l.some((y, j) => j !== +el.dataset.i && y.n.toLowerCase() === v.toLowerCase())){ renderPanel(); return; } x.n = v; }
-    else if(k === 'r'){ const m = /^(debut|fin|deadline)([+-])$/.exec(el.value); const n = Math.abs(x.d) || (m && m[1] === 'debut' && m[2] === '-' ? 7 : 0);
-      if(m){ x.r = m[1]; x.d = m[2] === '-' ? -n : n; } else { x.r = ''; x.d = 0; } }
+    else if(k === 'r'){ const m = /^(etat|debut|fin|deadline)([+-])$/.exec(el.value); const n = Math.abs(x.d) || (m && m[1] === 'debut' && m[2] === '-' ? 7 : 0);
+      if(m){ x.r = m[1]; x.d = m[2] === '-' && m[1] !== 'etat' ? -n : n; } else { x.r = ''; x.d = 0; } }
     else if(k === 'd'){ const n = Math.max(0, Math.min(365, Math.round(Number(el.value) || 0))); x.d = x.d < 0 || (x.d === 0 && /-$/.test((el.parentNode.querySelector('[data-mod="r"]') || {}).value || '')) ? -n : n; }
     else if(k === 'o') x.o = el.value;
     else if(k === 't') x.t = el.value;
