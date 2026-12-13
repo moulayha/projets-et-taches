@@ -254,7 +254,7 @@ table.grid{border-collapse:collapse;width:100%;font-size:13.5px}
 .ea-step .ea-dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;font-size:11.5px;font-weight:700;position:relative;z-index:1;color:var(--muted)}
 .ea-step.ea-past .ea-dot,.ea-step.ea-cur .ea-dot{border-color:var(--s-c);background:var(--s-c);color:#fff}
 .ea-step.ea-cur .ea-dot{box-shadow:0 0 0 4px color-mix(in srgb, var(--s-c) 25%, transparent)}
-.ea-step .ea-t{font-size:12px;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
+.ea-step .ea-t{font-size:12px;line-height:1.25;color:var(--muted);overflow-wrap:break-word}
 .ea-step.ea-cur .ea-t{color:var(--fg);font-weight:600}
 .ea-step:not(:disabled):hover .ea-dot{border-color:var(--s-c)}
 .ea-step:disabled,.ea-exit:disabled{cursor:default}
@@ -354,6 +354,7 @@ select.billok{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)
 .sw{width:12px;height:12px;border-radius:4px;flex:none}
 .srow[hidden]{display:none}
 .panel.wide{width:min(900px,100%)}
+.panel.fiche{width:min(820px,100%)}
 .sgrid{display:grid;grid-template-columns:220px minmax(0,1fr);flex:1;min-height:0}
 .sgrid .pbody{overflow-y:auto;min-height:0}
 .snav{border-right:1px solid var(--line);padding:10px 8px 20px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;background:color-mix(in srgb, var(--hover) 55%, var(--surface))}
@@ -1715,6 +1716,7 @@ function stepBar(list, cur, ro){
 function opts(list, cur, empty){ return (empty != null ? `<option value="">${esc(empty)}</option>` : '') + list.map(o => `<option value="${esc(o.v)}"${o.v===cur?' selected':''}>${esc(o.l)}</option>`).join(''); }
 function renderPanel(){
   if(!S.open){ closePanel(); return; }
+  panel.classList.toggle('fiche', S.open.kind === 'p' || S.open.kind === 't');
   if(S.open.kind === 's'){ renderSettings(); return; }
   if(S.open.kind === 'me'){ renderMyPassword(); return; }
   if(['ma','mc','md','mp','mn','mf'].includes(S.open.kind)){ mRenderPanel(); return; }
