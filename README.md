@@ -1,6 +1,6 @@
 # Projets et tâches
 
-Suivi des projets événementiels et de leurs tâches. Il propose des vues Kanban, une chronologie, une vue par client et des graphiques de charge. Les listes (états, responsables, pilotes, créas, clients) se règlent dans **Paramètres**.
+Suivi des projets événementiels et de leurs tâches. Il propose des vues Kanban, une chronologie, une vue par client et des graphiques de charge. Les listes (états, responsables, pilotes, créas, responsables production, clients) se règlent dans **Paramètres**.
 
 L'application tient dans une seule page statique (`index.html`). Les données sont dans **Supabase** et se mettent à jour en direct entre utilisateurs.
 
@@ -20,7 +20,7 @@ L'application tient dans une seule page statique (`index.html`). Les données so
 | `config.js` | Adresse et clé publique du projet Supabase |
 | `supabase/schema.sql` | Référence complète de la base (tables, fonctions, sécurité RLS, temps réel, dossiers de fichiers), Caisse et Mobilier compris, régénérée depuis la base réelle |
 | `supabase/migrations/mobilier/` | Scripts numérotés du module Mobilier, dans l'ordre où ils ont été appliqués |
-| `supabase/migrations/taches/` | Scripts numérotés des ajouts aux tâches (001 abonnement agenda, 002 emails des tâches, 003 projets dans l’agenda) |
+| `supabase/migrations/taches/` | Scripts numérotés des ajouts aux tâches (001 abonnement agenda, 002 emails des tâches, 003 projets dans l’agenda, 004 responsable production) |
 
 ## Mise en place
 

@@ -365,6 +365,7 @@ create table if not exists public.projects (
   owners text[] default '{}'::text[] not null,
   pilots text[] default '{}'::text[] not null,
   creas text[] default '{}'::text[] not null,
+  prods text[] default '{}'::text[] not null,
   billing text,
   start_date date,
   end_date date,
@@ -713,7 +714,7 @@ begin
     into nproj, projs
   from public.projects pr
   where pr.archived_at is null and not (coalesce(pr.status, '') = any(done_ps))
-    and (pid = any(pr.owners) or pid = any(pr.pilots) or pid = any(pr.creas) or pr.created_by = pid)
+    and (pid = any(pr.owners) or pid = any(pr.pilots) or pid = any(pr.creas) or pid = any(pr.prods) or pr.created_by = pid)
     and (pr.start_date between d0 and d1 or pr.end_date between d0 and d1);
 
   if nlate + nweek + nproj = 0 and not force then return null; end if;
