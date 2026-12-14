@@ -21,6 +21,9 @@
 //   commande   → { fournisseur_id | fournisseur_nom, libelle, montant, project_id } : bon de commande fournisseur « à valider »
 //   annuler_commande → { id } : supprime un bon de commande encore à valider, envoyé il y a moins de 3 h
 //   releve     → { mois: "AAAA-MM" } : relevé du mois (solde au début, entrées, sorties, solde à la fin)
+//   pointer    → { qr, lat?, lng?, precision?, pointe_le?, cle? } : QR d'un dépôt scanné → entrée ou sortie
+//   annuler_pointage → { id } : supprime un pointage fait par erreur, il y a moins de 10 minutes
+//   qr_depot   → { lieu_id } (bureau, session Supabase) : contenu du QR code d'un dépôt, à imprimer
 //   lire_facture → (multipart, bureau) photo ou PDF d'une facture → champs lus (fournisseur, n°, date, montant,
 //                  catégorie), rien n'est enregistré. Authentification par la session Supabase (en-tête
 //                  Authorization) : réservé aux comptes qui gèrent la caisse (super admin, gestion).
@@ -89,6 +92,12 @@ Deno.serve(async (req) => {
     catch (e) { console.error("lire_facture", String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
   }
 
+  // Caisse (bureau) : contenu du QR code d'un dépôt, à imprimer. Session Supabase, pas de lien.
+  if (action === "qr_depot") {
+    try { return await qrDepotBureau(req); }
+    catch (e) { console.error("qr_depot", String((e as Error)?.message ?? e)); return json({ erreur: "serveur" }, 500); }
+  }
+
   // Accès (acces.ts) : lien à usage unique → clé du téléphone + code PIN → session de 12 h.
   try {
     if (action === "activer" || action === "ouvrir") {
@@ -117,6 +126,8 @@ Deno.serve(async (req) => {
     if (action === "commande") return json(await envoyerCommande(ouv, await req.json()));
     if (action === "annuler_commande") return json(await annulerCommande(ouv, await req.json()));
     if (action === "releve") return json(await releve(ouv, await req.json().catch(() => ({}))));
+    if (action === "pointer") return json(await pointer(ouv, await req.json().catch(() => ({}))));
+    if (action === "annuler_pointage") return json(await annulerPointage(ouv, await req.json().catch(() => ({}))));
     return json({ erreur: "action" }, 400);
   } catch (e) {
     console.error(action, String((e as Error)?.message ?? e));
@@ -233,6 +244,7 @@ async function moi(ouv: Ouvrier) {
     factures: ouv.peut_factures,
     fournisseurs: ouv.peut_factures ? (fours ?? []).filter((f: any) => f.actif).map((f: any) => ({ id: f.id, nom: f.nom })) : [],
     historique,
+    pointage: await pointageDuJour(ouv),
   };
 }
 
@@ -894,6 +906,166 @@ async function pushEvenement(req: Request) {
   return json({ ok: true, envoyes: await notifier((subs ?? []) as Abonnement[], { ...msg, url: "app.html" }) });
 }
 const fmtDh = (n: unknown) => { const v = Number(n) || 0; return (Number.isInteger(v) ? String(v) : v.toFixed(2)).replace(/\B(?=(\d{3})+(?!\d))/g, " "); };
+
+// ---------------------------------------------------------------- Pointage dans les dépôts
+//
+// Chaque dépôt ouvert au pointage (caisse_pointage_lieux) a un QR code « LAKIS-P1.<lieu>.<version>.<signature> ».
+// La signature (HMAC-SHA256 avec la clé de caisse_pointage_config) empêche de fabriquer un QR ; changer la
+// version dans la caisse rend l'ancien QR inutilisable. L'application envoie le QR scanné et la position GPS.
+// Le serveur choisit entrée ou sortie (le pointage d'avant, le même jour) ; un pointage douteux arrive « à valider ».
+
+const QR_PREFIXE = "LAKIS-P1";
+const POINTAGE_ANNULATION_MS = 10 * 60 * 1000; // l'intervenant peut annuler un scan fait par erreur
+const DOUBLE_SCAN_MS = 2 * 60 * 1000;          // deux scans rapprochés au même dépôt = un seul pointage
+const HORS_RESEAU_MS = 15 * 60 * 1000;         // envoyé plus tard que ça : l'heure du téléphone est à vérifier
+const PRECISION_MAX = 100;                     // marge accordée pour l'imprécision du GPS (m)
+
+let SECRET_QR: string | null = null;
+async function secretQr(): Promise<string> {
+  if (SECRET_QR) return SECRET_QR;
+  const { data, error } = await sb.from("caisse_pointage_config").select("secret").eq("id", 1).single();
+  if (error || !data?.secret) throw new Error(error?.message ?? "config pointage");
+  SECRET_QR = String(data.secret);
+  return SECRET_QR;
+}
+async function signatureQr(lieu: string, version: number): Promise<string> {
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey("raw", enc.encode(await secretQr()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(`${lieu}.${version}`)))).slice(0, 24);
+}
+function lireQr(t: unknown): { lieu: string; version: number; sig: string } | null {
+  const m = /^LAKIS-P1\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(\d{1,6})\.([0-9a-f]{24})$/.exec(String(t ?? "").trim().toLowerCase().replace(/^lakis-p1/, QR_PREFIXE));
+  return m ? { lieu: m[1], version: Number(m[2]), sig: m[3] } : null;
+}
+const memes = (a: string, b: string) => {
+  if (a.length !== b.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+};
+function distanceM(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const r = Math.PI / 180, R = 6371000;
+  const a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lng2 - lng1) * r / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+const heureMaroc = (d: Date) => new Intl.DateTimeFormat("fr-FR", { timeZone: "Africa/Casablanca", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+
+type Pointage = { id: string; sens: string; pointe_le: string; lieu_id: string; statut: string; motif: string | null; source: string; created_at: string };
+const CHAMPS_POINTAGE = "id, sens, pointe_le, lieu_id, statut, motif, source, created_at";
+
+async function nomsLieux(): Promise<Map<string, string>> {
+  const { data } = await sb.from("mobilier_lieux").select("id, nom");
+  return new Map((data ?? []).map((l: any) => [l.id, l.nom]));
+}
+function vuePointage(p: Pointage, lieux: Map<string, string>) {
+  return {
+    id: p.id, sens: p.sens, heure: heureMaroc(new Date(p.pointe_le)), lieu: lieux.get(p.lieu_id) ?? "", statut: p.statut, motif: p.motif,
+    annulable: p.source === "app" && p.statut !== "rejetee" && Date.now() - Date.parse(p.created_at) < POINTAGE_ANNULATION_MS,
+  };
+}
+
+// Ce que l'accueil de l'application montre : les pointages du jour (null si aucun dépôt n'est ouvert au pointage).
+async function pointageDuJour(ouv: Ouvrier) {
+  try {
+    const [{ count }, { data: pts }, lieux] = await Promise.all([
+      sb.from("caisse_pointage_lieux").select("lieu_id", { count: "exact", head: true }).eq("actif", true),
+      sb.from("caisse_pointages").select(CHAMPS_POINTAGE).eq("ouvrier_id", ouv.id).eq("jour", dateMaroc(new Date()))
+        .neq("statut", "rejetee").order("pointe_le"),
+      nomsLieux(),
+    ]);
+    if (!count) return null;
+    return { aujourdhui: ((pts ?? []) as Pointage[]).map((p) => vuePointage(p, lieux)) };
+  } catch (e) {
+    console.error("pointage du jour", String((e as Error)?.message ?? e));
+    return null;
+  }
+}
+
+async function pointer(ouv: Ouvrier, corps: any) {
+  const qr = lireQr(corps?.qr);
+  if (!qr) return { erreur: "qr" };
+  const { data: cfg } = await sb.from("caisse_pointage_lieux").select("lieu_id, actif, lat, lng, rayon_m, qr_version")
+    .eq("lieu_id", qr.lieu).maybeSingle();
+  if (!cfg || !cfg.actif || qr.version !== cfg.qr_version || !memes(qr.sig, await signatureQr(qr.lieu, qr.version))) return { erreur: "qr" };
+  const lieux = await nomsLieux();
+
+  // Envoi déjà reçu (renvoyé après une coupure de réseau) : même résultat, rien de nouveau.
+  const cle = cleValide(corps?.cle);
+  const dejaRecu = async () => {
+    if (!cle) return null;
+    const { data } = await sb.from("caisse_pointages").select(CHAMPS_POINTAGE).eq("ouvrier_id", ouv.id).eq("cle_client", cle).maybeSingle();
+    return data ? { ok: true, deja: true, ...vuePointage(data as Pointage, lieux) } : null;
+  };
+  const deja = await dejaRecu();
+  if (deja) return deja;
+
+  // Heure du scan : celle du téléphone pour un pointage gardé hors réseau (ni dans le futur, ni plus de 3 jours avant).
+  const maintenant = Date.now();
+  const tel = Date.parse(String(corps?.pointe_le ?? ""));
+  const t = Number.isFinite(tel) && tel <= maintenant + 60_000 && maintenant - tel <= 3 * 864e5 ? Math.min(tel, maintenant) : maintenant;
+  const quand = new Date(t);
+  const jour = dateMaroc(quand);
+
+  // Position : distance au dépôt, avec une marge pour l'imprécision annoncée par le téléphone.
+  const lat = Number(corps?.lat), lng = Number(corps?.lng), prec = Number(corps?.precision);
+  const gps = corps?.lat != null && corps?.lng != null && Number.isFinite(lat) && Number.isFinite(lng)
+    && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+  const precision = gps && Number.isFinite(prec) && prec >= 0 ? Math.round(prec) : null;
+  const distance = gps && cfg.lat != null && cfg.lng != null ? Math.round(distanceM(lat, lng, cfg.lat, cfg.lng)) : null;
+  let motif: string | null = null;
+  if (cfg.lat == null || cfg.lng == null) motif = "lieu_sans_position";
+  else if (distance == null) motif = "sans_gps";
+  else if (distance - Math.min(precision ?? 0, PRECISION_MAX) > cfg.rayon_m) motif = "loin";
+  else if (maintenant - t > HORS_RESEAU_MS) motif = "hors_reseau";
+
+  // Entrée ou sortie : l'inverse du pointage d'avant, le même jour. Deux scans rapprochés au même dépôt n'en font qu'un.
+  const { data: avant } = await sb.from("caisse_pointages").select(CHAMPS_POINTAGE)
+    .eq("ouvrier_id", ouv.id).eq("jour", jour).neq("statut", "rejetee").lte("pointe_le", quand.toISOString())
+    .order("pointe_le", { ascending: false }).limit(1).maybeSingle();
+  if (avant && avant.lieu_id === qr.lieu && t - Date.parse(avant.pointe_le) < DOUBLE_SCAN_MS) {
+    return { ok: true, deja: true, ...vuePointage(avant as Pointage, lieux) };
+  }
+  const sens = avant?.sens === "entree" ? "sortie" : "entree";
+
+  const { data, error } = await sb.from("caisse_pointages").insert({
+    ouvrier_id: ouv.id, lieu_id: qr.lieu, sens, pointe_le: quand.toISOString(), jour,
+    lat: gps ? lat : null, lng: gps ? lng : null, precision_m: precision, distance_m: distance,
+    statut: motif ? "a_valider" : "validee", motif, source: "app", cle_client: cle,
+  }).select(CHAMPS_POINTAGE).single();
+  if (error?.code === "23505" && cle) { const d = await dejaRecu(); if (d) return d; }
+  if (error) throw error;
+  return { ok: true, ...vuePointage(data as Pointage, lieux), distance };
+}
+
+// Scan fait par erreur : supprimé s'il vient de l'application et date de moins de 10 minutes (le journal garde la trace).
+async function annulerPointage(ouv: Ouvrier, corps: any) {
+  if (typeof corps?.id !== "string") return { erreur: "introuvable" };
+  const depuis = new Date(Date.now() - POINTAGE_ANNULATION_MS).toISOString();
+  const { data, error } = await sb.from("caisse_pointages").delete().eq("id", corps.id).eq("ouvrier_id", ouv.id)
+    .eq("source", "app").neq("statut", "rejetee").gte("created_at", depuis).select("id");
+  if (error) throw error;
+  return data?.length ? { ok: true } : { erreur: "introuvable" };
+}
+
+// Caisse (bureau) : contenu du QR code d'un dépôt, pour l'imprimer. Réservé aux comptes qui écrivent dans la caisse.
+async function qrDepotBureau(req: Request) {
+  const auth = req.headers.get("authorization") ?? "";
+  if (!/^Bearer\s+\S+$/.test(auth)) return json({ erreur: "session" }, 401);
+  const cle = env("SUPABASE_ANON_KEY") || (req.headers.get("apikey") ?? "");
+  const client = createClient(env("SUPABASE_URL"), cle, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: auth } },
+  });
+  const { data: niveau, error } = await client.rpc("caisse_mon_acces");
+  if (error) return json({ erreur: "session" }, 401);
+  if (niveau !== "super" && niveau !== "gestionnaire") return json({ erreur: "interdit" }, 403);
+  const corps = await req.json().catch(() => ({}));
+  const lieu = typeof corps?.lieu_id === "string" ? corps.lieu_id : "";
+  const { data: cfg } = await sb.from("caisse_pointage_lieux").select("lieu_id, qr_version").eq("lieu_id", lieu).maybeSingle();
+  if (!cfg) return json({ erreur: "introuvable" }, 404);
+  const { data: l } = await sb.from("mobilier_lieux").select("nom").eq("id", lieu).maybeSingle();
+  return json({ ok: true, nom: l?.nom ?? "", version: cfg.qr_version, contenu: `${QR_PREFIXE}.${lieu}.${cfg.qr_version}.${await signatureQr(lieu, cfg.qr_version)}` });
+}
 
 // ---------------------------------------------------------------- Relevé du mois
 

@@ -363,6 +363,7 @@ button.hbar .b i{background:var(--muted)}
         <button type="button" role="tab" data-tab="mvt">Mouvements</button>
         <button type="button" role="tab" data-tab="projets">Projets</button>
         <button type="button" role="tab" data-tab="ouvriers">Intervenants</button>
+        <button type="button" role="tab" data-tab="pointages">Pointages <span class="badge" id="nbPointages"></span></button>
         <button type="button" role="tab" data-tab="fournisseurs">Fournisseurs</button>
         <button type="button" role="tab" data-tab="factures">Factures</button>
         <button type="button" role="tab" data-tab="commandes">Commandes</button>
@@ -403,7 +404,8 @@ const S = {
   f:{du:monthStart(), au:'', type:'', projet:'', ouvrier:'', cat:'', statut:'', mode:'', ref:''},
   fournisseurs:[], factures:[], paiements:[], fsel:null, ff:{fournisseur:'', projet:'', etat:''},
   commandes:[], fc:{fournisseur:'', projet:'', etat:'engage'},
-  arretes:[], recettes:[], accesApp:new Map(), recherche:'', enCours:new Set(), statCat:LS.get('caisse.statCat', 'trois'),
+  arretes:[], recettes:[], accesApp:new Map(),
+  pointages:[], ptAValider:[], ptLieux:[], lieux:[], fp:{du:monthStart(), au:'', ouvrier:'', lieu:''}, recherche:'', enCours:new Set(), statCat:LS.get('caisse.statCat', 'trois'),
 };
 const moisDe = d => (d || '').slice(0, 7);
 const moisSuivant = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); };
@@ -513,6 +515,7 @@ async function loadAll(){
   try { S.commandes = await q(sb.from('caisse_commandes').select('*').order('date_bc', {ascending:false}).order('created_at', {ascending:false})); } catch(e){ S.commandes = []; }
   try { S.recettes = await q(sb.from('caisse_recettes').select('*').order('date_op', {ascending:false}).order('created_at', {ascending:false})); } catch(e){ S.recettes = []; }
   try { S.accesApp = new Map((await q(sb.rpc('app_acces_etat', {p_app:'caisse'}))).map(a => [a.titulaire, a])); } catch(e){ S.accesApp = new Map(); }
+  await chargerPointages();
   S.actifs = actifs; S.projets = new Map(projets.map(p => [p.id, p])); S.ouvriers = ouvriers; S.categories = cats;
   S.alims = alims; S.avances = avances; S.depenses = depenses; S.soldes = soldes; S.principal = principal;
   S.reglages = (regl && regl.data) || {}; S.people = new Map(people.map(p => [p.id, p]));
@@ -540,10 +543,11 @@ async function refresh(){
 function render(){
   const nb = S.depenses.filter(d => d.statut === 'a_valider' && !S.enCours.has(d.id)).length + S.transferts.filter(t => t.statut === 'a_valider' && !S.enCours.has(t.id)).length + S.factures.filter(f => f.statut === 'a_valider').length + S.commandes.filter(c => c.statut === 'a_valider').length;
 $('#nbValider').textContent = nb ? String(nb) : ''; $('#nbValiderSide').textContent = nb ? String(nb) : '';
+  $('#nbPointages').textContent = S.ptAValider.length ? String(S.ptAValider.length) : '';
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)));
   const v = $('#view');
   const fn = S.recherche.trim() ? viewRecherche
-    : {valider:viewValider, bord:viewBord, mvt:viewMvt, projets:viewProjets, ouvriers:viewOuvriers, fournisseurs:viewFournisseurs, factures:viewFactures, commandes:viewCommandes, arretes:viewArretes, reglages:viewReglages}[S.tab] || viewBord;
+    : {valider:viewValider, bord:viewBord, mvt:viewMvt, projets:viewProjets, ouvriers:viewOuvriers, pointages:viewPointages, fournisseurs:viewFournisseurs, factures:viewFactures, commandes:viewCommandes, arretes:viewArretes, reglages:viewReglages}[S.tab] || viewBord;
   v.innerHTML = fn();
   bindView();
   if(S.tab === 'valider' && !S.recherche.trim()) chargerMedias();
@@ -1837,6 +1841,7 @@ function bindView(){
   const v = $('#view');
   v.onclick = async e => {
     const t = e.target;
+    if(clicPointages(t)) return;
     const go = t.closest('[data-goto]');
     if(go){
       if(go.dataset.goto === 'factures-retard'){ S.ff = {fournisseur:'', projet:'', etat:'retard'}; setTab('factures'); }
@@ -1955,6 +1960,7 @@ function bindView(){
   };
   v.onchange = async e => {
     const t = e.target;
+    if(changePointages(t)) return;
     if(t.dataset.f !== undefined){ S.f[t.dataset.f] = t.value; render(); const again = v.querySelector(`[data-f="${t.dataset.f}"]`); if(again) again.focus(); return; }
     if(t.dataset.k === 'fournisseur_id' && t.closest('[data-fa]')){ t.closest('[data-fa]').querySelector('[data-nouveau]').hidden = t.value !== '__new'; return; }
     if(t.dataset.k === 'fournisseur_id' && t.closest('[data-cm]')){ t.closest('[data-cm]').querySelector('[data-nouveau]').hidden = t.value !== '__new'; return; }
@@ -2420,6 +2426,264 @@ async function exportXlsx(btn){
   btn.disabled = false;
 }
 
+/* ---------- pointages des intervenants dans les dépôts (لاكيس → QR code du dépôt) ---------- */
+// Les pointages de la période choisie, plus tous ceux à valider. Les dépôts viennent du module Mobilier
+// (mobilier_lieux) ; leur réglage de pointage (position, rayon, version du QR) est dans caisse_pointage_lieux.
+const PT_MOTIF = {loin:'Loin du dépôt', sans_gps:'Sans position GPS', hors_reseau:'Envoyé plus tard (hors réseau)', lieu_sans_position:'Dépôt sans position enregistrée'};
+const PT_SENS = {entree:'Entrée', sortie:'Sortie'};
+const hMaroc = iso => iso ? new Intl.DateTimeFormat('fr-FR', {timeZone:'Africa/Casablanca', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(new Date(iso)) : '';
+const dureeTxt = min => min == null ? '' : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+const lieuName = id => ((S.lieux.find(l => l.id === id) || {}).nom) || 'Dépôt supprimé';
+// Date et heure saisies (heure du Maroc) → instant ISO.
+function isoMaroc(d, h){
+  const naif = Date.parse(`${d}T${h}:00Z`);
+  const decal = t => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Casablanca', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'})
+      .formatToParts(new Date(t)).map(x => [x.type, x.value]));
+    return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`) - t;
+  };
+  return new Date(naif - decal(naif - decal(naif))).toISOString();
+}
+async function chargerPointages(){
+  const sb = S.sb;
+  try { S.lieux = await q(sb.from('mobilier_lieux').select('id,nom,ordre').order('ordre')); } catch(e){ S.lieux = []; }
+  try { S.ptLieux = await q(sb.from('caisse_pointage_lieux').select('*')); } catch(e){ S.ptLieux = []; S.pointages = []; S.ptAValider = []; return; }
+  const lignes = [];
+  for(let de = 0; ; de += 1000){
+    let r = sb.from('caisse_pointages').select('*').order('pointe_le', {ascending:false}).range(de, de + 999);
+    if(S.fp.du) r = r.gte('jour', S.fp.du);
+    if(S.fp.au) r = r.lte('jour', S.fp.au);
+    const page = await q(r); lignes.push(...page);
+    if(page.length < 1000) break;
+  }
+  S.pointages = lignes;
+  S.ptAValider = await q(sb.from('caisse_pointages').select('*').eq('statut', 'a_valider').order('pointe_le'));
+}
+// Entrées et sorties d'un même intervenant le même jour, deux par deux (les pointages rejetés ne comptent pas).
+function sessionsPointage(list){
+  const groupes = new Map();
+  list.filter(p => p.statut !== 'rejetee').forEach(p => { const k = p.ouvrier_id + '|' + p.jour; if(!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(p); });
+  const out = [];
+  groupes.forEach(ps => {
+    ps.sort((a, b) => a.pointe_le < b.pointe_le ? -1 : 1);
+    let cur = null;
+    ps.forEach(p => {
+      if(p.sens === 'entree'){ if(cur) out.push(cur); cur = {ouvrier_id:p.ouvrier_id, jour:p.jour, e:p, s:null}; }
+      else if(cur){ cur.s = p; out.push(cur); cur = null; }
+      else out.push({ouvrier_id:p.ouvrier_id, jour:p.jour, e:null, s:p});
+    });
+    if(cur) out.push(cur);
+  });
+  out.forEach(x => {
+    x.min = x.e && x.s ? Math.max(0, Math.round((Date.parse(x.s.pointe_le) - Date.parse(x.e.pointe_le)) / 60000)) : null;
+    x.valide = x.min != null && x.e.statut === 'validee' && x.s.statut === 'validee';
+    x.debut = (x.e || x.s).pointe_le;
+  });
+  return out.sort((a, b) => a.jour !== b.jour ? (a.jour < b.jour ? 1 : -1) : ouvName(a.ouvrier_id).localeCompare(ouvName(b.ouvrier_id)) || (a.debut < b.debut ? -1 : 1));
+}
+function pointagesFiltres(){
+  const f = S.fp;
+  return S.pointages.filter(p => (!f.ouvrier || p.ouvrier_id === f.ouvrier) && (!f.lieu || p.lieu_id === f.lieu));
+}
+const ptCase = p => p ? `<button class="linkbtn mono" type="button" data-pt-edit="${esc(p.id)}" title="${esc(lieuName(p.lieu_id))}${p.distance_m != null ? ' · ' + p.distance_m + ' m du dépôt' : ''}">${esc(hMaroc(p.pointe_le))}</button>${p.statut === 'a_valider' ? ' <span class="pill p-warn" title="' + esc(PT_MOTIF[p.motif] || '') + '">à valider</span>' : ''}${p.source === 'saisie' ? ' <span class="muted small" title="Saisi dans la caisse">✍️</span>' : ''}` : '—';
+
+function viewPointages(){
+  const f = S.fp, today = todayISO();
+  const sessions = sessionsPointage(pointagesFiltres());
+  const ouverts = S.ptLieux.filter(c => c.actif);
+  // Totaux par intervenant sur la période : heures validées, jours, sorties oubliées.
+  const tot = new Map();
+  sessions.forEach(x => {
+    const t = tot.get(x.ouvrier_id) || {min:0, jours:new Set(), attente:0, oublis:0}; tot.set(x.ouvrier_id, t);
+    t.jours.add(x.jour);
+    if(x.valide) t.min += x.min; else if(x.min != null) t.attente += x.min;
+    if((x.e && !x.s && x.jour < today) || (!x.e && x.s)) t.oublis++;
+  });
+  const av = S.ptAValider;
+  const alertes = [
+    !ouverts.length ? `<div class="alerte bleu"><span aria-hidden="true">ℹ️</span><span>Aucun dépôt n’est encore ouvert au pointage. ${isSuper() ? 'Ouvre un dépôt plus bas, fixe sa position sur place, puis imprime son QR code.' : 'Un super admin doit ouvrir un dépôt plus bas.'} Le bouton de pointage apparaît alors dans لاكيس.</span></div>` : '',
+    av.length ? `<div class="alerte orange"><span aria-hidden="true">⏳</span><span><b>${av.length}</b> pointage${av.length > 1 ? 's' : ''} à valider (loin du dépôt, sans GPS ou envoyé plus tard).</span></div>` : '',
+  ].join('');
+  const opt = (list, val, lab, sel) => list.map(x => `<option value="${esc(x[val])}" ${x[val] === sel ? 'selected' : ''}>${esc(x[lab])}</option>`).join('');
+  const blocAValider = av.length ? `<h3 style="margin:18px 0 8px">À valider</h3><div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>Heure</th><th>Intervenant</th><th>Dépôt</th><th>Sens</th><th>Pourquoi</th><th></th></tr></thead><tbody>
+    ${av.map(p => `<tr><td>${esc(fmtDate(p.jour))}</td><td class="mono">${esc(hMaroc(p.pointe_le))}</td><td>${esc(ouvName(p.ouvrier_id))}</td><td>${esc(lieuName(p.lieu_id))}</td><td>${PT_SENS[p.sens] || ''}</td>
+      <td>${esc(PT_MOTIF[p.motif] || '—')}${p.motif === 'loin' && p.distance_m != null ? ` <span class="muted small">(${p.distance_m} m${p.precision_m ? ', GPS ± ' + Math.round(p.precision_m) + ' m' : ''})</span>` : ''}${p.motif === 'hors_reseau' ? ` <span class="muted small">(reçu le ${esc(dateHeure(p.recu_le))})</span>` : ''}</td>
+      <td style="white-space:nowrap">${canWrite() ? `<button class="btn danger sm" type="button" data-pt-statut="rejetee" data-id="${esc(p.id)}">Rejeter</button> <button class="btn primary sm" type="button" data-pt-statut="validee" data-id="${esc(p.id)}">Valider</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : '';
+  const lignesTot = [...tot.entries()].sort((a, b) => ouvName(a[0]).localeCompare(ouvName(b[0])));
+  const blocTot = lignesTot.length ? `<h3 style="margin:18px 0 8px">Total de la période</h3><div class="tscroll"><table class="grid"><thead><tr><th>Intervenant</th><th class="num">Jours</th><th class="num">Heures validées</th><th class="num">En attente</th><th class="num">Oublis</th></tr></thead><tbody>
+    ${lignesTot.map(([id, t]) => `<tr><td>${esc(ouvName(id))}</td><td class="num">${t.jours.size}</td><td class="num"><b>${dureeTxt(t.min)}</b></td><td class="num">${t.attente ? dureeTxt(t.attente) : ''}</td><td class="num">${t.oublis ? `<span class="pill p-bad">${t.oublis}</span>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : '';
+  const blocJours = sessions.length ? `<h3 style="margin:18px 0 8px">Détail par jour</h3><div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>Intervenant</th><th>Dépôt</th><th>Entrée</th><th>Sortie</th><th class="num">Durée</th><th>Remarque</th></tr></thead><tbody>
+    ${sessions.map(x => { const lieux = [...new Set([x.e, x.s].filter(Boolean).map(p => lieuName(p.lieu_id)))].join(' → ');
+      const rq = !x.e ? '<span class="pill p-bad">Entrée manquante</span>' : !x.s ? (x.jour === today ? '<span class="pill p-info">Sur place</span>' : '<span class="pill p-bad">Sortie oubliée</span>') : !x.valide ? '<span class="pill p-warn">À valider</span>' : '';
+      return `<tr><td>${esc(fmtDate(x.jour))}</td><td>${esc(ouvName(x.ouvrier_id))}</td><td>${esc(lieux)}</td><td>${ptCase(x.e)}</td><td>${ptCase(x.s)}</td><td class="num">${dureeTxt(x.min)}</td><td>${rq}</td></tr>`; }).join('')}
+    </tbody></table></div>`
+    : `<div class="empty" style="margin-top:12px">Aucun pointage sur cette période.</div>`;
+  return `<div class="head"><h2>Pointages <span class="muted small">${sessions.length}</span></h2><div class="acts">${sessions.length ? '<button class="btn" type="button" id="ptExport">Exporter Excel</button>' : ''}${canWrite() && S.lieux.length ? '<button class="btn primary" type="button" data-pt-new>+ Pointage</button>' : ''}</div></div>
+  ${alertes ? `<div class="alertes">${alertes}</div>` : ''}
+  <div class="filters"><label>Du <input type="date" data-fp="du" value="${esc(f.du)}"></label><label>Au <input type="date" data-fp="au" value="${esc(f.au)}"></label>
+    <select data-fp="ouvrier" aria-label="Intervenant"><option value="">Tous les intervenants</option>${opt(S.ouvriers, 'id', 'nom', f.ouvrier)}</select>
+    <select data-fp="lieu" aria-label="Dépôt"><option value="">Tous les dépôts</option>${opt(S.lieux, 'id', 'nom', f.lieu)}</select></div>
+  ${blocAValider}${blocTot}${blocJours}
+  ${viewDepotsPointage()}
+  <p class="muted small" style="margin-top:14px">Les intervenants pointent dans لاكيس (bouton ⏱️) en scannant le QR code collé à l’entrée du dépôt. L’application envoie aussi la position du téléphone : un pointage loin du dépôt, sans GPS ou envoyé longtemps après (hors réseau) arrive « à valider ». Entrée ou sortie est choisi automatiquement ; une heure se corrige en cliquant dessus. Un scan fait par erreur peut être annulé par l’intervenant pendant 10 minutes.</p>`;
+}
+function viewDepotsPointage(){
+  if(!S.lieux.length) return '';
+  const RAYONS = [50, 100, 150, 200, 300, 500, 1000];
+  return `<h3 style="margin:24px 0 8px">Dépôts</h3><div class="tscroll"><table class="grid"><thead><tr><th>Dépôt</th><th>Pointage</th><th>Position</th><th>Rayon accepté</th><th></th></tr></thead><tbody>
+    ${S.lieux.map(l => { const c = S.ptLieux.find(x => x.lieu_id === l.id);
+      return `<tr><td><b>${esc(l.nom)}</b></td>
+      <td>${!c ? '<span class="muted">Fermé</span>' : c.actif ? '<span class="pill p-ok">Ouvert</span>' : '<span class="pill p-warn">Suspendu</span>'}</td>
+      <td>${c && c.lat != null ? `<a href="https://www.google.com/maps?q=${c.lat},${c.lng}" target="_blank" rel="noopener">Sur la carte</a> <span class="muted small">${c.position_le ? 'fixée le ' + esc(dateHeure(c.position_le)) : ''}</span>` : c ? '<span class="pill p-warn">À fixer sur place</span>' : '—'}</td>
+      <td>${c ? (isSuper() ? `<select data-pt-rayon="${esc(l.id)}">${RAYONS.map(r => `<option value="${r}" ${r === c.rayon_m ? 'selected' : ''}>${r} m</option>`).join('')}${RAYONS.includes(c.rayon_m) ? '' : `<option selected value="${c.rayon_m}">${c.rayon_m} m</option>`}</select>` : c.rayon_m + ' m') : '—'}</td>
+      <td style="white-space:nowrap">${!c ? (isSuper() ? `<button class="btn sm primary" type="button" data-pt-lieu="ouvrir" data-id="${esc(l.id)}">Ouvrir au pointage</button>` : '')
+        : `${isSuper() ? `<button class="btn sm" type="button" data-pt-lieu="position" data-id="${esc(l.id)}" title="À faire depuis un téléphone, debout dans le dépôt">📍 Fixer la position ici</button> ` : ''}${canWrite() ? `<button class="btn sm" type="button" data-pt-lieu="qr" data-id="${esc(l.id)}">🖨️ QR code</button> ` : ''}${isSuper() ? `<button class="btn sm" type="button" data-pt-lieu="nouveau_qr" data-id="${esc(l.id)}" title="L’ancien QR code ne marchera plus">↻ Nouveau QR</button> <button class="btn sm" type="button" data-pt-lieu="${c.actif ? 'suspendre' : 'reprendre'}" data-id="${esc(l.id)}">${c.actif ? 'Suspendre' : 'Reprendre'}</button>` : ''}`}</td></tr>`; }).join('')}
+    </tbody></table></div><p class="muted small">Pour fixer la position, ouvre la caisse sur un téléphone en étant dans le dépôt et appuie sur « 📍 Fixer la position ici ». « ↻ Nouveau QR » rend l’ancien QR inutilisable (par exemple s’il a été photographié et partagé) : il faut alors imprimer et coller le nouveau.</p>`;
+}
+
+// Clics de l'onglet Pointages (renvoie true si le clic a été traité).
+function clicPointages(t){
+  if(t.closest('#ptExport')){ exporterPointages(t.closest('#ptExport')); return true; }
+  if(t.closest('[data-pt-new]')){ ouvrirPointage(null); return true; }
+  const ed = t.closest('[data-pt-edit]'); if(ed){ ouvrirPointage(ed.dataset.ptEdit); return true; }
+  const st = t.closest('[data-pt-statut]');
+  if(st){ st.disabled = true; run(S.sb.from('caisse_pointages').update({statut:st.dataset.ptStatut}).eq('id', st.dataset.id), st.dataset.ptStatut === 'validee' ? 'Pointage validé.' : 'Pointage rejeté.'); return true; }
+  const lb = t.closest('[data-pt-lieu]');
+  if(lb){ actionDepot(lb, lb.dataset.ptLieu, lb.dataset.id); return true; }
+  return false;
+}
+function changePointages(t){
+  if(t.dataset.fp !== undefined){
+    S.fp[t.dataset.fp] = t.value;
+    if(t.dataset.fp === 'du' || t.dataset.fp === 'au'){ chargerPointages().then(render, e => setSync(friendly(e), true)); return true; }
+    render(); const again = $('#view').querySelector(`[data-fp="${t.dataset.fp}"]`); if(again) again.focus(); return true;
+  }
+  if(t.dataset.ptRayon){ run(S.sb.from('caisse_pointage_lieux').update({rayon_m:Number(t.value)}).eq('lieu_id', t.dataset.ptRayon), 'Rayon modifié.'); return true; }
+  return false;
+}
+async function actionDepot(btn, act, id){
+  const nom = lieuName(id), c = S.ptLieux.find(x => x.lieu_id === id);
+  if(act === 'ouvrir'){ btn.disabled = true; await run(S.sb.from('caisse_pointage_lieux').insert({lieu_id:id}), `${nom} est ouvert au pointage. Fixe sa position sur place, puis imprime son QR code.`); return; }
+  if(act === 'suspendre' || act === 'reprendre'){
+    if(act === 'suspendre' && !confirm(`Suspendre le pointage à ${nom} ? Son QR code ne sera plus accepté jusqu’à la reprise.`)) return;
+    btn.disabled = true; await run(S.sb.from('caisse_pointage_lieux').update({actif:act === 'reprendre'}).eq('lieu_id', id), act === 'reprendre' ? 'Pointage repris.' : 'Pointage suspendu.'); return;
+  }
+  if(act === 'nouveau_qr'){
+    if(!confirm(`Créer un nouveau QR code pour ${nom} ? L’ancien ne marchera plus : il faudra imprimer et coller le nouveau.`)) return;
+    btn.disabled = true;
+    if(await run(S.sb.from('caisse_pointage_lieux').update({qr_version:(c ? c.qr_version : 1) + 1}).eq('lieu_id', id), 'Nouveau QR code créé : imprime-le.')) imprimerQrDepot(id);
+    return;
+  }
+  if(act === 'qr'){ imprimerQrDepot(id); return; }
+  if(act === 'position'){
+    if(!navigator.geolocation){ setSync('Ce navigateur ne donne pas la position.', true); return; }
+    btn.disabled = true; setSync('📍 Recherche de la position…');
+    navigator.geolocation.getCurrentPosition(async p => {
+      const acc = Math.round(p.coords.accuracy || 0);
+      if(acc > 80 && !confirm(`La position est imprécise (± ${acc} m). L’enregistrer quand même ? Sinon, sors à découvert ou active le GPS du téléphone, puis recommence.`)){ btn.disabled = false; setSync(''); return; }
+      if(c && c.lat != null && !confirm(`Remplacer la position enregistrée de ${nom} par celle-ci (± ${acc} m) ?`)){ btn.disabled = false; setSync(''); return; }
+      await run(S.sb.from('caisse_pointage_lieux').update({lat:p.coords.latitude, lng:p.coords.longitude, position_le:new Date().toISOString(), position_par:$('#whoEmail').textContent || null}).eq('lieu_id', id), `Position de ${nom} enregistrée (± ${acc} m).`);
+    }, e => { btn.disabled = false; setSync(e && e.code === 1 ? 'Position refusée : autorise la localisation pour ce site dans le navigateur.' : 'Position introuvable : active le GPS et recommence.', true); },
+    {enableHighAccuracy:true, timeout:20000, maximumAge:0});
+  }
+}
+// QR code à imprimer et à coller à l'entrée du dépôt (contenu signé par le serveur).
+async function imprimerQrDepot(id){
+  const w = window.open('', '_blank');
+  if(!w){ setSync('La fenêtre d’impression a été bloquée : autorise les fenêtres pour ce site.', true); return; }
+  w.document.write('<p style="font:16px system-ui;padding:20px">Préparation du QR code…</p>');
+  let r;
+  try {
+    const cfg = window.APP_CONFIG || {}, {data:{session}} = await S.sb.auth.getSession();
+    const res = await fetch(cfg.supabaseUrl + '/functions/v1/caisse-app?action=qr_depot', {method:'POST',
+      headers:{Authorization:'Bearer ' + (session ? session.access_token : ''), apikey:cfg.supabaseKey, 'Content-Type':'application/json'}, body:JSON.stringify({lieu_id:id})});
+    r = await res.json().catch(() => ({erreur:'serveur'}));
+  } catch(e){ r = {erreur:'reseau'}; }
+  if(!r.ok){ w.close(); setSync('QR code indisponible : ' + ({reseau:'pas de connexion.', interdit:'ton accès ne le permet pas.', session:'session expirée, recharge la page.'}[r.erreur] || 'réessaie.'), true); return; }
+  let img;
+  try { const qrcode = await loadQr(); const qr = qrcode(0, 'M'); qr.addData(r.contenu); qr.make(); img = qr.createImgTag(12, 24); }
+  catch(e){ w.close(); setSync('Le générateur de QR code n’a pas pu être chargé. Vérifie ta connexion.', true); return; }
+  w.document.open();
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>QR pointage · ${esc(r.nom)}</title>
+    <style>@page{size:A4;margin:14mm}body{font-family:system-ui,"Segoe UI",sans-serif;text-align:center;color:#1C2321;margin:0}
+    h1{font-size:42px;margin:10px 0 4px}.ar{font-size:34px;font-weight:800;margin:6px 0;direction:rtl}.fr{font-size:20px;color:#444;margin:0 0 16px}
+    .qr{width:150mm;max-width:90vw;margin:0 auto}.qr img{width:100%;height:auto;display:block;image-rendering:pixelated}.pied{font-size:12px;color:#888;margin-top:12px}
+    button{font-size:18px;padding:10px 22px;margin:16px;border-radius:10px;border:1px solid #0F6B66;background:#0F6B66;color:#fff;cursor:pointer}@media print{button{display:none}}</style></head>
+    <body><h1>⏱️ ${esc(r.nom)}</h1><p class="ar">صوّر هاد الكود ف لاكيس ملي تدخل وملي تخرج</p>
+    <p class="fr">Pointage : scanne ce code dans l’application لاكيس en arrivant et en partant.</p>
+    <div class="qr">${img}</div><p class="pied">Clic Event · dépôt ${esc(r.nom)} · QR n° ${esc(String(r.version))}</p>
+    <button onclick="print()">Imprimer</button></body></html>`);
+  w.document.close();
+}
+// Ajout (bureau) ou correction d'un pointage.
+function ouvrirPointage(id){
+  const cur = id ? (S.pointages.find(p => p.id === id) || S.ptAValider.find(p => p.id === id)) : null;
+  if(id && !cur) return;
+  const editable = canWrite(), dis = editable ? '' : 'disabled';
+  const parts = cur ? Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Casablanca', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'})
+    .formatToParts(new Date(cur.pointe_le)).map(x => [x.type, x.value])) : null;
+  const date = cur ? `${parts.year}-${parts.month}-${parts.day}` : todayISO(), heure = cur ? `${parts.hour}:${parts.minute}` : '';
+  const ouvs = S.ouvriers.filter(o => o.actif || (cur && o.id === cur.ouvrier_id));
+  const lieuDef = cur ? cur.lieu_id : (S.fp.lieu || (S.ptLieux.find(c => c.actif) || {}).lieu_id || (S.lieux[0] || {}).id);
+  const STAT = {validee:'Validé', a_valider:'À valider', rejetee:'Rejeté'};
+  form.innerHTML = `<h3>${cur ? 'Pointage' : 'Nouveau pointage'}</h3>
+    <label class="f"><span>Intervenant</span><select name="ouvrier_id" required ${dis}><option value="">—</option>${ouvs.map(o => `<option value="${esc(o.id)}" ${cur ? (o.id === cur.ouvrier_id ? 'selected' : '') : (o.id === S.fp.ouvrier ? 'selected' : '')}>${esc(o.nom)}</option>`).join('')}</select></label>
+    <label class="f"><span>Dépôt</span><select name="lieu_id" required ${dis}>${S.lieux.map(l => `<option value="${esc(l.id)}" ${l.id === lieuDef ? 'selected' : ''}>${esc(l.nom)}</option>`).join('')}</select></label>
+    <div class="seg" role="radiogroup" aria-label="Sens">${Object.entries(PT_SENS).map(([k, l]) => `<label><input type="radio" name="sens" value="${k}" ${(cur ? cur.sens : 'entree') === k ? 'checked' : ''} ${dis}>${l}</label>`).join('')}</div>
+    <div class="frow"><label class="f"><span>Date</span><input type="date" name="date" required max="${esc(todayISO())}" value="${esc(date)}" ${dis}></label>
+      <label class="f"><span>Heure</span><input type="time" name="heure" required value="${esc(heure)}" ${dis}></label></div>
+    ${cur ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STAT).map(([k, l]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <p class="muted small" style="margin:0">${cur.source === 'app' ? `Scanné dans لاكيس, reçu le ${esc(dateHeure(cur.recu_le))}` + (cur.distance_m != null ? ` · ${cur.distance_m} m du dépôt${cur.precision_m ? ' (GPS ± ' + Math.round(cur.precision_m) + ' m)' : ''}` : ' · sans position') + (cur.motif ? ` · ${esc(PT_MOTIF[cur.motif] || '')}` : '') + '.' : `Saisi dans la caisse${cur.created_by ? ' par ' + esc(personName(cur.created_by) || '—') : ''}.`}${cur.validee_par ? ` Validé par ${esc(personName(cur.validee_par) || '—')}.` : ''}</p>` : '<p class="muted small" style="margin:0">Pour un oubli ou un téléphone en panne : le pointage saisi ici est validé directement.</p>'}
+    <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur ? cur.note || '' : '')}</textarea></label>
+    <p class="err" id="dlgErr" role="alert"></p>
+    <div class="dacts">${cur && isSuper() ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
+  form.oninput = null; form.onchange = null; form.onclick = null;
+  $('#dlgCancel').onclick = () => dlg.close();
+  if($('#dlgDel')) $('#dlgDel').onclick = async () => {
+    if(!confirm('Supprimer ce pointage ? (La suppression reste dans le journal.)')) return;
+    const r = await S.sb.from('caisse_pointages').delete().eq('id', cur.id);
+    if(r.error){ $('#dlgErr').textContent = friendly(r.error); return; }
+    dlg.close(); await refresh(); setSync('Pointage supprimé.');
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = $('#dlgErr'), d = form.date.value, h = form.heure.value;
+    if(!form.ouvrier_id.value){ err.textContent = 'Choisis l’intervenant.'; return; }
+    if(!d || !h){ err.textContent = 'Indique la date et l’heure.'; return; }
+    const pointe = isoMaroc(d, h);
+    if(Date.parse(pointe) > Date.now() + 5 * 60000){ err.textContent = 'L’heure est dans le futur.'; return; }
+    const row = {ouvrier_id:form.ouvrier_id.value, lieu_id:form.lieu_id.value, sens:form.sens.value, pointe_le:pointe, jour:d, note:form.note.value.trim() || null};
+    if(cur) row.statut = form.statut.value;
+    $('#dlgSave').disabled = true;
+    const r = cur ? await S.sb.from('caisse_pointages').update(row).eq('id', cur.id)
+      : await S.sb.from('caisse_pointages').insert({...row, source:'saisie', statut:'validee'});
+    $('#dlgSave').disabled = false;
+    if(r.error){ err.textContent = friendly(r.error); return; }
+    dlg.close(); await refresh(); setSync(cur ? 'Pointage modifié.' : 'Pointage ajouté.');
+  };
+  if(!dlg.open) dlg.showModal();
+}
+async function exporterPointages(btn){
+  btn.disabled = true;
+  try {
+    const X = await loadXlsx();
+    const rows = sessionsPointage(pointagesFiltres()).map(x => ({
+      Date:fmtDate(x.jour), Intervenant:ouvName(x.ouvrier_id),
+      'Dépôt':[...new Set([x.e, x.s].filter(Boolean).map(p => lieuName(p.lieu_id)))].join(' → '),
+      'Entrée':x.e ? hMaroc(x.e.pointe_le) : '', 'Sortie':x.s ? hMaroc(x.s.pointe_le) : '',
+      'Durée (h)':x.min != null ? Math.round(x.min / 60 * 100) / 100 : '',
+      'Statut':!x.e ? 'Entrée manquante' : !x.s ? 'Sortie manquante' : x.valide ? 'Validé' : 'À valider',
+    }));
+    const ws = X.utils.json_to_sheet(rows), wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, 'Pointages');
+    X.writeFile(wb, `pointages-${S.fp.du || 'debut'}-${S.fp.au || todayISO()}.xlsx`);
+    setSync(`Export Excel téléchargé : ${rows.length} ligne${rows.length > 1 ? 's' : ''}.`);
+  } catch(e){ setSync('L’export Excel n’a pas pu être préparé. Vérifie ta connexion puis recommence.', true); }
+  btn.disabled = false;
+}
+
 /* ---------- connexion ---------- */
 function showAuth(html){ $('#app').hidden = true; document.body.classList.add('authmode'); const a = $('#auth'); a.hidden = false; a.innerHTML = html; }
 /* Menu « Mon compte » sur téléphone (le bloc compte du menu latéral n'y est pas visible) */
@@ -2492,6 +2756,8 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_messages'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_arretes'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_recettes'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'caisse_pointages'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'caisse_pointage_lieux'}, scheduleReload)
     .subscribe();
 })();
 })();

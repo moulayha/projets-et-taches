@@ -5,11 +5,15 @@
 // et affiche les notifications envoyées par le serveur.
 importScripts('app-file.js');
 
-const CACHE = 'caisse-app-v11';
+const CACHE = 'caisse-app-v12';
 const FICHIERS = ['app.html', 'app.webmanifest', 'app-icone-192.png', 'app-icone-512.png', 'config.js', 'app-file.js', 'acces.js'];
 
+// Lecteur de QR code du pointage pour les téléphones sans lecteur intégré (iPhone) : gardé pour marcher hors réseau.
+const JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS).then(() => c.add(new Request(JSQR, { mode: 'cors' })).catch(() => {})))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -21,6 +25,13 @@ self.addEventListener('activate', (e) => {
 // Réseau d'abord (pour avoir la dernière version), le cache si le réseau ne répond pas.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (e.request.method === 'GET' && url.href === JSQR) {
+    e.respondWith(caches.match(JSQR).then((r) => r || fetch(e.request).then((n) => {
+      if (n.ok) { const copie = n.clone(); caches.open(CACHE).then((c) => c.put(JSQR, copie)); }
+      return n;
+    })));
+    return;
+  }
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   const nom = url.pathname.split('/').pop() || '';
   if (!FICHIERS.includes(nom)) return;

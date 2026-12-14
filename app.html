@@ -142,6 +142,21 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
 .bilan .r:last-child{border-bottom:0;font-weight:800;font-size:22px}
 .bilan .plus{color:var(--ok)} .bilan .moins{color:var(--bad)}
 
+/* pointage dans les dépôts */
+.pointer{display:flex;align-items:center;gap:14px;width:100%;border-radius:22px;padding:14px 18px;margin-bottom:12px;text-align:start;color:#fff;background:#22663A;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.pointer.dedans{background:#954610}
+.pointer .e{font-size:44px;line-height:1}
+.pointer .t{flex:1;min-width:0}
+.pointer .t b{display:block;font-size:24px;font-weight:800}
+.pointer .t span{font-size:15px;opacity:.92}
+.scan{position:relative;width:100%;aspect-ratio:3/4;max-height:62vh;border-radius:22px;overflow:hidden;background:#000}
+.scan video{width:100%;height:100%;object-fit:cover;display:block}
+.scan .cadre{position:absolute;inset:18% 14%;border:4px solid rgba(255,255,255,.9);border-radius:20px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.scan .info{position:absolute;inset-inline:0;bottom:10px;text-align:center;color:#fff;font-size:16px;font-weight:700;text-shadow:0 1px 3px #000}
+.pt-ok{font-size:90px;text-align:center;margin-top:10px}
+.pt-h{font-size:56px;font-weight:800;text-align:center;line-height:1.1}
+.pt-a{background:var(--warn-bg);color:var(--warn);border:2px solid #E9B98F;border-radius:16px;padding:12px 14px;font-size:17px;font-weight:700;text-align:center}
+
 .message{position:fixed;inset-inline:14px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;background:#1C2321;color:#fff;border-radius:16px;padding:14px 16px;font-size:18px;text-align:center}
 .erreur{text-align:center;padding:40px 20px}
 .erreur .e{font-size:80px}
@@ -160,6 +175,7 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
   </section>
   <div class="reseau" id="reseau" role="status" hidden></div>
   <div class="notif" id="notif" hidden><span>🔔 بغيتي نعلموك ملي توصل بالفلوس ولا يترفض شي مصروف؟</span><button type="button" id="pushBtn">فعّل</button></div>
+  <button class="pointer" id="btnPointer" type="button" hidden><span class="e" id="pointerE">⏱️</span><span class="t"><b id="pointerT">دخول</b><span id="pointerS"></span></span><span style="font-size:30px">📷</span></button>
   <button class="lien" id="btnReleve" type="button"><span style="font-size:24px">📅</span>الحساب ديال الشهر<span class="c">شوف ◀</span></button>
   <div id="aConfirmer"></div>
   <button class="projet" id="projetBtn" type="button">
@@ -282,6 +298,24 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
   <button class="grand-btn rouge" type="button" id="annulerOk">❌ غلط، لغيها</button>
 </div></div>
 
+<!-- Pointage : scanner le QR du dépôt -->
+<div class="plein" id="pScan" hidden><div class="ecran">
+  <div class="titre">📷 صوّر الكود ديال الديبو</div>
+  <div class="scan"><video id="scanVideo" playsinline muted autoplay></video><div class="cadre"></div><div class="info" id="scanInfo"></div></div>
+  <button class="grand-btn gris" type="button" id="scanFermer">✖ رجوع</button>
+</div></div>
+
+<!-- Pointage enregistré -->
+<div class="plein" id="pPointage" hidden><div class="ecran">
+  <div class="pt-ok" id="ptE">✅</div>
+  <div class="titre" id="ptT"></div>
+  <div class="pt-h num" id="ptH"></div>
+  <div class="sous" id="ptL" dir="auto"></div>
+  <div class="pt-a" id="ptA" hidden></div>
+  <button class="grand-btn vert" type="button" data-fermer>👍 مزيان</button>
+  <button class="grand-btn rouge" type="button" id="ptAnnuler" hidden>❌ غلط، لغيها</button>
+</div></div>
+
 <!-- Relevé du mois -->
 <div class="plein" id="pReleve" hidden><div class="ecran">
   <div class="titre">📅 الحساب ديال الشهر</div>
@@ -348,7 +382,10 @@ function erreurReseau(e){
   message(e.message === 'reseau' ? '📶 ماكاينش الريزو. عاود من بعد.' : '⚠️ وقع مشكل. عاود.');
 }
 
-function montrer(id){ document.querySelectorAll('.plein').forEach(p => { p.hidden = p.id !== id; }); }
+function montrer(id){
+  if(id !== 'pScan' && typeof arreterScan === 'function') arreterScan();
+  document.querySelectorAll('.plein').forEach(p => { p.hidden = p.id !== id; });
+}
 function fermer(){ montrer(null); }
 document.addEventListener('click', e => { if(e.target.closest('[data-fermer]')) fermer(); });
 
@@ -385,6 +422,7 @@ async function charger(){
   $('#btnCommande').hidden = !d.factures;
   afficherProjet();
   afficherAConfirmer();
+  afficherPointage();
   afficherHisto();
   majReseau();
   majNotif();
@@ -430,7 +468,8 @@ async function viderFile(){
 }
 const ETIQ = {vocal:'🎤 أوديو', photo:'📷 تصويرة', texte:'✍️ ', facture:'🧾 فاتورة'};
 function ligneFile(it){
-  const quoi = it.action === 'transferer' ? `💸 عطيتي ل${esc(it.nom || '')}`
+  const quoi = it.action === 'pointer' ? `⏱️ بوانتاج · <span class="num">${esc(it.nom || '')}</span>`
+    : it.action === 'transferer' ? `💸 عطيتي ل${esc(it.nom || '')}`
     : it.action === 'commande' ? `📝 بون كوموند · ${esc(it.nom || '')}`
     : it.action === 'facture' ? ETIQ.facture + ' ' + (MODE_AR[it.champs.mode] || '')
     : it.champs.type === 'texte' ? ETIQ.texte + esc(String(it.champs.texte || '').slice(0, 30)) : ETIQ[it.champs.type] || '';
@@ -802,6 +841,158 @@ $('#stopVocal').onclick = () => {
     envoyer('vocal', {fichier:[blob, 'vocal.' + (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm')]});
   };
   r.stop();
+};
+
+// ---------- pointage dans les dépôts : scanner le QR code collé à l'entrée du dépôt
+// Le serveur décide entrée ou sortie ; la position GPS est envoyée avec le scan. Sans réseau,
+// le pointage est gardé avec l'heure du scan et part tout seul quand le réseau revient.
+const MOTIF_AR = {
+  loin:'📍 كنتي بعيد على الديبو. البيرو غادي يتأكد.',
+  sans_gps:'📍 ما لقيناش البلاصة ديالك. البيرو غادي يتأكد.',
+  hors_reseau:'📶 تصيفط من بعد. البيرو غادي يتأكد من الساعة.',
+  lieu_sans_position:'⏳ البيرو غادي يتأكد.',
+};
+function afficherPointage(){
+  const p = S.moi && S.moi.pointage, b = $('#btnPointer');
+  b.hidden = !p;
+  if(!p) return;
+  const j = p.aujourdhui || [], dernier = j[j.length - 1];
+  const enAttente = S.file.filter(it => it.action === 'pointer').length;
+  const dedans = dernier && dernier.sens === 'entree';
+  b.classList.toggle('dedans', !!dedans);
+  $('#pointerE').textContent = dedans ? '🚪' : '⏱️';
+  $('#pointerT').textContent = dedans ? 'خروج' : 'دخول';
+  $('#pointerS').innerHTML = (dernier
+    ? (dedans ? 'دخلتي ' : 'خرجتي ') + `<span class="num">${esc(dernier.heure)}</span> · <span dir="auto">${esc(dernier.lieu)}</span>`
+    : 'ما بوانطيتيش اليوم')
+    + (enAttente ? ' · 📶 كيتسنى الريزو' : '');
+}
+
+let scan = null;   // {flux, stop, gps:Promise}
+function arreterScan(){
+  if(!scan) return;
+  scan.stop = true;
+  if(scan.flux) scan.flux.getTracks().forEach(t => t.stop());
+  const v = $('#scanVideo'); if(v) v.srcObject = null;
+  scan = null;
+}
+// Position du téléphone (ou null si refusée, introuvable ou trop lente).
+function position(){
+  return new Promise(ok => {
+    if(!navigator.geolocation) return ok(null);
+    let fini = false;
+    const fin = v => { if(!fini){ fini = true; ok(v); } };
+    setTimeout(() => fin(null), 15000);
+    navigator.geolocation.getCurrentPosition(
+      p => fin({lat:p.coords.latitude, lng:p.coords.longitude, precision:Math.round(p.coords.accuracy || 0)}),
+      () => fin(null), {enableHighAccuracy:true, timeout:14000, maximumAge:20000});
+  });
+}
+// Lecteur de QR : celui du téléphone (Android) ou, sinon, jsQR chargé une fois (gardé hors réseau par app-sw.js).
+const JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+let jsqrP = null;
+const chargerJsQR = () => jsqrP || (jsqrP = new Promise((ok, ko) => {
+  if(window.jsQR) return ok(window.jsQR);
+  const s = document.createElement('script'); s.src = JSQR; s.crossOrigin = 'anonymous';
+  s.onload = () => window.jsQR ? ok(window.jsQR) : ko(new Error('jsqr'));
+  s.onerror = () => { jsqrP = null; ko(new Error('jsqr')); };
+  document.head.appendChild(s);
+}));
+async function lecteurQR(){
+  if('BarcodeDetector' in window){
+    try {
+      const formats = await BarcodeDetector.getSupportedFormats();
+      if(formats.includes('qr_code')){
+        const d = new BarcodeDetector({formats:['qr_code']});
+        return async v => { const r = await d.detect(v); return r.length ? r[0].rawValue : null; };
+      }
+    } catch(e){ /* jsQR */ }
+  }
+  const jsQR = await chargerJsQR();
+  const c = document.createElement('canvas'), ctx = c.getContext('2d', {willReadFrequently:true});
+  return async v => {
+    const w = v.videoWidth, h = v.videoHeight; if(!w || !h) return null;
+    const r = Math.min(1, 720 / Math.max(w, h));
+    c.width = Math.round(w * r); c.height = Math.round(h * r);
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    const res = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, {inversionAttempts:'attemptBoth'});
+    return res ? res.data : null;
+  };
+}
+
+$('#btnPointer').onclick = async () => {
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ message('⚠️ هاد التيليفون ما كيسمحش بالكاميرا هنا.', 5000); return; }
+  arreterScan();
+  const s = scan = {flux:null, stop:false, gps:position()};
+  $('#scanInfo').textContent = '';
+  montrer('pScan');
+  let lire;
+  try {
+    [s.flux, lire] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false}),
+      lecteurQR(),
+    ]);
+  } catch(e){
+    if(s.flux) s.flux.getTracks().forEach(t => t.stop());
+    if(scan === s) scan = null;
+    fermer();
+    message(e && e.message === 'jsqr' ? '📶 ماكاينش الريزو باش يخدم السكانير. عاود ملي يرجع الريزو.' : '📷 خاصك تسمح للكاميرا باش تصوّر الكود.', 6000);
+    return;
+  }
+  if(s.stop){ s.flux.getTracks().forEach(t => t.stop()); return; }
+  const v = $('#scanVideo'); v.srcObject = s.flux;
+  try { await v.play(); } catch(e){}
+  let mauvais = 0;
+  while(!s.stop){
+    await new Promise(r => setTimeout(r, 150));
+    if(s.stop) return;
+    let txt = null;
+    try { txt = await lire(v); } catch(e){ txt = null; }
+    if(!txt) continue;
+    if(!/^LAKIS-P1\./i.test(txt.trim())){
+      if(Date.now() - mauvais > 2500){ mauvais = Date.now(); $('#scanInfo').textContent = '❌ هادا ماشي الكود ديال الديبو'; }
+      continue;
+    }
+    if(navigator.vibrate) navigator.vibrate(120);
+    const gps = s.gps;
+    arreterScan();
+    return pointer(txt.trim(), gps);
+  }
+};
+$('#scanFermer').onclick = () => fermer();
+
+async function pointer(qr, gpsP){
+  const quand = new Date();
+  montrer('pAttente');
+  const gps = await gpsP;
+  const it = {cle:nouvelleCle(), action:'pointer', t:Date.now(), jour:jourMaroc(),
+    nom:new Intl.DateTimeFormat('fr-FR', {timeZone:'Africa/Casablanca', hour:'2-digit', minute:'2-digit', hour12:false}).format(quand),
+    champs:{qr, pointe_le:quand.toISOString(), ...(gps || {})}};
+  if(navigator.onLine === false) return garder(it).then(afficherPointage);
+  let r;
+  try { r = await api('pointer', {...it.champs, cle:it.cle, cree_le:it.jour}, 30000); }
+  catch(e){ if(e.message === 'reseau') return garder(it).then(afficherPointage); fermer(); erreurReseau(e); return; }
+  if(r.erreur || !r.ok){ fermer(); message(r.erreur === 'qr' ? '❌ هاد الكود ما خدامش. سول البيرو.' : '⚠️ وقع مشكل. عاود.', 6000); return; }
+  montrerPointage(r);
+}
+function montrerPointage(r){
+  S.dernierPointage = r;
+  const entree = r.sens === 'entree';
+  $('#ptE').textContent = r.statut === 'a_valider' ? '⏳' : entree ? '✅' : '👋';
+  $('#ptT').textContent = r.deja ? (entree ? 'الدخول ديجا مسجل' : 'الخروج ديجا مسجل') : (entree ? 'تسجل الدخول' : 'تسجل الخروج');
+  $('#ptH').textContent = r.heure || '';
+  $('#ptL').textContent = r.lieu ? '🏭 ' + r.lieu : '';
+  $('#ptA').hidden = r.statut !== 'a_valider';
+  $('#ptA').textContent = MOTIF_AR[r.motif] || '⏳ البيرو غادي يتأكد.';
+  $('#ptAnnuler').hidden = !r.annulable;
+  montrer('pPointage');
+  charger();
+}
+$('#ptAnnuler').onclick = async () => {
+  const r = S.dernierPointage; if(!r) return fermer();
+  if(!confirm('نلغيو هاد البوانتاج؟')) return;
+  try { const x = await api('annuler_pointage', {id:r.id}); fermer(); message(x.ok ? '❌ تلغا' : '⚠️ ما بقاش ممكن تلغيه. سول البيرو.', 5000); charger(); }
+  catch(e){ erreurReseau(e); }
 };
 
 // ---------- relevé du mois : solde au début, ce qui est rentré, ce qui est sorti, solde à la fin
