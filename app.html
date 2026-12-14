@@ -143,8 +143,9 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;border:2px soli
 .bilan .plus{color:var(--ok)} .bilan .moins{color:var(--bad)}
 
 /* pointage dans les dépôts */
-.pointer{display:flex;align-items:center;gap:14px;width:100%;border-radius:22px;padding:14px 18px;margin-bottom:12px;text-align:start;color:#fff;background:#22663A;box-shadow:0 2px 0 rgba(0,0,0,.08)}
-.pointer.dedans{background:#954610}
+/* couleurs propres au pointage (jaune = entrée, anthracite = sortie), différentes des autres boutons */
+.pointer{display:flex;align-items:center;gap:14px;width:100%;border-radius:22px;padding:14px 18px;margin-bottom:12px;text-align:start;color:#1C2321;background:#F2B400;border:2px solid #D69E00;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.pointer.dedans{color:#fff;background:#2E3440;border-color:#2E3440}
 .pointer .e{font-size:44px;line-height:1}
 .pointer .t{flex:1;min-width:0}
 .pointer .t b{display:block;font-size:24px;font-weight:800}
