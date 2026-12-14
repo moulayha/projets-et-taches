@@ -435,6 +435,9 @@ body{margin:0}
 .pdlg-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .tycode{flex:0 1 130px !important;text-transform:uppercase}
 .refhint{font-size:12.5px;color:var(--muted);background:var(--accent-soft);border-radius:7px;padding:3px 8px;white-space:nowrap}
+button.refhint{border:0;font:inherit;font-size:12.5px;cursor:pointer}
+button.refhint:hover{background:color-mix(in srgb, var(--accent) 22%, var(--surface))}
+button.refhint:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .refhint b{color:color-mix(in srgb, var(--accent) 80%, var(--fg));font-weight:600}
 .tycnt{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
 .tycnt input{width:70px}
@@ -1813,7 +1816,7 @@ function renderPanel(){
     const cl = clientList().sort((a,b) => a.n.localeCompare(b.n, 'fr', {sensitivity:'base'}));
     props = `
       <label for="f-typo">Typologie</label><div><select id="f-typo">${opts([...TYPOS, ...(it.typologie && !TYPOS.some(t => t.c === it.typologie) ? [{c:it.typologie, d:'(supprimée)'}] : [])].map(t => ({v:t.c, l:`${t.c} · ${t.d}`})), it.typologie || '', '—')}</select></div>
-      <label for="f-code">Code projet</label><div class="inline"><input type="text" id="f-code" data-field="code" value="${esc(it.code||'')}" placeholder="ex. 2026-CONF-18" autocomplete="off">${!ro && S.draft && S.draft.id === id && S.draft.refPreview ? `<span class="refhint" title="Référence suggérée d’après la typologie et son compteur de l’année">Suggérée : <b class="mono">${esc(S.draft.refPreview)}</b></span>` : ''}</div>
+      <label for="f-code">Code projet</label><div class="inline"><input type="text" id="f-code" data-field="code" value="${esc(it.code||'')}" placeholder="ex. 2026-CONF-18" autocomplete="off">${!ro && S.draft && S.draft.id === id && S.draft.refPreview ? `<button type="button" class="refhint" data-usesugg="${esc(S.draft.refPreview)}" title="Clique pour copier ce code dans Code projet, s’il est vide">Suggérée : <b class="mono">${esc(S.draft.refPreview)}</b></button>` : ''}</div>
       <label for="f-client">Client</label><div class="inline"><input type="text" class="combo" id="f-client" list="dl-client" value="${esc(it.client||'')}" placeholder="${peut('projets.clients') ? 'Tape un client (nouveau = créé)' : 'Tape un client…'}" autocomplete="off">
         <datalist id="dl-client">${cl.map(c => `<option value="${esc(c.n)}"></option>`).join('')}</datalist></div>
       <span class="lab">État d’avancement</span><div class="ea-bar">${stepBar(PSTAT, it.status, etatRo)}</div>
@@ -3096,6 +3099,8 @@ panel.addEventListener('click', async e => {
   if(!S.open) return;
   const ptb = e.target.closest('[data-ptab]');
   if(ptb && S.open.kind === 'p'){ S.pTab = ptb.dataset.ptab; renderPanel(); const b = panel.querySelector(`[data-ptab="${S.pTab}"]`); if(b) b.focus(); return; }
+  const sug = e.target.closest('[data-usesugg]');
+  if(sug){ const c = panel.querySelector('#f-code'); if(c && !c.value.trim()){ c.value = sug.dataset.usesugg; c.dispatchEvent(new Event('change', {bubbles:true})); } if(c) c.focus(); return; }
   if(S.open.kind === 's'){ settingsClick(e); return; }
   if(S.open.kind === 'me'){ if(e.target.closest('[data-act="close"]')) closePanel(); return; }
   if(['ma','mc','md','mp','mn','mf'].includes(S.open.kind)){ mClick(e); return; }
