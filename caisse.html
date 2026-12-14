@@ -433,7 +433,18 @@ const chequesSansNumero = () => [
   ...S.depenses.filter(d => d.statut === 'validee' && d.payeur === 'direct' && d.mode === 'cheque' && !String(d.reference || '').trim()),
   ...S.paiements.filter(p => p.statut === 'validee' && p.mode === 'cheque' && !String(p.reference || '').trim()),
 ];
-const canWrite = () => S.level === 'super' || S.level === 'gestionnaire';
+// Droits du rôle (Paramètres > Rôles). Si la base n'a pas encore les rôles sur mesure, on les déduit de l'ancien niveau.
+const DROITS_NIVEAU = {
+  super: ['caisse.voir','caisse.saisir','caisse.valider','caisse.corriger','caisse.reglages','pointage.voir','pointage.valider','pointage.supprimer','pointage.depots'],
+  gestionnaire: ['caisse.voir','caisse.saisir','caisse.valider','pointage.voir','pointage.valider'],
+  lecture: ['caisse.voir','pointage.voir'],
+};
+const peut = a => S.droits ? Number(S.droits[a] || 0) > 0 : (DROITS_NIVEAU[S.level] || []).includes(a);
+const canWrite = () => peut('caisse.saisir');
+const canValider = () => peut('caisse.valider');
+const canCorriger = () => peut('caisse.corriger');
+const canReglages = () => peut('caisse.reglages');
+const canPt = a => peut('pointage.' + a);
 const isSuper = () => S.level === 'super';
 const MODES = {especes:'Espèces', cheque:'Chèque', virement:'Virement'};
 const LEVEL_LABEL = {super:'Super admin', gestionnaire:'Gestion caisse', lecture:'Lecture seule'};
@@ -527,9 +538,9 @@ async function loadAll(){
   const depuisH = new Date(Date.now() - 120 * 864e5).toISOString();
   S.empreintes = new Map((await q(sb.from('caisse_messages').select('id,media_hash').not('media_hash', 'is', null).gte('recu_le', depuisH)))
     .map(m => [m.id, m.media_hash]));
-  if(isSuper()){
-    S.acces = await q(sb.from('caisse_acces').select('*'));
-    S.users = await q(sb.from('app_users').select('id,role'));
+  if(canReglages()){
+    if(S.droits){ try { S.accesRoles = await q(sb.rpc('caisse_acces_liste')); } catch(e){ S.accesRoles = []; } S.acces = []; S.users = []; }
+    else { S.acces = await q(sb.from('caisse_acces').select('*')); S.users = await q(sb.from('app_users').select('id,role')); }
   }
 }
 let reloadTimer = null;
@@ -642,7 +653,7 @@ const rows = S.soldes.filter(s => s.actif || Number(s.avances) || Number(s.depen
     ${rows.map(s => `<tr class="row" data-ouvrier="${esc(s.ouvrier_id)}"><td>${esc(s.nom)}${s.actif ? '' : ' <span class="pill p-gray">inactif</span>'}</td><td class="num">${dh(s.avances)}</td><td class="num">${dh(s.depenses)}</td>
       <td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="num">${s.nb_a_valider ? `<span class="pill p-warn">${s.nb_a_valider}</span>` : ''}</td></tr>`).join('')}
   </tbody></table></div><p class="muted small">Un solde négatif veut dire que l’intervenant a avancé de son argent : la société le lui doit.</p>`
-  : `<div class="empty">Aucun intervenant pour le moment.${isSuper() ? ' Ajoute-les dans l’onglet <button class="linkbtn" type="button" data-goto="ouvriers">Intervenants</button>.' : ''}</div>`}`;
+  : `<div class="empty">Aucun intervenant pour le moment.${canReglages() ? ' Ajoute-les dans l’onglet <button class="linkbtn" type="button" data-goto="ouvriers">Intervenants</button>.' : ''}</div>`}`;
 }
 
 /* ---------- graphiques : coûts par mois, par catégorie ---------- */
@@ -729,9 +740,9 @@ function viewValider(){
   const trs = S.transferts.filter(t => t.statut === 'a_valider' && !S.enCours.has(t.id)).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   const fas = S.factures.filter(f => f.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   const cms = S.commandes.filter(c => c.statut === 'a_valider').sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
-  const head = `<div class="head"><h2>À valider <span class="muted small">${list.length + trs.length + fas.length + cms.length}</span></h2>${canWrite() && list.length > 1 ? '<div class="acts"><button class="btn ok" type="button" id="validAll">Valider toutes les dépenses complètes</button></div>' : ''}</div>`;
+  const head = `<div class="head"><h2>À valider <span class="muted small">${list.length + trs.length + fas.length + cms.length}</span></h2>${canValider() && list.length > 1 ? '<div class="acts"><button class="btn ok" type="button" id="validAll">Valider toutes les dépenses complètes</button></div>' : ''}</div>`;
   if(!list.length && !trs.length && !fas.length && !cms.length) return head + '<div class="empty">Rien à valider. Les dépenses, factures, bons de commande et transferts envoyés depuis l’application des intervenants arriveront ici.</div>';
-  const ro = canWrite() ? '' : 'disabled';
+  const ro = canValider() ? '' : 'disabled';
   // Factures fournisseurs envoyées depuis لاكيس : à la validation, la facture et son paiement sont enregistrés,
   // et le fournisseur est créé s'il n'existe pas encore.
   const faHtml = fas.length ? `<h3 style="margin:4px 0 10px">Factures fournisseurs <span class="muted small">${fas.length}</span></h3><div class="cards" style="margin-bottom:22px">` + fas.map(f => {
@@ -752,13 +763,13 @@ function viewValider(){
         <label>Catégorie<select data-k="categorie_id" ${ro}>${catOptions(f.categorie_id)}</select></label>
         <label>Payée par<select data-k="mode" ${ro}>${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${f.mode_demande === k ? 'selected' : ''}>${l}${k === 'especes' ? ' (par l’intervenant)' : ''}</option>`).join('')}<option value="non_payee" ${f.mode_demande === 'non_payee' ? 'selected' : ''}>Pas encore payée (reste à payer)</option></select></label>
       </div>
-      ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-faact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-faact="valider">Valider la facture</button></div>` : ''}
+      ${canValider() ? `<div class="vacts"><button class="btn danger sm" type="button" data-faact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-faact="valider">Valider la facture</button></div>` : ''}
     </article>`; }).join('') + '</div>' : '';
   // Transferts entre intervenants en attente : celui qui reçoit peut confirmer dans l'application, ou on valide ici.
   const trHtml = trs.length ? `<h3 style="margin:4px 0 10px">Transferts entre intervenants <span class="muted small">${trs.length}</span></h3><div class="cards" style="margin-bottom:22px">` + trs.map(t =>
     `<article class="vcard" data-tr="${esc(t.id)}"><div class="vtop"><strong>${esc(ouvName(t.de_ouvrier_id))} → ${esc(ouvName(t.vers_ouvrier_id))}</strong><span class="date muted">${fmtDate(t.date_op)}</span><span class="pill p-info">${t.source === 'app' ? 'Application' : 'Saisie'}</span></div>
       <div class="vmsg"><b>${dh(t.montant)}</b> donnés par ${esc(ouvName(t.de_ouvrier_id))} à ${esc(ouvName(t.vers_ouvrier_id))}. En attente de la confirmation de ${esc(ouvName(t.vers_ouvrier_id))} dans son application.</div>
-      ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-tract="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-tract="valider">Valider</button></div>` : ''}
+      ${canValider() ? `<div class="vacts"><button class="btn danger sm" type="button" data-tract="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-tract="valider">Valider</button></div>` : ''}
     </article>`).join('') + '</div>' : '';
   // Bons de commande envoyés depuis لاكيس : à valider (fournisseur créé si besoin) ou rejeter.
   const cmdHtml = cms.length ? `<h3 style="margin:4px 0 10px">Bons de commande <span class="muted small">${cms.length}</span></h3><div class="cards" style="margin-bottom:22px">` + cms.map(c => {
@@ -774,10 +785,10 @@ function viewValider(){
         <label>Montant TTC (DH)<input type="number" min="0.01" step="0.01" inputmode="decimal" data-k="montant" value="${c.montant ?? ''}" ${ro}></label>
         <label>Projet<select data-k="project_id" ${ro}>${projOptions(c.project_id, {empty:'— Aucun projet —'})}</select></label>
       </div>
-      ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-cmact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-cmact="valider">Valider le bon</button></div>` : ''}
+      ${canValider() ? `<div class="vacts"><button class="btn danger sm" type="button" data-cmact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-cmact="valider">Valider le bon</button></div>` : ''}
     </article>`; }).join('') + '</div>' : '';
   if(!list.length) return head + cmdHtml + faHtml + trHtml;
-  const aide = canWrite() ? `<p class="muted small aide-clavier" style="margin:-4px 0 12px">Raccourcis : <span class="kbd">Ctrl</span>+<span class="kbd">Entrée</span> valide la dépense en cours, <span class="kbd">Alt</span>+<span class="kbd">↓</span> / <span class="kbd">↑</span> passe à la suivante / précédente. Une validation peut être annulée pendant 5 secondes.</p>` : '';
+  const aide = canValider() ? `<p class="muted small aide-clavier" style="margin:-4px 0 12px">Raccourcis : <span class="kbd">Ctrl</span>+<span class="kbd">Entrée</span> valide la dépense en cours, <span class="kbd">Alt</span>+<span class="kbd">↓</span> / <span class="kbd">↑</span> passe à la suivante / précédente. Une validation peut être annulée pendant 5 secondes.</p>` : '';
   return head + cmdHtml + faHtml + trHtml + (trs.length || fas.length || cms.length ? '<h3 style="margin:4px 0 10px">Dépenses</h3>' : '') + aide + '<div class="cards">' + list.map(d => {
     const m = d.message_id ? S.messages.get(d.message_id) : null;
     const src = {app_texte:'Application · texte', app_vocal:'Application · vocal', app_photo:'Application · photo',
@@ -795,7 +806,7 @@ function viewValider(){
         <label>Catégorie<select data-k="categorie_id" ${ro}>${catOptions(d.categorie_id)}</select></label>
         <label>Libellé<input type="text" data-k="libelle" value="${esc(d.libelle)}" dir="auto" ${ro}></label>
       </div>
-      ${canWrite() ? `<div class="vacts"><button class="btn danger sm" type="button" data-act="rejeter">Rejeter</button><button class="btn sm" type="button" data-act="edit">Plus de détails</button><button class="btn primary sm" type="button" data-act="valider">Valider</button></div>` : ''}
+      ${canValider() ? `<div class="vacts"><button class="btn danger sm" type="button" data-act="rejeter">Rejeter</button><button class="btn sm" type="button" data-act="edit">Plus de détails</button><button class="btn primary sm" type="button" data-act="valider">Valider</button></div>` : ''}
     </article>`;
   }).join('') + '</div>';
 }
@@ -976,12 +987,12 @@ function viewOuvriers(){
   ${(() => { const al = S.ouvriers.filter(o => (S.accesApp.get(o.id) || {}).alerte); return al.length ? `<div class="alertes">${al.map(o => { const a = S.accesApp.get(o.id);
     return `<div class="alerte rouge"><span aria-hidden="true">⚠️</span><span><b>${esc(o.nom)}</b> · ${esc(dateHeure(a.alerte_le))} : ${esc(a.alerte)}${isSuper() ? ` <button class="linkbtn" type="button" data-alerte-vue="${esc(o.id)}">Vu, masquer</button>` : ''}</span></div>`; }).join('')}</div>` : ''; })()}
   ${S.ouvriers.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Nom</th><th>Téléphone</th><th>Application</th><th>État</th><th class="num">Solde en main</th><th>Note</th><th></th></tr></thead><tbody>
-  ${S.ouvriers.map(o => { const s = so.get(o.id) || {}; return `<tr class="${isSuper() ? 'row' : ''}" ${isSuper() ? `data-edit="ouvrier:${esc(o.id)}"` : ''}><td>${esc(o.nom)}</td><td class="mono">${esc(o.telephone || '—')}</td>
+  ${S.ouvriers.map(o => { const s = so.get(o.id) || {}; return `<tr class="${canReglages() ? 'row' : ''}" ${canReglages() ? `data-edit="ouvrier:${esc(o.id)}"` : ''}><td>${esc(o.nom)}</td><td class="mono">${esc(o.telephone || '—')}</td>
     <td>${(() => { const e = etatAcces(o), a = S.accesApp.get(o.id); return `<span class="pill ${e.cls}" title="${esc(e.detail)}">${e.txt}</span>${a && a.alerte ? ` <span class="pill p-bad" title="${esc(a.alerte)}">⚠️ Alerte</span>` : ''}${e.cls === 'p-ok' && a.derniere_ouverture ? `<div class="muted small">vu ${esc(depuis(a.derniere_ouverture))}</div>` : ''}`; })()}
-      ${isSuper() && o.actif ? `<button class="btn sm" type="button" data-lien="${esc(o.id)}">📱 Lien</button>` : ''}</td>
+      ${canReglages() && o.actif ? `<button class="btn sm" type="button" data-lien="${esc(o.id)}">📱 Lien</button>` : ''}</td>
     <td>${o.actif ? '<span class="pill p-ok">Actif</span>' : '<span class="pill p-gray">Inactif</span>'}${o.peut_factures ? ' <span class="pill p-info" title="Peut envoyer des factures depuis l’application">🧾 Factures</span>' : ''}</td><td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="muted">${esc(o.note)}</td><td><button class="btn sm" type="button" data-releve="${esc(o.id)}">📄 Relevé</button></td></tr>`; }).join('')}
   </tbody></table></div><p class="muted small">Chaque intervenant déclare ses dépenses dans l’application, ouverte avec son lien personnel (« 📱 Lien »). Le lien ne marche qu’une fois, sur un seul téléphone, et doit être ouvert sous 48 h ; l’intervenant choisit alors un code à 4 chiffres, redemandé après 12 h sans utilisation. 5 codes faux bloquent l’accès : un nouveau lien le débloque.${isSuper() ? '' : ' Seul un super admin peut ajouter ou modifier un intervenant et créer les liens.'}</p>`
-  : `<div class="empty">Aucun intervenant enregistré.${isSuper() ? ' Ajoute ton équipe avec « + Intervenant ».' : ''}</div>`}`;
+  : `<div class="empty">Aucun intervenant enregistré.${canReglages() ? ' Ajoute ton équipe avec « + Intervenant ».' : ''}</div>`}`;
 }
 
 /* ---------- fournisseurs et factures ---------- */
@@ -1089,15 +1100,15 @@ function viewArretes(){
   // Mois avec des mouvements de caisse, du premier au mois en cours, pas encore clôturés.
   const dates = [...S.alims, ...S.avances].map(x => x.date_op).concat(S.depenses.filter(x => toucheCaisse('depense', x)).map(x => x.date_op), S.paiements.filter(x => toucheCaisse('paiement', x)).map(x => x.date_op)).filter(Boolean).sort();
   if(dates.length) for(let m = moisDe(dates[0]); m < cur; m = moisSuivant(m)) if(!S.arretes.some(a => moisDe(a.mois) === m && a.statut === 'cloture')) aFaire.push(m);
-  return `<div class="head"><h2>Arrêtés de caisse</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport de caisse</button>${canWrite() ? '<button class="btn primary" type="button" data-arreter>🔒 Arrêter un mois</button>' : ''}</div></div>
+  return `<div class="head"><h2>Arrêtés de caisse</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport de caisse</button>${canValider() ? '<button class="btn primary" type="button" data-arreter>🔒 Arrêter un mois</button>' : ''}</div></div>
   <p class="muted small" style="margin-top:-6px">En fin de mois, compte l’argent de la caisse : l’outil compare au solde calculé. Une fois le mois arrêté, ses mouvements en espèces (alimentations, avances, paiements directs et fournisseurs en espèces) ne peuvent plus être ajoutés, modifiés ni supprimés, même par le super admin, sauf s’il rouvre le mois.</p>
-  ${aFaire.length ? `<div class="alertes"><div class="alerte bleu"><span aria-hidden="true">ℹ️</span><span>Pas encore arrêté : ${aFaire.map(m => canWrite() ? `<button class="linkbtn" type="button" data-arreter="${m}">${esc(nomMois(m))}</button>` : esc(nomMois(m))).join(', ')}.</span></div></div>` : ''}
+  ${aFaire.length ? `<div class="alertes"><div class="alerte bleu"><span aria-hidden="true">ℹ️</span><span>Pas encore arrêté : ${aFaire.map(m => canValider() ? `<button class="linkbtn" type="button" data-arreter="${m}">${esc(nomMois(m))}</button>` : esc(nomMois(m))).join(', ')}.</span></div></div>` : ''}
   ${S.arretes.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Mois</th><th class="num">Solde calculé</th><th class="num">Argent compté</th><th class="num">Écart</th><th>État</th><th>Arrêté par</th><th>Note</th><th></th></tr></thead><tbody>
     ${S.arretes.map(a => { const e = Number(a.ecart); return `<tr><td>${esc(nomMois(moisDe(a.mois)))}</td><td class="num">${dh(a.solde_theorique)}</td><td class="num">${dh(a.solde_compte)}</td>
       <td class="num ${e < 0 ? 'neg' : ''}">${e === 0 ? '<span class="pill p-ok">Juste</span>' : (e > 0 ? '+' : '') + dh(e)}</td>
       <td>${a.statut === 'cloture' ? '<span class="pill p-ok">🔒 Clôturé</span>' : `<span class="pill p-warn" title="Rouvert par ${esc(personName(a.rouvert_par))} le ${a.rouvert_le ? new Date(a.rouvert_le).toLocaleString('fr-FR') : ''}">Rouvert</span>`}</td>
       <td class="small">${esc(personName(a.arrete_par) || '—')}<div class="muted">${new Date(a.arrete_le).toLocaleDateString('fr-FR')}</div></td><td class="small" dir="auto">${esc(a.note)}</td>
-      <td>${a.statut === 'cloture' && isSuper() ? `<button class="btn sm" type="button" data-rouvrir="${esc(a.id)}">Rouvrir</button>` : ''}${a.statut === 'rouvert' && canWrite() ? `<button class="btn sm primary" type="button" data-arreter="${esc(moisDe(a.mois))}">Arrêter à nouveau</button>` : ''}</td></tr>`; }).join('')}
+      <td>${a.statut === 'cloture' && canCorriger() ? `<button class="btn sm" type="button" data-rouvrir="${esc(a.id)}">Rouvrir</button>` : ''}${a.statut === 'rouvert' && canValider() ? `<button class="btn sm primary" type="button" data-arreter="${esc(moisDe(a.mois))}">Arrêter à nouveau</button>` : ''}</td></tr>`; }).join('')}
   </tbody></table></div><p class="muted small">Écart = argent compté − solde calculé. Négatif : il manque de l’argent dans la caisse.</p>`
   : '<div class="empty">Aucun arrêté pour le moment.</div>'}`;
 }
@@ -1731,21 +1742,24 @@ function ouvrirLien(ouvId, jeton){
 }
 
 function viewReglages(){
-  if(!isSuper()) return '<div class="empty">Réglages réservés aux super admins.</div>';
+  if(!canReglages()) return '<div class="empty">Ton rôle ne permet pas de modifier les réglages de la caisse.</div>';
   const roleOf = id => (S.users.find(u => u.id === id) || {}).role;
   const auto = S.users.filter(u => u.role === 'superadmin' || u.role === 'billing').map(u => `${personName(u.id)} (${u.role === 'superadmin' ? 'super admin' : 'facturation'})`);
   const candidates = S.users.filter(u => ['member', 'viewer'].includes(u.role) && !S.acces.some(a => a.person_id === u.id)).map(u => ({id:u.id, name:personName(u.id) || u.id})).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const actifs = new Set(S.reglages.statuts_actifs || []);
   const statuts = [...new Set([...S.pstat, ...actifs])];
   return `<div class="head"><h2>Réglages</h2></div><div class="sets">
-  <div class="setcard"><h3>Accès à la caisse</h3>
+  ${S.droits ? `<div class="setcard"><h3>Accès à la caisse</h3>
+    <p class="muted small">L’accès à la caisse et au pointage vient du rôle de chaque compte : il se règle dans <a href="./#parametres-roles">Paramètres › Rôles</a>.</p>
+    ${(S.accesRoles || []).length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Personne</th><th>Rôle</th><th>Caisse</th></tr></thead><tbody>
+      ${S.accesRoles.map(a => `<tr><td>${esc(personName(a.person_id) || a.person_id)}</td><td>${esc(a.role_nom)}</td><td class="muted">${esc(a.niveau)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Aucun compte n’a accès à la caisse.</p>'}</div>` : `<div class="setcard"><h3>Accès à la caisse</h3>
     <p class="muted small">Accès automatique : ${esc(auto.join(', ') || '—')}. Les administrateurs n’ont jamais accès à la caisse.</p>
     ${S.acces.length ? `<div class="tscroll" style="margin-bottom:10px"><table class="grid"><thead><tr><th>Personne</th><th>Rôle projets</th><th>Niveau caisse</th><th></th></tr></thead><tbody>
       ${S.acces.map(a => `<tr><td>${esc(personName(a.person_id) || a.person_id)}</td><td class="muted">${esc(roleOf(a.person_id) || 'sans compte')}</td>
         <td><select data-acces-niveau="${esc(a.person_id)}"><option value="gestionnaire" ${a.niveau === 'gestionnaire' ? 'selected' : ''}>Gestion (voit, saisit, valide)</option><option value="lecture" ${a.niveau === 'lecture' ? 'selected' : ''}>Lecture seule</option></select></td>
         <td><button class="btn danger sm" type="button" data-acces-del="${esc(a.person_id)}">Retirer</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Personne d’autre n’a accès pour le moment.</p>'}
     <div class="inline"><select id="accesPerson" aria-label="Personne"><option value="">— Choisir une personne —</option>${candidates.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
-      <select id="accesNiveau" aria-label="Niveau"><option value="gestionnaire">Gestion</option><option value="lecture">Lecture seule</option></select><button class="btn primary" type="button" id="accesAdd">Donner l’accès</button></div></div>
+      <select id="accesNiveau" aria-label="Niveau"><option value="gestionnaire">Gestion</option><option value="lecture">Lecture seule</option></select><button class="btn primary" type="button" id="accesAdd">Donner l’accès</button></div></div>`}
 
   <div class="setcard"><h3>Projets actifs pour la caisse</h3><p class="muted small">Seuls les projets dans ces états sont proposés pour une nouvelle avance ou dépense.</p>
     <div class="chk" id="statuts">${statuts.map(s => `<label><input type="checkbox" value="${esc(s)}" ${actifs.has(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('')}</div>
@@ -2172,7 +2186,7 @@ function openForm(kind, id, override){
   // Mois arrêté : un mouvement en espèces de ce mois ne bouge plus (même pour le super admin, tant que le mois n'est pas rouvert).
   const clos = !!id && toucheCaisse(kind, cur) && moisClos(cur.date_op);
   // Recettes et fiches fournisseurs : la gestion les modifie (seul le super admin supprime).
-  const editable = !clos && (kind === 'fournisseur' || kind === 'recette' || kind === 'commande' ? canWrite() : kind === 'ouvrier' || id ? (isSuper() || (enAttente && canWrite())) : canWrite());
+  const editable = !clos && (kind === 'fournisseur' || kind === 'recette' || kind === 'commande' ? canWrite() : kind === 'ouvrier' ? canReglages() : id ? (canCorriger() || (enAttente && canValider())) : canWrite());
   const verrou = id && kind !== 'ouvrier' && kind !== 'fournisseur' && kind !== 'commande' && !editable && canWrite() && !clos;
   const dis = editable ? '' : 'disabled';
   let title = '', body = '';
@@ -2284,8 +2298,8 @@ function openForm(kind, id, override){
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>`;
   }
   const by = cur.created_by ? `<span class="muted small">Saisi par ${esc(personName(cur.created_by) || '—')}</span>` : '';
-  form.innerHTML = `<h3>${esc(title)}</h3>${body}${verrou ? '<p class="muted small" style="margin:0">🔒 Mouvement enregistré : seul le super admin peut le modifier ou le supprimer.</p>' : ''}${clos ? `<p class="muted small" style="margin:0">🔒 La caisse de ${esc(nomMois(moisDe(cur.date_op)))} est arrêtée : ce mouvement ne peut plus être modifié${isSuper() ? ' (rouvre le mois dans l’onglet Arrêtés si besoin)' : ''}.</p>` : ''}<p class="err" id="dlgErr" role="alert"></p>
-    <div class="dacts">${id && editable && isSuper() ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}${by}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
+  form.innerHTML = `<h3>${esc(title)}</h3>${body}${verrou ? '<p class="muted small" style="margin:0">🔒 Mouvement enregistré : seul un rôle qui peut corriger la caisse peut le modifier ou le supprimer.</p>' : ''}${clos ? `<p class="muted small" style="margin:0">🔒 La caisse de ${esc(nomMois(moisDe(cur.date_op)))} est arrêtée : ce mouvement ne peut plus être modifié${canCorriger() ? ' (rouvre le mois dans l’onglet Arrêtés si besoin)' : ''}.</p>` : ''}<p class="err" id="dlgErr" role="alert"></p>
+    <div class="dacts">${id && editable && canCorriger() ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}${by}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
   form.oninput = null;
   form.onchange = e => {
     if(e.target.id === 'faPhotoIn'){ const fi = e.target.files[0]; e.target.value = ''; lireFacturePhoto(form, fi); return; }
@@ -2501,14 +2515,14 @@ function viewPointages(){
   });
   const av = S.ptAValider;
   const alertes = [
-    !ouverts.length ? `<div class="alerte bleu"><span aria-hidden="true">ℹ️</span><span>Aucun dépôt n’est encore ouvert au pointage. ${isSuper() ? 'Ouvre un dépôt plus bas, fixe sa position sur place, puis imprime son QR code.' : 'Un super admin doit ouvrir un dépôt plus bas.'} Le bouton de pointage apparaît alors dans لاكيس.</span></div>` : '',
+    !ouverts.length ? `<div class="alerte bleu"><span aria-hidden="true">ℹ️</span><span>Aucun dépôt n’est encore ouvert au pointage. ${canPt('depots') ? 'Ouvre un dépôt plus bas, fixe sa position sur place, puis imprime son QR code.' : 'Une personne qui gère les dépôts de pointage doit ouvrir un dépôt plus bas.'} Le bouton de pointage apparaît alors dans لاكيس.</span></div>` : '',
     av.length ? `<div class="alerte orange"><span aria-hidden="true">⏳</span><span><b>${av.length}</b> pointage${av.length > 1 ? 's' : ''} à valider (loin du dépôt, sans GPS ou envoyé plus tard).</span></div>` : '',
   ].join('');
   const opt = (list, val, lab, sel) => list.map(x => `<option value="${esc(x[val])}" ${x[val] === sel ? 'selected' : ''}>${esc(x[lab])}</option>`).join('');
   const blocAValider = av.length ? `<h3 style="margin:18px 0 8px">À valider</h3><div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>Heure</th><th>Intervenant</th><th>Dépôt</th><th>Sens</th><th>Pourquoi</th><th></th></tr></thead><tbody>
     ${av.map(p => `<tr><td>${esc(fmtDate(p.jour))}</td><td class="mono">${esc(hMaroc(p.pointe_le))}</td><td>${esc(ouvName(p.ouvrier_id))}</td><td>${esc(lieuName(p.lieu_id))}</td><td>${PT_SENS[p.sens] || ''}</td>
       <td>${esc(PT_MOTIF[p.motif] || '—')}${p.motif === 'loin' && p.distance_m != null ? ` <span class="muted small">(${p.distance_m} m${p.precision_m ? ', GPS ± ' + Math.round(p.precision_m) + ' m' : ''})</span>` : ''}${p.motif === 'hors_reseau' ? ` <span class="muted small">(reçu le ${esc(dateHeure(p.recu_le))})</span>` : ''}</td>
-      <td style="white-space:nowrap">${canWrite() ? `<button class="btn danger sm" type="button" data-pt-statut="rejetee" data-id="${esc(p.id)}">Rejeter</button> <button class="btn primary sm" type="button" data-pt-statut="validee" data-id="${esc(p.id)}">Valider</button>` : ''}</td></tr>`).join('')}
+      <td style="white-space:nowrap">${canPt('valider') ? `<button class="btn danger sm" type="button" data-pt-statut="rejetee" data-id="${esc(p.id)}">Rejeter</button> <button class="btn primary sm" type="button" data-pt-statut="validee" data-id="${esc(p.id)}">Valider</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : '';
   const lignesTot = [...tot.entries()].sort((a, b) => ouvName(a[0]).localeCompare(ouvName(b[0])));
   const blocTot = lignesTot.length ? `<h3 style="margin:18px 0 8px">Total de la période</h3><div class="tscroll"><table class="grid"><thead><tr><th>Intervenant</th><th class="num">Jours</th><th class="num">Heures validées</th><th class="num">En attente</th><th class="num">Oublis</th></tr></thead><tbody>
@@ -2520,7 +2534,7 @@ function viewPointages(){
       return `<tr><td>${esc(fmtDate(x.jour))}</td><td>${esc(ouvName(x.ouvrier_id))}</td><td>${esc(lieux)}</td><td>${ptCase(x.e)}</td><td>${ptCase(x.s)}</td><td class="num">${dureeTxt(x.min)}</td><td>${rq}</td></tr>`; }).join('')}
     </tbody></table></div>`
     : `<div class="empty" style="margin-top:12px">Aucun pointage sur cette période.</div>`;
-  return `<div class="head"><h2>Pointages <span class="muted small">${sessions.length}</span></h2><div class="acts">${sessions.length ? '<button class="btn" type="button" id="ptExport">Exporter Excel</button>' : ''}${canWrite() && S.lieux.length ? '<button class="btn primary" type="button" data-pt-new>+ Pointage</button>' : ''}</div></div>
+  return `<div class="head"><h2>Pointages <span class="muted small">${sessions.length}</span></h2><div class="acts">${sessions.length ? '<button class="btn" type="button" id="ptExport">Exporter Excel</button>' : ''}${canPt('valider') && S.lieux.length ? '<button class="btn primary" type="button" data-pt-new>+ Pointage</button>' : ''}</div></div>
   ${alertes ? `<div class="alertes">${alertes}</div>` : ''}
   <div class="filters"><label>Du <input type="date" data-fp="du" value="${esc(f.du)}"></label><label>Au <input type="date" data-fp="au" value="${esc(f.au)}"></label>
     <select data-fp="ouvrier" aria-label="Intervenant"><option value="">Tous les intervenants</option>${opt(S.ouvriers, 'id', 'nom', f.ouvrier)}</select>
@@ -2537,9 +2551,9 @@ function viewDepotsPointage(){
       return `<tr><td><b>${esc(l.nom)}</b></td>
       <td>${!c ? '<span class="muted">Fermé</span>' : c.actif ? '<span class="pill p-ok">Ouvert</span>' : '<span class="pill p-warn">Suspendu</span>'}</td>
       <td>${c && c.lat != null ? `<a href="https://www.google.com/maps?q=${c.lat},${c.lng}" target="_blank" rel="noopener">Sur la carte</a> <span class="muted small">${c.position_le ? 'fixée le ' + esc(dateHeure(c.position_le)) : ''}</span>` : c ? '<span class="pill p-warn">À fixer sur place</span>' : '—'}</td>
-      <td>${c ? (isSuper() ? `<select data-pt-rayon="${esc(l.id)}">${RAYONS.map(r => `<option value="${r}" ${r === c.rayon_m ? 'selected' : ''}>${r} m</option>`).join('')}${RAYONS.includes(c.rayon_m) ? '' : `<option selected value="${c.rayon_m}">${c.rayon_m} m</option>`}</select>` : c.rayon_m + ' m') : '—'}</td>
-      <td style="white-space:nowrap">${!c ? (isSuper() ? `<button class="btn sm primary" type="button" data-pt-lieu="ouvrir" data-id="${esc(l.id)}">Ouvrir au pointage</button>` : '')
-        : `${isSuper() ? `<button class="btn sm" type="button" data-pt-lieu="position" data-id="${esc(l.id)}" title="À faire depuis un téléphone, debout dans le dépôt">📍 Fixer la position ici</button> ` : ''}${canWrite() ? `<button class="btn sm" type="button" data-pt-lieu="qr" data-id="${esc(l.id)}">🖨️ QR code</button> ` : ''}${isSuper() ? `<button class="btn sm" type="button" data-pt-lieu="nouveau_qr" data-id="${esc(l.id)}" title="L’ancien QR code ne marchera plus">↻ Nouveau QR</button> <button class="btn sm" type="button" data-pt-lieu="${c.actif ? 'suspendre' : 'reprendre'}" data-id="${esc(l.id)}">${c.actif ? 'Suspendre' : 'Reprendre'}</button>` : ''}`}</td></tr>`; }).join('')}
+      <td>${c ? (canPt('depots') ? `<select data-pt-rayon="${esc(l.id)}">${RAYONS.map(r => `<option value="${r}" ${r === c.rayon_m ? 'selected' : ''}>${r} m</option>`).join('')}${RAYONS.includes(c.rayon_m) ? '' : `<option selected value="${c.rayon_m}">${c.rayon_m} m</option>`}</select>` : c.rayon_m + ' m') : '—'}</td>
+      <td style="white-space:nowrap">${!c ? (canPt('depots') ? `<button class="btn sm primary" type="button" data-pt-lieu="ouvrir" data-id="${esc(l.id)}">Ouvrir au pointage</button>` : '')
+        : `${canPt('depots') ? `<button class="btn sm" type="button" data-pt-lieu="position" data-id="${esc(l.id)}" title="À faire depuis un téléphone, debout dans le dépôt">📍 Fixer la position ici</button> ` : ''}${canPt('depots') || canPt('valider') ? `<button class="btn sm" type="button" data-pt-lieu="qr" data-id="${esc(l.id)}">🖨️ QR code</button> ` : ''}${canPt('depots') ? `<button class="btn sm" type="button" data-pt-lieu="nouveau_qr" data-id="${esc(l.id)}" title="L’ancien QR code ne marchera plus">↻ Nouveau QR</button> <button class="btn sm" type="button" data-pt-lieu="${c.actif ? 'suspendre' : 'reprendre'}" data-id="${esc(l.id)}">${c.actif ? 'Suspendre' : 'Reprendre'}</button>` : ''}`}</td></tr>`; }).join('')}
     </tbody></table></div><p class="muted small">Pour fixer la position, ouvre la caisse sur un téléphone en étant dans le dépôt et appuie sur « 📍 Fixer la position ici ». « ↻ Nouveau QR » rend l’ancien QR inutilisable (par exemple s’il a été photographié et partagé) : il faut alors imprimer et coller le nouveau.</p>`;
 }
 
@@ -2621,7 +2635,7 @@ async function imprimerQrDepot(id){
 function ouvrirPointage(id){
   const cur = id ? (S.pointages.find(p => p.id === id) || S.ptAValider.find(p => p.id === id)) : null;
   if(id && !cur) return;
-  const editable = canWrite(), dis = editable ? '' : 'disabled';
+  const editable = canPt('valider'), dis = editable ? '' : 'disabled';
   const parts = cur ? Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Casablanca', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'})
     .formatToParts(new Date(cur.pointe_le)).map(x => [x.type, x.value])) : null;
   const date = cur ? `${parts.year}-${parts.month}-${parts.day}` : todayISO(), heure = cur ? `${parts.hour}:${parts.minute}` : '';
@@ -2638,7 +2652,7 @@ function ouvrirPointage(id){
       <p class="muted small" style="margin:0">${cur.source === 'app' ? `Scanné dans لاكيس, reçu le ${esc(dateHeure(cur.recu_le))}` + (cur.distance_m != null ? ` · ${cur.distance_m} m du dépôt${cur.precision_m ? ' (GPS ± ' + Math.round(cur.precision_m) + ' m)' : ''}` : ' · sans position') + (cur.motif ? ` · ${esc(PT_MOTIF[cur.motif] || '')}` : '') + '.' : `Saisi dans la caisse${cur.created_by ? ' par ' + esc(personName(cur.created_by) || '—') : ''}.`}${cur.validee_par ? ` Validé par ${esc(personName(cur.validee_par) || '—')}.` : ''}</p>` : '<p class="muted small" style="margin:0">Pour un oubli ou un téléphone en panne : le pointage saisi ici est validé directement.</p>'}
     <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur ? cur.note || '' : '')}</textarea></label>
     <p class="err" id="dlgErr" role="alert"></p>
-    <div class="dacts">${cur && isSuper() ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
+    <div class="dacts">${cur && canPt('supprimer') ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
   form.oninput = null; form.onchange = null; form.onclick = null;
   $('#dlgCancel').onclick = () => dlg.close();
   if($('#dlgDel')) $('#dlgDel').onclick = async () => {
@@ -2731,7 +2745,11 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
   { const ini = (session.user.email || '?').slice(0, 2).toUpperCase(); $('#whoAv').textContent = ini; $('#acctAv').textContent = ini; }
   // Paramètres dans le menu : seulement pour les rôles qui y ont accès (super admin, administrateur, facturation)
   sb.from('app_users').select('role').eq('email', (session.user.email || '').toLowerCase()).maybeSingle()
-    .then(r => { const ok = !r.error && r.data && ['superadmin','admin','billing'].includes(r.data.role); $('#paramLink').hidden = !ok; $('#admSg').hidden = !ok; }, () => {});
+    .then(async r => {
+      let ok = !r.error && r.data && ['superadmin','admin','billing'].includes(r.data.role);
+      try { const md = await sb.rpc('mes_droits'); if(!md.error && md.data && md.data.droits)
+        ok = ['admin.listes','admin.modeles','admin.emails','admin.sauvegarde','admin.comptes','admin.roles','projets.clients'].some(k => Number(md.data.droits[k] || 0) > 0); } catch(e){}
+      $('#paramLink').hidden = !ok; $('#admSg').hidden = !ok; }, () => {});
   $('#logout').addEventListener('click', () => sb.auth.signOut());
   const lv = await sb.rpc('caisse_mon_acces');
   if(lv.error || !lv.data){
@@ -2739,11 +2757,14 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
     setSync(lv.error ? 'Vérification de l’accès impossible : ' + friendly(lv.error) : 'Pas d’accès à la caisse.', true); return;
   }
   S.level = lv.data; $('#whoLevel').textContent = LEVEL_LABEL[S.level] || S.level;
-  $('#tabReglages').hidden = !isSuper();
-  if(S.tab === 'reglages' && !isSuper()) S.tab = 'bord';
+  try { const md = await sb.rpc('mes_droits'); if(!md.error && md.data && md.data.droits){ S.droits = md.data.droits; if(md.data.nom) $('#whoLevel').textContent = md.data.nom; } } catch(e){}
+  { const tp = document.querySelector('#tabs [data-tab="pointages"]'); if(tp) tp.hidden = !canPt('voir'); }
+  if(S.tab === 'pointages' && !canPt('voir')) S.tab = 'bord';
+  $('#tabReglages').hidden = !canReglages();
+  if(S.tab === 'reglages' && !canReglages()) S.tab = 'bord';
   $('#auth').hidden = true; $('#app').hidden = false; document.body.classList.remove('authmode');
   await refresh();
-  if(S.level === 'lecture') setSync('Lecture seule : tu consultes la caisse sans pouvoir la modifier.');
+  if(!canWrite() && !canValider() && !canPt('valider')) setSync('Lecture seule : tu consultes la caisse sans pouvoir la modifier.');
   sb.channel('rt-caisse')
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_depenses'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'caisse_transferts'}, scheduleReload)

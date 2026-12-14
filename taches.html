@@ -118,8 +118,9 @@ h2.retard{color:var(--bad)}
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FAIT = 'Terminé';
-const S = { sb: null, pid: null, role: null, nom: '', taches: [], projets: new Map(), ong: 'ouv', ouvert: null, agenda: null, jeton: null, charge: false };
-const peutModifier = () => ['superadmin', 'admin', 'member'].includes(S.role);
+const S = { sb: null, pid: null, role: null, droits: null, nom: '', taches: [], projets: new Map(), ong: 'ouv', ouvert: null, agenda: null, jeton: null, charge: false };
+// droits du rôle (base à jour) : modifier au moins ses propres tâches ; sinon les rôles d'avant
+const peutModifier = () => S.droits ? Number(S.droits['taches.modifier'] || 0) > 0 : ['superadmin', 'admin', 'member'].includes(S.role);
 
 /* ---------- dates (jour local) ---------- */
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -415,6 +416,7 @@ document.addEventListener('click', async (e) => {
   const moi = await S.sb.from('app_users').select('id,role').eq('email', email).maybeSingle();
   if(moi.error || !moi.data){ afficherErreur(`Le compte ${email} n’a pas accès aux projets. Demande à un administrateur de l’ajouter.`); return; }
   S.pid = moi.data.id; S.role = moi.data.role;
+  { const md = await S.sb.rpc('mes_droits'); if(!md.error && md.data && md.data.droits) S.droits = md.data.droits; }
   const p = await S.sb.from('people').select('name').eq('id', S.pid).maybeSingle();
   S.nom = (p.data && p.data.name) || email;
   $('#qui').textContent = S.nom;

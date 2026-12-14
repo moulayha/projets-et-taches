@@ -366,6 +366,21 @@ select.billok{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)
 .snav button[aria-current="page"]{background:var(--surface);color:var(--fg);box-shadow:inset 3px 0 0 var(--accent), 0 1px 2px rgba(0,0,0,.06)}
 .snav button[aria-current="page"] svg{color:var(--accent)}
 .snav .cnt{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+/* éditeur de rôles */
+.rlist{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 16px}
+.rchip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;color:var(--fg)}
+.rchip:hover{background:var(--hover)}
+.rchip.on{border-color:var(--accent);background:color-mix(in srgb, var(--accent) 10%, var(--surface));font-weight:600}
+.rchip .cnt{font-family:var(--mono);font-size:11.5px;color:var(--muted);font-weight:400}
+.rchip.add{border-style:dashed;color:var(--accent)}
+.rform{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface)}
+.rhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px}
+.rhead label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:4px 18px}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+.rrow select{flex:none;max-width:52%}
+.ract{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+@media (max-width:700px){.rhead{grid-template-columns:1fr}.rgrid{grid-template-columns:1fr}}
 .stitle{font-family:var(--display);font-size:22px;margin:0}
 @media (max-width:680px){
   .sgrid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
@@ -998,7 +1013,11 @@ let PSTAT = DEFAULT_PSTAT;
 const COLORS = [['gray','Gris'],['brown','Brun'],['orange','Orange'],['yellow','Jaune'],['green','Vert'],['blue','Bleu'],['purple','Violet'],['pink','Rose'],['red','Rouge']];
 const GROUPS = [['todo','Pas commencé'],['prog','Actif'],['done','Clos']];
 const ROLES = {owners:'Responsable', pilots:'Pilote de projet', creas:'Responsable créa', prods:'Responsable production'};
-const STABS = [['users','Utilisateurs'],['pstat','État d’avancement'],['owners','Responsable'],['pilots','Pilote de projet'],['creas','Responsable créa'],['prods','Responsable production'],['clients','Client'],['tags','Étiquettes'],['typos','Typologies'],['backup','Sauvegarde'],['digest','Email hebdomadaire'],['modeles','Modèles de tâches'],['notifs','Emails des tâches']];
+const STABS = [['users','Utilisateurs'],['roles','Rôles'],['pstat','État d’avancement'],['owners','Responsable'],['pilots','Pilote de projet'],['creas','Responsable créa'],['prods','Responsable production'],['clients','Client'],['tags','Étiquettes'],['typos','Typologies'],['backup','Sauvegarde'],['digest','Email hebdomadaire'],['modeles','Modèles de tâches'],['notifs','Emails des tâches']];
+// onglet des paramètres → droit qui l'ouvre
+const TAB_DROIT = {users:'admin.comptes', roles:'admin.roles', pstat:'admin.listes', typos:'admin.listes', tags:'admin.listes', owners:'admin.listes', pilots:'admin.listes',
+  creas:'admin.listes', prods:'admin.listes', clients:'projets.clients', modeles:'admin.modeles', notifs:'admin.emails', digest:'admin.emails', backup:'admin.sauvegarde'};
+const tabPermis = k => peut(TAB_DROIT[k]) && (k !== 'roles' || !!S.roles);
 const okColor = c => COLORS.some(x => x[0] === c) ? c : 'gray';
 function cleanPstat(x){
   if(!Array.isArray(x)) return null;
@@ -1082,11 +1101,52 @@ function fd(s){ const d = parseD(s); return d ? fmtL.format(d) : ''; }
 /* ---------- helpers ---------- */
 function hashColor(str){ let h=0; for(const ch of String(str)) h=(h*31+ch.charCodeAt(0))>>>0; return PALETTE[h % PALETTE.length]; }
 const byCreated = (a,b) => (a.createdAt||0)-(b.createdAt||0) || String(a.id).localeCompare(String(b.id));
-const isAdmin = () => !!(S.me && (S.me.role === 'admin' || S.me.role === 'superadmin'));
+/* ---------- droits du rôle (Paramètres › Rôles) ----------
+   Chaque action a une portée : 0 non, 1 ses projets (ou ses tâches), 2 ses projets (tâches), 3 tout.
+   La base vérifie toujours ; l'appli s'en sert pour n'afficher que ce qui est permis.
+   Tant que la base n'a pas les rôles sur mesure, les droits sont déduits de l'ancien rôle. */
+const DROITS_ANCIENS = {
+  admin: {'projets.voir':3,'projets.creer':3,'projets.modifier':3,'projets.etat':3,'projets.archiver':3,'projets.supprimer':3,'projets.facturation':3,'projets.clients':3,
+    'taches.voir':3,'taches.creer':3,'taches.modifier':3,'taches.supprimer':3,'mobilier.voir':3,'mobilier.reserver':3,'mobilier.commander':3,'mobilier.stock':3,'mobilier.inventaire':3,
+    'admin.listes':3,'admin.modeles':3,'admin.emails':3,'admin.sauvegarde':3,'admin.comptes':3},
+  member: {'projets.voir':3,'projets.creer':3,'projets.modifier':1,'projets.etat':1,'projets.archiver':1,'projets.supprimer':1,'projets.facturation':1,
+    'taches.voir':3,'taches.creer':3,'taches.modifier':3,'taches.supprimer':3,'mobilier.voir':3,'mobilier.reserver':3,'mobilier.commander':3},
+  billing: {'projets.voir':3,'projets.archiver':3,'projets.facturation':3,'projets.clients':3,'taches.voir':3,'mobilier.voir':3},
+  viewer: {'projets.voir':3,'taches.voir':3,'mobilier.voir':3},
+};
+const droit = a => {
+  if(!S.me) return 0;
+  if(S.droits) return Number(S.droits[a] || 0);
+  if(S.me.role === 'superadmin') return 3;
+  return Number((DROITS_ANCIENS[S.me.role] || {})[a] || 0);
+};
+const peut = a => droit(a) > 0;
+// créateur du projet ou nommé dessus (responsable, pilote, créa, production)
+const surProjet = p => !!(S.me && p && (p.createdBy === S.me.pid || mineP(p)));
+const peutP = (a, p) => { const v = droit(a); return v >= 3 || (v > 0 && surProjet(p)); };
+const peutT = (a, t) => {
+  const v = droit(a); if(v >= 3) return true; if(!v || !t || !S.me) return false;
+  if(t.createdBy === S.me.pid || (t.owners || []).includes(S.me.pid)) return true;
+  return v === 2 && !!t.project && surProjet(S.projects.get(t.project));
+};
+// action concernée par chaque champ d'un projet
+const champAction = k => k === 'status' ? 'projets.etat' : k === 'archivedAt' ? 'projets.archiver' : k === 'billing' ? 'projets.facturation' : 'projets.modifier';
+const peutChampP = (k, p) => k === 'createdBy' ? droit('projets.modifier') >= 3 : peutP(champAction(k), p);
+const ADMIN_TABS = ['admin.listes','admin.modeles','admin.emails','admin.sauvegarde','admin.comptes','admin.roles','projets.clients'];
+// anciens noms gardés pour le reste du code
+const isAdmin = () => droit('admin.comptes') >= 3;
 const isSuper = () => !!(S.me && S.me.role === 'superadmin');
-const isBilling = () => !!(S.me && S.me.role === 'billing');
-const canEdit = () => !!(S.me && ['superadmin','admin','member'].includes(S.me.role));
-const ROLE_LABEL = {superadmin:'super admin', admin:'administrateur', member:'membre', billing:'facturation', viewer:'lecture seule'};
+const isBilling = () => peut('projets.facturation') && !peut('projets.modifier');
+const canEdit = () => ['projets.creer','projets.modifier','projets.etat','taches.creer','taches.modifier'].some(peut);
+const ROLE_LABEL_BASE = {superadmin:'super admin', admin:'administrateur', member:'membre', billing:'facturation', viewer:'lecture seule'};
+const roleLabel = id => { const r = (S.roles || []).find(x => x.id === id); return r ? r.nom : (ROLE_LABEL_BASE[id] || id || ''); };
+const ROLE_LABEL = new Proxy({}, {get: (_, k) => typeof k === 'string' ? roleLabel(k) : undefined});
+// droits d'un rôle (le rôle protégé a tout) ; un rôle « inclus » n'a pas plus de droits que le mien
+const roleDroits = r => { const d = {}; (S.actions || []).forEach(a => { d[a.cle] = r && r.protege ? 3 : Number(((r && r.droits) || {})[a.cle] || 0); }); return d; };
+const roleInclus = r => !!r && (S.actions || []).every(a => roleDroits(r)[a.cle] <= droit(a.cle));
+const peutListes = () => peut('admin.listes') || peut('admin.comptes');
+const roleById = id => (S.roles || []).find(r => r.id === id);
+const PORTEES = {b:[[0,'Non'],[3,'Oui']], p:[[0,'Non'],[1,'Ses projets'],[3,'Tous les projets']], t:[[0,'Non'],[1,'Les siennes'],[2,'Les siennes et celles de ses projets'],[3,'Toutes']]};
 const mineP = p => !!(S.me && p && [...(p.owners||[]), ...(p.pilots||[]), ...(p.creas||[]), ...(p.prods||[])].includes(S.me.pid));
 const mineT = t => !!(S.me && ((t.owners||[]).includes(S.me.pid) || (t.project && mineP(S.projects.get(t.project)))));
 const allP = () => [...S.projects.values()];
@@ -1103,7 +1163,7 @@ function renderMine(){
   const ini = initialsOf(p && p.name); $('#whoAv').textContent = ini; $('#acctAv').textContent = ini;
 }
 function initialsOf(name){ const w = String(name || '').trim().split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); }
-const canEditP = p => !!(S.db && !S.readOnly && p && (isAdmin() || (S.me && p.createdBy && p.createdBy === S.me.pid)));
+const canEditP = p => !!(S.db && !S.readOnly && p && peutP('projets.modifier', p));
 const tasksOf = pid =>tasks().filter(t => t.project === pid);
 const isDoneT = t => (find(TSTAT, t.status)||{}).g === 'done';
 const isDoneP = p => (find(PSTAT, p.status)||{}).g === 'done';
@@ -1597,10 +1657,10 @@ function renderMain(){
   $('#tview').innerHTML = (S.noDb || S.loaded.t || S.tasks.size) ? viewTasks() : emptyBox('Chargement des tâches…', 'Les tâches s’afficheront ici dans un instant.');
   const qa2 = qst && document.getElementById('qadd-t');
   if(qa2){ qa2.value = qst.v; if(qst.f){ qa2.focus(); try { qa2.setSelectionRange(qst.s, qst.e); } catch(_){} } }
-  const dis = !S.db || S.readOnly;
-  $('#addP').disabled = dis; $('#addT').disabled = dis;
-  $('#addP').hidden = !!S.me && !canEdit();
-  document.querySelectorAll('.addcard').forEach(b => b.hidden = dis || (!!S.me && !canEdit()));
+  const disP = !S.db || !peut('projets.creer'), disT = !S.db || !peut('taches.creer');
+  $('#addP').disabled = disP; $('#addT').disabled = disT;
+  $('#addP').hidden = !!S.me && !peut('projets.creer'); $('#addT').hidden = !!S.me && !peut('taches.creer');
+  document.querySelectorAll('.addcard').forEach(b => b.hidden = b.dataset.add === 't' ? disT : disP);
   renderMobilier();
 }
 function setSync(text, warn){ const el = $('#sync'); el.textContent = text; el.classList.toggle('warn', !!warn); }
@@ -1731,13 +1791,15 @@ function renderPanel(){
   const {kind, id} = S.open; const map = kind === 'p' ? S.projects : S.tasks; const it = map.get(id);
   if(!it){ closePanel(); return; }
   S.panelDirty = false;
-  const gro = !S.db || S.readOnly;
-  const ro = gro || (kind === 'p' && !canEditP(it));
+  const nouveau = !!(S.draft && S.draft.isNew && S.draft.id === id);
+  const gro = !S.db;
+  const ro = gro || (nouveau ? !peut(kind === 'p' ? 'projets.creer' : 'taches.creer') : kind === 'p' ? !canEditP(it) : !peutT('taches.modifier', it));
+  const etatRo = kind === 'p' && !nouveau ? (gro || !peutP('projets.etat', it)) : ro;
   const peopleCtl = field => {
     const ids = it[field] || [];
     const free = [...S.people.values()].filter(p => !ids.includes(p.id) && inRole(p, field)).sort((a,b) => String(a.name).localeCompare(String(b.name), 'fr'));
     return `<div class="inline">${ids.map(o => `<span class="chip">${avatar(o)}${esc(personName(o))}${ro?'':`<button type="button" data-rmperson="${esc(o)}" data-pf="${field}" aria-label="Retirer ${esc(personName(o))}">×</button>`}</span>`).join('')}
-    ${ro ? '' : `<input type="text" class="combo" id="f-add-${field}" list="dl-${field}" data-addperson="${field}" placeholder="${isAdmin() ? 'Tape un nom (nouveau = créé)' : 'Tape un nom…'}" autocomplete="off" aria-label="Ajouter une personne">
+    ${ro ? '' : `<input type="text" class="combo" id="f-add-${field}" list="dl-${field}" data-addperson="${field}" placeholder="${peutListes() ? 'Tape un nom (nouveau = créé)' : 'Tape un nom…'}" autocomplete="off" aria-label="Ajouter une personne">
       <datalist id="dl-${field}">${free.map(p => `<option value="${esc(p.name||'')}"></option>`).join('')}</datalist>`}
   </div>`;
   };
@@ -1752,9 +1814,9 @@ function renderPanel(){
     props = `
       <label for="f-typo">Typologie</label><div><select id="f-typo">${opts([...TYPOS, ...(it.typologie && !TYPOS.some(t => t.c === it.typologie) ? [{c:it.typologie, d:'(supprimée)'}] : [])].map(t => ({v:t.c, l:`${t.c} · ${t.d}`})), it.typologie || '', '—')}</select></div>
       <label for="f-code">Code projet</label><div class="inline"><input type="text" id="f-code" data-field="code" value="${esc(it.code||'')}" placeholder="ex. 2026-CONF-18" autocomplete="off">${!ro && S.draft && S.draft.id === id && S.draft.refPreview ? `<span class="refhint" title="Référence suggérée d’après la typologie et son compteur de l’année">Suggérée : <b class="mono">${esc(S.draft.refPreview)}</b></span>` : ''}</div>
-      <label for="f-client">Client</label><div class="inline"><input type="text" class="combo" id="f-client" list="dl-client" value="${esc(it.client||'')}" placeholder="${isAdmin() ? 'Tape un client (nouveau = créé)' : 'Tape un client…'}" autocomplete="off">
+      <label for="f-client">Client</label><div class="inline"><input type="text" class="combo" id="f-client" list="dl-client" value="${esc(it.client||'')}" placeholder="${peut('projets.clients') ? 'Tape un client (nouveau = créé)' : 'Tape un client…'}" autocomplete="off">
         <datalist id="dl-client">${cl.map(c => `<option value="${esc(c.n)}"></option>`).join('')}</datalist></div>
-      <span class="lab">État d’avancement</span><div class="ea-bar">${stepBar(PSTAT, it.status, ro)}</div>
+      <span class="lab">État d’avancement</span><div class="ea-bar">${stepBar(PSTAT, it.status, etatRo)}</div>
       <span class="lab">Responsable</span>${peopleCtl('owners')}
       <span class="lab">Pilote de projet</span>${peopleCtl('pilots')}
       <span class="lab">Responsable créa</span>${peopleCtl('creas')}
@@ -1765,7 +1827,7 @@ function renderPanel(){
       <label for="f-billing">État facturation</label><div><select id="f-billing" data-field="billing">${opts(BILL.map(b=>({v:b.n,l:b.n})), it.billing||'', '—')}</select></div>
       <span class="lab">Bloqué par</span>${blockCtl}
       <span class="lab">Bloque</span><div>${refs(blockingList, map) || '<span class="muted">—</span>'}</div>
-      <label for="f-createdby">Créé par</label><div>${isAdmin() && !gro
+      <label for="f-createdby">Créé par</label><div>${droit('projets.modifier') >= 3 && !ro
         ? `<select id="f-createdby" data-field="createdBy">${opts([...S.people.values()].filter(p => S.users.get(p.id)).sort((a,b) => String(a.name).localeCompare(String(b.name), 'fr')).map(p => ({v:p.id, l:p.name||'Sans nom'})), it.createdBy||'', '—')}</select>`
         : (it.createdBy ? `<span class="chip">${avatar(it.createdBy)}${esc(personName(it.createdBy))}</span>` : '<span class="muted">—</span>')}</div>`;
   } else {
@@ -1795,7 +1857,8 @@ function renderPanel(){
       tasksOf(id).map(t => `<button type="button" class="item" data-open="t:${esc(t.id)}"><span>${t.name ? esc(t.name) : '<span class="muted">Sans titre</span>'}${t.due && !isDoneT(t) ? ` <span class="muted small">· ${esc(fmtS.format(parseD(t.due)))}</span>` : ''}${(t.owners||[]).length ? ` <span class="muted small">· ${esc((t.owners||[]).map(personName).join(', '))}</span>` : ''}</span>${statusPill(TSTAT, t.status)}</button>`).join('') || '<span class="muted">Aucune tâche liée.</span>'
     }</div>${mod}</div>`;
   }
-  const lockNote = kind === 'p' && ro && !gro ? `<p class="muted lock">Seule la personne qui a créé ce projet${it.createdBy ? ` (${esc(personName(it.createdBy))})` : ''} ou un administrateur peut le modifier.</p>` : '';
+  const lockNote = kind === 'p' && ro && !gro && droit('projets.modifier') === 1 ? `<p class="muted lock">Tu peux modifier les projets que tu as créés ou sur lesquels tu es nommé${it.createdBy ? ` ; celui-ci a été créé par ${esc(personName(it.createdBy))}` : ''}.</p>`
+    : kind === 't' && ro && !gro && droit('taches.modifier') > 0 ? `<p class="muted lock">Tu peux modifier les tâches dont tu es responsable${droit('taches.modifier') === 2 ? ' et celles de tes projets' : ''}.</p>` : '';
   const summary = kind === 'p' ? `<div class="sect"><h3><label for="f-summary">Résumé</label></h3><textarea id="f-summary" data-field="summary" rows="3" placeholder="Une phrase sur l’événement">${esc(it.summary||'')}</textarea></div>` : '';
   const dv = kind === 'p' ? driveInfo(it.driveUrl) : null;
   const drive = kind !== 'p' ? '' : `<div class="sect drive"><h3><label for="f-drive">Dossier du projet (MyCloud)</label></h3>
@@ -1833,20 +1896,31 @@ function renderPanel(){
       <button class="iconbtn" type="button" data-act="close" aria-label="Fermer"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
     <div class="pbody ${ro ? 'ro' : ''}">${it.archivedAt ? `<p class="archnote">${kind==='p' ? 'Projet archivé' : 'Tâche archivée'} le ${esc(new Date(it.archivedAt).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}. ${kind==='p' ? 'Il' : 'Elle'} n’apparaît que dans la vue « Archives ».</p>` : ''}${lockNote}
       ${body}
-      ${kind === 'p' && S.db && isBilling() ? `<div class="pacts">${it.archivedAt
+      ${kind === 'p' && S.db && ro && !nouveau && peutP('projets.archiver', it) ? `<div class="pacts">${it.archivedAt
           ? `<button class="btn" type="button" data-act="unarch">Désarchiver le projet</button>`
           : `<button class="btn" type="button" data-act="arch" title="Retire le projet et ses tâches des vues, sans les supprimer">Archiver le projet</button>`}</div>` : ''}
-      ${gro ? '' : (!ro && S.confirmDel
-        ? `<div class="confirm"><span>Supprimer définitivement ${kind==='p' ? ((n => n ? `ce projet et ${n > 1 ? 'ses '+n+' tâches' : 'sa tâche'}` : 'ce projet')(allT().filter(t => t.project === id).length)) : 'cette tâche'} ? Cette action ne peut pas être annulée.</span><button class="btn" type="button" data-act="nodel">Annuler</button><button class="btn danger" type="button" data-act="yesdel">Supprimer</button></div>`
-        : `<div class="pacts">${kind === 'p' ? `<button class="btn" type="button" data-act="dup" title="Crée une copie du projet et de ses tâches, sans dates ni avancement">Dupliquer le projet</button>` : ''}${ro ? '' : `${it.archivedAt
+      ${(() => {
+        if(gro || nouveau) return '';
+        const peutArch = kind === 'p' ? peutP('projets.archiver', it) : !ro, peutSuppr = kind === 'p' ? peutP('projets.supprimer', it) : peutT('taches.supprimer', it);
+        const peutDup = kind === 'p' && peut('projets.creer') && peut('taches.creer');
+        if(peutSuppr && S.confirmDel) return `<div class="confirm"><span>Supprimer définitivement ${kind==='p' ? ((n => n ? `ce projet et ${n > 1 ? 'ses '+n+' tâches' : 'sa tâche'}` : 'ce projet')(allT().filter(t => t.project === id).length)) : 'cette tâche'} ? Cette action ne peut pas être annulée.</span><button class="btn" type="button" data-act="nodel">Annuler</button><button class="btn danger" type="button" data-act="yesdel">Supprimer</button></div>`;
+        const b = [
+          peutDup ? `<button class="btn" type="button" data-act="dup" title="Crée une copie du projet et de ses tâches, sans dates ni avancement">Dupliquer le projet</button>` : '',
+          peutArch && !(kind === 'p' && ro) ? (it.archivedAt
             ? `<button class="btn" type="button" data-act="unarch">Désarchiver ${kind==='p'?'le projet':'la tâche'}</button>`
-            : `<button class="btn" type="button" data-act="arch" title="${kind==='p' ? 'Retire le projet et ses tâches des vues, sans les supprimer' : 'Retire la tâche des vues, sans la supprimer'}">Archiver ${kind==='p'?'le projet':'la tâche'}</button>`}<button class="btn danger" type="button" data-act="del">Supprimer ${kind==='p'?'le projet':'la tâche'}</button>`}</div>`).replace(S.draft && S.draft.isNew && S.draft.id === id ? /<div class="pacts">[\s\S]*<\/div>$/ : /$^/, '')}
+            : `<button class="btn" type="button" data-act="arch" title="${kind==='p' ? 'Retire le projet et ses tâches des vues, sans les supprimer' : 'Retire la tâche des vues, sans la supprimer'}">Archiver ${kind==='p'?'le projet':'la tâche'}</button>`) : '',
+          peutSuppr ? `<button class="btn danger" type="button" data-act="del">Supprimer ${kind==='p'?'le projet':'la tâche'}</button>` : ''].join('');
+        return b ? `<div class="pacts">${b}</div>` : '';
+      })()}
     </div>
     ${ro ? '' : `<div class="pfoot"><span class="pfoot-msg" id="pfootMsg"></span><button class="btn" type="button" data-act="cancel">Annuler</button><button class="btn primary" type="button" data-act="save">Valider</button></div>`}`;
   updateDraftBar();
   if(ro) panel.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
   // Facturation : le seul champ modifiable est l'état de facturation
-  if(kind === 'p' && S.db && isBilling()){ const b = panel.querySelector('#f-billing'); if(b){ b.disabled = false; b.classList.add('billok'); } }
+  // Sans le droit de modifier le projet, l'état de facturation reste modifiable pour qui en a le droit (enregistré tout de suite)
+  if(kind === 'p' && S.db && ro && !nouveau && peutP('projets.facturation', it)){ const b = panel.querySelector('#f-billing'); if(b){ b.disabled = false; b.classList.add('billok'); } }
+  if(kind === 'p' && !ro && !nouveau && !peutP('projets.facturation', it)){ const b = panel.querySelector('#f-billing'); if(b) b.disabled = true; }
+  if(kind === 'p' && !ro && droit('projets.modifier') < 3){ const c = panel.querySelector('#f-createdby'); if(c) c.disabled = true; }
   panel.hidden = false; scrim.hidden = false;
   const np = panel.querySelector('#f-newperson'); if(np) np.focus();
   const nc = panel.querySelector('#f-newclient'); if(nc) nc.focus();
@@ -1870,26 +1944,31 @@ function onWriteError(e){
 const colName = k => k === 'p' ? 'projects' : 'tasks';
 const mapOf = k => k === 'p' ? S.projects : S.tasks;
 function patch(kind, id, data){
-  if(!S.db || S.readOnly) return;
+  if(!S.db) return;
   const map = mapOf(kind), cur = map.get(id); if(!cur) return;
-  if(kind === 'p' && !canEditP(cur)) return;
+  const nouveau = !!(S.draft && S.draft.isNew && S.draft.id === id);
+  // chaque champ demande son droit (état, facturation, archivage, le reste) ; un nouvel élément se remplit librement
+  const permis = nouveau ? peut(kind === 'p' ? 'projets.creer' : 'taches.creer')
+    : kind === 'p' ? Object.keys(data).every(k => peutChampP(k, cur)) : peutT('taches.modifier', cur);
+  if(!permis){ setSync('Ton rôle ne permet pas de faire cette modification.', true); return; }
   map.set(id, {...cur, ...data});
   renderMain();
   // fiche ouverte en cours de modification : rien n'est écrit avant « Valider »
-  if(S.draft && S.draft.kind === kind && S.draft.id === id){ Object.assign(S.draft.data, data); updateDraftBar(); return Promise.resolve(); }
+  // (sauf pour qui n'a pas le droit de modifier le projet : l'état changé est enregistré tout de suite)
+  if(S.draft && S.draft.kind === kind && S.draft.id === id && (nouveau || kind !== 'p' || canEditP(cur))){ Object.assign(S.draft.data, data); updateDraftBar(); return Promise.resolve(); }
   const path = colName(kind) + '/' + id;
   const p = enqueue(path, () => S.db.doc(path).update(data));
   p.then(() => refreshHistSoon(id));
   return p;
 }
 function create(kind, preset){
-  if(!S.db || S.readOnly) return;
+  if(!S.db || !peut(kind === 'p' ? 'projets.creer' : 'taches.creer')) return;
   const ref = S.db.collection(colName(kind)).doc();
   const base = kind === 'p'
     ? {code:'', name:'', status:(PSTAT.find(s => s.g === 'todo') || PSTAT[0]).n, owners:[], pilots:[], creas:[], prods:[], billing:null, start:null, end:null, priority:null, client:null, summary:'', blockedBy:[], notes:'', createdAt:Date.now()}
     : taskBase();
   const data = {...base, ...(preset||{})};
-  if(kind === 'p') data.createdBy = S.me ? S.me.pid : null;
+  data.createdBy = S.me ? S.me.pid : null;
   // le nouvel élément n'existe que dans la fiche tant qu'on n'a pas cliqué sur « Valider »
   const go = () => { mapOf(kind).set(ref.id, {id:ref.id, ...data}); startDraft(kind, ref.id, true, ref); renderMain(); openItemRaw(kind, ref.id); };
   if(S.draft) guardDraft(go); else go();
@@ -1900,7 +1979,7 @@ function taskBase(preset){
 /* ---------- Ajout rapide de tâches ----------
    On tape le nom puis Entrée : la tâche est enregistrée tout de suite (pas de fiche à valider) et le champ
    reste prêt pour la suivante. Une liste collée (une tâche par ligne) crée une tâche par ligne. */
-const canQuickAdd = () => !!(S.db && !S.readOnly && (!S.me || canEdit()));
+const canQuickAdd = () => !!(S.db && peut('taches.creer'));
 const QADD_MAX = 50;
 function splitTaskNames(text){
   return String(text || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•–]|\d+[.)]|\[[ xX]?\])\s+/, '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean);
@@ -2105,13 +2184,14 @@ function autoModele(pid, status){
   return msg;
 }
 async function removeItem(kind, id){
-  if(!S.db || S.readOnly) return;
+  if(!S.db) return;
   const map = mapOf(kind);
-  if(kind === 'p' && !canEditP(map.get(id))) return;
+  if(kind === 'p' ? !peutP('projets.supprimer', map.get(id)) : !peutT('taches.supprimer', map.get(id))) return;
   const goneT = new Set(kind === 'p' ? allT().filter(t => t.project === id).map(t => t.id) : [id]);
   map.delete(id); goneT.forEach(t => S.tasks.delete(t)); closePanel(); renderMain();
   await enqueue(colName(kind) + '/' + id, () => S.db.doc(colName(kind) + '/' + id).delete());
-  if(kind === 'p') for(const t of goneT) await enqueue('tasks/' + t, () => S.db.doc('tasks/' + t).delete());
+  // la base supprime aussi les tâches d'un projet supprimé ; on le refait ici pour une base pas encore à jour
+  if(kind === 'p') for(const t of goneT) await enqueue('tasks/' + t, () => S.db.doc('tasks/' + t).delete().catch(() => {}));
   const jobs = [];
   if(kind === 'p') allP().filter(x => (x.blockedBy||[]).includes(id) && canEditP(x)).forEach(x => jobs.push(['p', x.id, {blockedBy: x.blockedBy.filter(b => b !== id)}]));
   allT().forEach(t => {
@@ -2227,7 +2307,7 @@ async function loadPL(pid){
   if(S.open && S.open.kind === 'p' && S.open.id === pid && S.pTab === 'caisse') renderPanel();
 }
 async function duplicateProject(id){
-  if(!S.db || S.readOnly) return;
+  if(!S.db || !peut('projets.creer') || !peut('taches.creer')) return;
   const src = S.projects.get(id); if(!src) return;
   const pref = S.db.collection('projects').doc(), now = Date.now();
   const pdata = {code:'', name:(src.name || 'Sans titre') + ' (copie)', status:(PSTAT.find(s => s.g === 'todo') || PSTAT[0]).n,
@@ -2263,10 +2343,11 @@ async function archiveProjectBilling(id, on){
   setSync(on ? `Projet archivé${n ? ` avec ${plural(n,'tâche')}` : ''}. Il reste consultable dans la vue « Archives ».` : `Projet désarchivé${n ? ` avec ${plural(n,'tâche')}` : ''}.`);
 }
 async function archiveItem(kind, id, on){
-  if(kind === 'p' && S.db && isBilling()) return archiveProjectBilling(id, on);
-  if(!S.db || S.readOnly) return;
+  if(!S.db) return;
   const it = mapOf(kind).get(id); if(!it) return;
-  if(kind === 'p' && !canEditP(it)) return;
+  if(kind === 'p' ? !peutP('projets.archiver', it) : !peutT('taches.modifier', it)) return;
+  // projet : par la fonction serveur dès qu'on ne peut pas modifier le projet et toutes ses tâches soi-même
+  if(kind === 'p' && (!canEditP(it) || droit('taches.modifier') < 3)) return archiveProjectBilling(id, on);
   const ts = on ? Date.now() : null;
   // un projet archivé emporte ses tâches ; en le désarchivant, on ramène celles archivées avec lui
   const linked = kind === 'p' ? allT().filter(t => t.project === id && (on ? !t.archivedAt : t.archivedAt === it.archivedAt)) : [];
@@ -2294,18 +2375,18 @@ async function addPerson(name, roles){
   return ref.id;
 }
 function patchPerson(id, data){
-  if(!S.db || S.readOnly) return;
+  if(!S.db) return;
   const cur = S.people.get(id); if(!cur) return;
   S.people.set(id, {...cur, ...data}); renderMain();
   return enqueue('people/' + id, () => S.db.doc('people/' + id).update(data));
 }
 function deletePerson(id){
-  if(!S.db || S.readOnly) return;
+  if(!S.db) return;
   S.people.delete(id); renderMain();
   return enqueue('people/' + id, () => S.db.doc('people/' + id).delete());
 }
 function saveMeta(part){
-  if(!S.db || S.readOnly) return;
+  if(!S.db) return;
   S.meta = {...S.meta, ...part};
   return enqueue('meta/options', () => S.db.doc('meta/options').set(S.meta));
 }
@@ -2330,7 +2411,7 @@ function personUseAll(id){
   return {n: np + nt, text: [np ? plural(np,'projet') : '', nt ? plural(nt,'tâche') : ''].filter(Boolean).join(' et ')};
 }
 function removePerson(id){
-  if(!S.db || S.readOnly || S.users.get(id)) return;
+  if(!S.db || S.users.get(id)) return;
   allP().forEach(p => { const d = {}; Object.keys(ROLES).forEach(f => { if((p[f]||[]).includes(id)) d[f] = p[f].filter(x => x !== id); }); if(Object.keys(d).length) patch('p', p.id, d); });
   allT().forEach(t => { if((t.owners||[]).includes(id)) patch('t', t.id, {owners: t.owners.filter(x => x !== id)}); });
   if(S.fOwner === id){ S.fOwner = ''; LS.set('pt.fowner', ''); }
@@ -2348,8 +2429,9 @@ function openSettings(){
   $('#settingsBtn').setAttribute('aria-current', 'page'); $('#crumb').textContent = 'Paramètres';
 }
 function renderSettings(){
-  if(isBilling()) S.sTab = 'clients';
-  const ro = !S.db || S.readOnly, tab = S.sTab;
+  if(!tabPermis(S.sTab)) S.sTab = (STABS.find(([k]) => tabPermis(k)) || STABS[0])[0];
+  // base pas encore à jour : la facturation ne modifie que les fiches clients, par sa fonction dédiée
+  const ro = !S.db || !tabPermis(S.sTab) || (!S.droits && isBilling()), tab = S.sTab;
   let body = '';
   if(tab === 'pstat'){
     body = `<p class="muted shelp">Les états « Actif » s’affichent dans la vue Actifs, les états « Clos » comptent comme terminés. L’ordre est celui des colonnes du Kanban. Renommer un état met à jour tous les projets concernés.</p>
@@ -2361,14 +2443,18 @@ function renderSettings(){
         <span class="suse">${plural(n,'projet')}</span>
         <span class="sact"><button class="iconbtn" type="button" data-sact="up" data-i="${i}"${i===0?' disabled':''} aria-label="Monter">↑</button><button class="iconbtn" type="button" data-sact="down" data-i="${i}"${i===PSTAT.length-1?' disabled':''} aria-label="Descendre">↓</button><button class="iconbtn" type="button" data-sact="delps" data-i="${i}"${n||PSTAT.length<2?' disabled':''} title="${n ? 'Utilisé par '+plural(n,'projet')+' : change d’abord leur état' : 'Supprimer'}" aria-label="Supprimer ${esc(s.n)}">×</button></span></div>`; }).join('')}</div>
     <div class="sadd"><input type="text" id="s-new" placeholder="Nouvel état" aria-label="Nom du nouvel état"><button class="btn" type="button" data-sact="addps">Ajouter</button></div>`;
+  } else if(tab === 'roles'){
+    body = rolesBody(ro);
   } else if(tab === 'users'){
     const all = [...S.people.values()].sort(byName);
     const acc = p => S.users.get(p.id);
     const withAcc = all.filter(acc), without = all.filter(p => !acc(p));
     const ed = S.uEdit || {}, busy = S.uBusy;
     const ROLE_OPTS = [['viewer','Lecture seule'],['billing','Facturation'],['member','Membre'],['admin','Administrateur'],['superadmin','Super admin']];
-    // seul un super admin peut proposer le rôle « Super admin »
-    const roleOpts = r => ROLE_OPTS.filter(([v]) => v !== 'superadmin' || isSuper() || r === 'superadmin')
+    // on ne peut donner qu'un rôle qui n'a pas plus de droits que le sien
+    const roleOpts = r => S.roles
+      ? S.roles.filter(x => roleInclus(x) || x.id === r).map(x => `<option value="${esc(x.id)}"${r === x.id ? ' selected' : ''}${roleInclus(x) ? '' : ' disabled'}>${esc(x.nom)}</option>`).join('')
+      : ROLE_OPTS.filter(([v]) => v !== 'superadmin' || isSuper() || r === 'superadmin')
       .map(([v, l]) => `<option value="${v}"${r === v ? ' selected' : ''}>${l}</option>`).join('');
     const pwdField = pid => `<input type="text" class="pwd mono" id="u-pwd" value="${esc(ed.pwd||'')}" placeholder="Mot de passe (8 caractères min.)" autocomplete="new-password" aria-label="Mot de passe" spellcheck="false"><button class="btn" type="button" data-sact="ugen" data-id="${esc(pid)}">Générer</button>`;
     const row = p => { const u = acc(p), self = S.me && p.id === S.me.pid, id = esc(p.id), dis = busy ? ' disabled' : '';
@@ -2379,10 +2465,10 @@ function renderSettings(){
       else if(ed.pid === p.id && ed.mode === 'pwd') extra = `<div class="uform">${pwdField(p.id)}<button class="btn primary" type="button" data-sact="usave" data-id="${id}"${dis}>Enregistrer le mot de passe</button><button class="btn" type="button" data-sact="ucancel">Annuler</button></div>`;
       else if(ed.pid === p.id && ed.mode === 'del') extra = `<div class="uform confirm"><span>Supprimer le compte de ${esc(p.name||'cette personne')} ? Elle ne pourra plus se connecter. Ses projets et tâches ne changent pas.</span><button class="btn" type="button" data-sact="ucancel">Annuler</button><button class="btn danger" type="button" data-sact="usave" data-id="${id}"${dis}>Supprimer</button></div>`;
       // un administrateur ne peut pas toucher au compte d'un super admin
-      const locked = u && u.role === 'superadmin' && !isSuper() && !self;
+      const locked = u && !self && (S.roles ? !roleInclus(roleById(u.role)) : u.role === 'superadmin' && !isSuper());
       if(u && locked) return `<div class="srow">${avatar(p.id)}<input type="text" value="${esc(p.name||'')}" data-pn="${id}" aria-label="Nom">${pcolorSel(p)}
-        <span class="rolebadge super">Super admin</span>
-        <div class="sx"><input type="email" value="${esc(u.email)}" aria-label="Email de ${esc(p.name||'')}" disabled><span class="muted shelp">Compte protégé : seul un super admin peut le modifier.</span></div></div>`;
+        <span class="rolebadge super">${esc(roleLabel(u.role))}</span>
+        <div class="sx"><input type="email" value="${esc(u.email)}" aria-label="Email de ${esc(p.name||'')}" disabled><span class="muted shelp">${S.roles ? 'Ce compte a plus de droits que toi : seul quelqu’un qui a au moins les mêmes droits peut le modifier.' : 'Compte protégé : seul un super admin peut le modifier.'}</span></div></div>`;
       if(u) return `<div class="srow">${avatar(p.id)}<input type="text" value="${esc(p.name||'')}" data-pn="${id}" aria-label="Nom">${pcolorSel(p)}
         <select data-urole="${id}" aria-label="Rôle de ${esc(p.name||'')}"${self || busy ? ' disabled' : ''}${self ? ' title="Tu ne peux pas modifier ton propre rôle"' : ''}>${roleOpts(u.role)}</select>
         <div class="sx"><input type="email" value="${esc(u.email)}" data-uemail="${id}" aria-label="Email de ${esc(p.name||'')}"${self || busy ? ' disabled' : ''}>
@@ -2392,13 +2478,15 @@ function renderSettings(){
       return `<div class="srow">${avatar(p.id)}<input type="text" value="${esc(p.name||'')}" data-pn="${id}" aria-label="Nom">${pcolorSel(p)}
         ${ed.pid === p.id ? '' : `<span class="sact"><button class="btn" type="button" data-sact="ucreate" data-id="${id}"${dis}>Créer un compte</button><button class="btn danger" type="button" data-sact="pdel" data-id="${id}"${dis}>Supprimer</button></span>`}${extra}</div>`; };
     body = `<p class="muted shelp">Chaque compte se connecte avec son <strong>email et son mot de passe</strong>. Tout le monde voit tous les projets et toutes les tâches.</p>
-    <ul class="muted shelp roles">
+    ${S.roles ? `<ul class="muted shelp roles">${S.roles.map(r => `<li><strong>${esc(r.nom)}</strong>${r.description ? ' : ' + esc(r.description) : ''}</li>`).join('')}</ul>
+    ${peut('admin.roles') ? '<p class="muted shelp">Les droits de chaque rôle se règlent dans l’onglet <button type="button" class="linkbtn" data-st="roles">Rôles</button>.</p>' : ''}` : `    <ul class="muted shelp roles">
       <li><strong>Lecture seule</strong> : consulte sans rien modifier.</li>
       <li><strong>Facturation</strong> : consulte tout ; modifie l’état de facturation des projets et les fiches clients (raison sociale, ICE, adresse), et peut archiver ou désarchiver un projet.</li>
       <li><strong>Membre</strong> : crée des projets et des tâches, modifie ses projets et toutes les tâches.</li>
       <li><strong>Administrateur</strong> : modifie tous les projets, gère les paramètres et les comptes.</li>
       <li><strong>Super admin</strong> : comme un administrateur ; son compte est protégé, seul un super admin peut le modifier, et seul un super admin peut en nommer un autre.</li>
     </ul>
+    `}
     <p class="muted shelp">Pour créer un compte : « Créer un compte », saisis l’email, un mot de passe provisoire (ou « Générer »), choisis le rôle, puis transmets l’email et le mot de passe à la personne. Elle pourra ensuite le changer avec « Mon mot de passe ».</p>
     ${S.userMsg ? `<p class="shelp" role="status" style="color:${S.userOk ? 'var(--accent)' : 'var(--danger)'}">${esc(S.userMsg)}</p>` : ''}
     <h3 class="sh">Avec accès <span class="suse">${withAcc.length}</span></h3>
@@ -2446,7 +2534,7 @@ function renderSettings(){
     ${S.dgMsg ? `<p class="shelp" role="status" style="color:${S.dgOk ? 'var(--accent)' : 'var(--danger)'}">${esc(S.dgMsg)}</p>` : ''}
     <div class="sadd"><button class="btn primary" type="button" data-sact="dgtest"${S.dgBusy ? ' disabled' : ''}>${S.dgBusy ? 'Envoi…' : 'M’envoyer un test maintenant'}</button></div>`;
   } else if(tab === 'modeles'){
-    const c = modCfg(), adm = isAdmin() && !ro, codes = ['*', ...TYPOS.map(t => t.c)];
+    const c = modCfg(), adm = peut('admin.modeles') && !ro, codes = ['*', ...TYPOS.map(t => t.c)];
     const etat = modEtatCourant(c);
     const ec = modEtatCfg(c, etat), has = Object.keys(ec.listes).length > 0;
     const code = codes.includes(S.modCode) ? S.modCode : '*', rows = ec.listes[code] || [], def = ec.listes['*'] || [];
@@ -2480,7 +2568,7 @@ function renderSettings(){
     <p class="muted shelp">${ec.auto ? 'Activé.' : 'Désactivé : ces tâches s’ajoutent seulement en un clic, depuis l’onglet Tâches du projet.'}</p>` : ''}`;
     if(!adm) body = body.replace(/<(input|select|button)(?![^>]*(id="mod-code"|data-sact="modetat"))/g, '<$1 disabled');
   } else if(tab === 'notifs'){
-    const c = notifCfg(), adm = isAdmin() && !ro;
+    const c = notifCfg(), adm = peut('admin.emails') && !ro;
     body = `<p class="muted shelp">La personne à qui on confie une tâche reçoit un email quelques minutes après. Les tâches confiées entre-temps arrivent dans le même email. Personne ne reçoit d’email pour une tâche qu’il s’est confiée lui-même, ni pour une tâche déjà terminée ou archivée. Seules les personnes qui ont un compte reçoivent ces emails.</p>
     ${adm ? '' : '<p class="muted shelp">Seul un administrateur peut modifier ces réglages.</p>'}
     <label class="dgon"><input type="checkbox" data-nt="affectation"${c.affectation ? ' checked' : ''}${adm ? '' : ' disabled'}> <strong>Prévenir quand on confie une tâche à quelqu’un</strong></label>
@@ -2525,13 +2613,8 @@ function renderSettings(){
     <div class="ph"><span class="kind">Paramètres</span>
       <button class="iconbtn" type="button" data-act="close" aria-label="Fermer"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
     <div class="sgrid">
-      <nav class="snav" aria-label="Sections des paramètres">${isBilling() ? `
-        <div class="sg">Projets</div>${navBtn('clients')}` : `
-        <div class="sg">Accès</div>${navBtn('users')}
-        <div class="sg">Projets</div>${navBtn('pstat')}${navBtn('typos')}${navBtn('clients')}
-        <div class="sg">Tâches</div>${navBtn('tags')}${navBtn('modeles')}${navBtn('notifs')}
-        <div class="sg">Équipe</div>${navBtn('owners')}${navBtn('pilots')}${navBtn('creas')}${navBtn('prods')}
-        <div class="sg">Données</div>${navBtn('digest')}${navBtn('backup')}`}
+      <nav class="snav" aria-label="Sections des paramètres">${SGROUPS.map(([g, ks]) => { const l = ks.filter(tabPermis); return l.length ? `
+        <div class="sg">${g}</div>${l.map(navBtn).join('')}` : ''; }).join('')}
       </nav>
       <div class="pbody"><h2 class="stitle">${esc(label)}</h2>${body}</div>
     </div>`;
@@ -2540,12 +2623,15 @@ function renderSettings(){
   const firstBlock = panel.querySelector('.pbody .sfilter, .pbody h3.sh, .pbody .slist');
   if(addRow && firstBlock){ addRow.classList.add('top'); firstBlock.before(addRow); }
   // Facturation : seuls raison sociale, ICE, adresse (et la recherche) restent modifiables
-  if(ro) panel.querySelectorAll('.pbody input,.pbody select,.pbody button').forEach(el => { if(!(S.db && isBilling() && (el.dataset.cf || el.id === 's-filter'))) el.disabled = true; });
-  if(ro && isBilling()){ const a = panel.querySelector('.pbody .sadd.top'); if(a) a.remove(); }
+  if(ro) panel.querySelectorAll('.pbody input,.pbody select,.pbody button').forEach(el => { if(!(S.db && !S.droits && isBilling() && (el.dataset.cf || el.id === 's-filter'))) el.disabled = true; });
+  if(ro && !S.droits && isBilling()){ const a = panel.querySelector('.pbody .sadd.top'); if(a) a.remove(); }
   panel.hidden = false; scrim.hidden = panel.classList.contains('fullpage');
 }
+const SGROUPS = [['Accès', ['users','roles']], ['Projets', ['pstat','typos','clients']], ['Tâches', ['tags','modeles','notifs']],
+  ['Équipe', ['owners','pilots','creas','prods']], ['Données', ['digest','backup']]];
 const svgI = d => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const SICONS = {
+  roles: svgI('<path d="M8 1.8l5 2v4.1c0 3-2.1 5.3-5 6.3-2.9-1-5-3.3-5-6.3V3.8z"/><path d="M5.8 8l1.6 1.6 2.9-3"/>'),
   users: svgI('<circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c.6-2.4 2.3-3.6 4.5-3.6s3.9 1.2 4.5 3.6"/><path d="M11 3.2a2.4 2.4 0 0 1 0 4.6M12.6 10.2c1 .6 1.6 1.7 1.9 3.3"/>'),
   pstat: svgI('<rect x="2" y="2.5" width="3.2" height="11" rx="1"/><rect x="6.4" y="2.5" width="3.2" height="7.5" rx="1"/><rect x="10.8" y="2.5" width="3.2" height="4.5" rx="1"/>'),
   clients: svgI('<path d="M2.5 13.5V4.2L8 2.5v11M8 6h5.5v7.5"/><path d="M4.6 6.2h1.3M4.6 8.6h1.3M4.6 11h1.3M10 8.6h1.5M10 11h1.5"/><path d="M1.5 13.5h13"/>'),
@@ -2625,7 +2711,92 @@ function saveFile(blob, name){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+// ——— Rôles : éditeur des droits ———
+function rolesChoisir(id){
+  const r = roleById(id);
+  S.rSel = r ? r.id : null; S.rMsg = '';
+  S.rEdit = r ? {id: r.id, nom: r.nom, description: r.description || '', droits: roleDroits(r)} : null;
+}
+function rolesNouveau(){ S.rSel = null; S.rMsg = ''; const d = {}; (S.actions || []).forEach(a => { d[a.cle] = 0; }); d['projets.voir'] = droit('projets.voir'); d['taches.voir'] = droit('taches.voir');
+  S.rEdit = {id: null, nom: '', description: '', droits: d}; }
+// un rôle se modifie s'il n'est pas protégé, n'est pas le mien et n'a pas plus de droits que le mien
+const roleModifiable = r => !r || (!r.protege && r.id !== S.monRole && roleInclus(r));
+function rolesBody(ro){
+  const roles = S.roles || [], acts = (S.actions || []).slice().sort((a, b) => a.ordre - b.ordre);
+  if(!S.rEdit || (S.rEdit.id && !roleById(S.rEdit.id))) rolesChoisir(S.rSel && roleById(S.rSel) ? S.rSel : (roles[0] || {}).id);
+  if(!S.rComptes && !S.rComptesLoad && S.sb){ S.rComptesLoad = true;
+    S.sb.rpc('roles_comptes').then(({data}) => { S.rComptesLoad = false; if(!data) return; S.rComptes = {}; data.forEach(x => { S.rComptes[x.role] = x.n; }); if(S.open && S.open.kind === 's' && S.sTab === 'roles') renderPanel(); }); }
+  const e = S.rEdit; if(!e) return '<p class="muted shelp">Aucun rôle pour l’instant.</p>';
+  const r = e.id ? roleById(e.id) : null, edit = !ro && roleModifiable(r), dis = edit ? '' : ' disabled';
+  const nb = id => S.rComptes ? plural(S.rComptes[id] || 0, 'compte') : '';
+  const lock = !r || edit ? '' : r.protege ? 'Ce rôle est protégé : il a tous les droits et ne se modifie pas.'
+    : r.id === S.monRole ? 'C’est ton propre rôle : quelqu’un d’autre doit le modifier.' : 'Ce rôle a plus de droits que le tien : tu ne peux pas le modifier.';
+  const mods = []; acts.forEach(a => { if(!mods.includes(a.module)) mods.push(a.module); });
+  const sel = a => { const v = Number(e.droits[a.cle] || 0), max = droit(a.cle);
+    return `<select data-rdroit="${esc(a.cle)}" aria-label="${esc(a.libelle)}"${dis}>${(PORTEES[a.portee] || PORTEES.b).map(([n, l]) =>
+      `<option value="${n}"${v === n ? ' selected' : ''}${edit && n > max ? ' disabled' : ''}>${l}</option>`).join('')}</select>`; };
+  const peutDup = !ro && r && roleInclus(r);
+  return `<p class="muted shelp">Un rôle regroupe ce qu’une personne peut voir et faire. Choisis un rôle pour régler ses droits, ou crée-en un. Tu ne peux pas donner plus de droits que les tiens.</p>
+    <div class="rlist">${roles.map(x => `<button type="button" class="rchip${x.id === e.id ? ' on' : ''}" data-rsel="${esc(x.id)}">${x.protege ? '<span aria-hidden="true">🔒</span> ' : ''}${esc(x.nom)}<span class="cnt">${nb(x.id)}</span></button>`).join('')}
+      ${ro ? '' : '<button type="button" class="rchip add" data-sact="rnew">+ Nouveau rôle</button>'}</div>
+    <div class="rform">
+      <div class="rhead"><label><span>Nom du rôle</span><input type="text" id="r-nom" maxlength="60" value="${esc(e.nom)}" placeholder="Par exemple « Chef de dépôt »"${dis}></label>
+        <label><span>Description</span><input type="text" id="r-desc" maxlength="300" value="${esc(e.description)}" placeholder="Ce que fait ce rôle, en une phrase"${dis}></label></div>
+      ${lock ? `<p class="muted lock">${lock}</p>` : ''}
+      ${mods.map(m => `<h3 class="sh">${esc(m)}</h3><div class="rgrid">${acts.filter(a => a.module === m).map(a => `<label class="rrow"><span>${esc(a.libelle)}</span>${sel(a)}</label>`).join('')}</div>`).join('')}
+      ${S.rMsg ? `<p class="shelp" role="status" style="color:${S.rOk ? 'var(--accent)' : 'var(--danger)'}">${esc(S.rMsg)}</p>` : ''}
+      <div class="ract">${edit ? `<button type="button" class="btn primary" data-sact="rsave"${S.rBusy ? ' disabled' : ''}>Enregistrer</button>` : ''}
+        ${peutDup ? `<button type="button" class="btn" data-sact="rdup"${S.rBusy ? ' disabled' : ''}>Dupliquer</button>` : ''}
+        ${!e.id ? `<button type="button" class="btn" data-sact="rcancel">Annuler</button>` : ''}
+        ${edit && r ? `<button type="button" class="btn danger" data-sact="rdel"${S.rBusy ? ' disabled' : ''}>Supprimer</button>` : ''}</div>
+    </div>`;
+}
+// garde la cohérence : un droit coché entraîne « voir » de son module (et la caisse pour le pointage)
+function rolesDroitChange(cle, v){
+  const d = S.rEdit.droits; d[cle] = v;
+  const mod = cle.split('.')[0], voir = mod + '.voir';
+  if(v > 0 && cle !== voir && voir in d && !d[voir]) d[voir] = droit(voir) ? 3 : 0;
+  if(mod === 'pointage' && d['pointage.voir'] > 0 && !d['caisse.voir']) d['caisse.voir'] = droit('caisse.voir') ? 3 : 0;
+  if(cle === voir && v === 0) Object.keys(d).forEach(k => { if(k.startsWith(mod + '.')) d[k] = 0; });
+  if(cle === 'caisse.voir' && v === 0) Object.keys(d).forEach(k => { if(k.startsWith('pointage.')) d[k] = 0; });
+}
+const rpcErr = err => (err && (err.message || '').replace(/^.*?:\s*(?=[A-ZÀ-Ý«])/, '')) || 'Erreur inattendue.';
+async function rolesEnregistrer(e, okMsg){
+  S.rBusy = true; S.rMsg = 'Enregistrement…'; S.rOk = true; renderPanel();
+  const {data, error} = await S.sb.rpc('roles_enregistrer', {p_id: e.id, p_nom: e.nom, p_description: e.description, p_droits: e.droits});
+  S.rBusy = false;
+  if(error){ S.rOk = false; S.rMsg = rpcErr(error); renderPanel(); return null; }
+  await chargerRoles(); rolesChoisir(data); S.rOk = true; S.rMsg = okMsg; renderPanel(); return data;
+}
+function rolesAction(a){
+  const e = S.rEdit; if(!S.sb) return;
+  const keepTxt = () => { const n = $('#r-nom'), d = $('#r-desc'); if(e && n) e.nom = n.value; if(e && d) e.description = d.value; };
+  if(a === 'rnew'){ rolesNouveau(); renderPanel(); setTimeout(() => { const n = $('#r-nom'); if(n) n.focus(); }); return; }
+  if(a === 'rcancel'){ rolesChoisir((S.roles || [])[0] && S.roles[0].id); renderPanel(); return; }
+  if(!e) return;
+  if(a === 'rsave'){ keepTxt(); if(!e.nom.trim()){ S.rOk = false; S.rMsg = 'Donne un nom au rôle.'; renderPanel(); return; }
+    rolesEnregistrer(e, e.id ? 'Rôle enregistré.' : 'Rôle créé.'); }
+  else if(a === 'rdup'){ const r = roleById(e.id); if(!r) return;
+    const noms = new Set((S.roles || []).map(x => x.nom.toLowerCase()));
+    let nom = `${r.nom} (copie)`, i = 2; while(noms.has(nom.toLowerCase())) nom = `${r.nom} (copie ${i++})`;
+    rolesEnregistrer({id: null, nom: nom.slice(0, 60), description: r.description || '', droits: roleDroits(r)}, `Copie créée : « ${nom} ». Tu peux la renommer et régler ses droits.`); }
+  else if(a === 'rdel'){ const r = roleById(e.id); if(!r) return;
+    const n = S.rComptes ? (S.rComptes[r.id] || 0) : 0;
+    if(n){ S.rOk = false; S.rMsg = `Ce rôle est donné à ${plural(n, 'compte')} : change-leur d’abord de rôle.`; renderPanel(); return; }
+    if(!confirm(`Supprimer le rôle « ${r.nom} » ?`)) return;
+    S.rBusy = true; renderPanel();
+    S.sb.rpc('roles_supprimer', {p_id: r.id}).then(async ({error}) => { S.rBusy = false;
+      if(error){ S.rOk = false; S.rMsg = rpcErr(error); renderPanel(); return; }
+      await chargerRoles(); rolesChoisir((S.roles || [])[0] && S.roles[0].id); S.rOk = true; S.rMsg = `Rôle « ${r.nom} » supprimé.`; renderPanel(); }); }
+}
+async function chargerRoles(){
+  if(!S.sb) return;
+  const [rr, aa] = await Promise.all([S.sb.from('roles').select('id,nom,description,droits,protege,ordre').order('ordre'), S.actions ? {data: S.actions} : S.sb.from('droits_actions').select('cle,module,libelle,portee,ordre').order('ordre')]);
+  if(rr.error || aa.error || !rr.data) return;
+  S.roles = rr.data; S.actions = aa.data; S.rComptes = null;
+}
 function settingsCount(k){
+  if(k === 'roles') return (S.roles || []).length || '';
   if(k === 'users') return S.users.size || '';
   if(k === 'pstat') return PSTAT.length;
   if(k === 'clients') return clientList().length;
@@ -2666,9 +2837,12 @@ async function runUserAction(body, okMsg){
 }
 function settingsClick(e){
   const st = e.target.closest('[data-st]');
-  if(st){ S.sTab = st.dataset.st; renderPanel(); return; }
+  if(st){ S.sTab = st.dataset.st; if(location.hash === '#parametres-roles') history.replaceState(null, '', location.pathname + location.search); renderPanel(); return; }
   if(e.target.closest('[data-act="close"]')){ closePanel(); return; }
-  const b = e.target.closest('[data-sact]'); if(!b || b.disabled || !S.db || S.readOnly) return;
+  const rs = e.target.closest('[data-rsel]');
+  if(rs){ rolesChoisir(rs.dataset.rsel); renderPanel(); return; }
+  const b = e.target.closest('[data-sact]'); if(!b || b.disabled || !S.db) return;
+  if(/^r(new|cancel|save|dup|del)$/.test(b.dataset.sact)){ rolesAction(b.dataset.sact); return; }
   const a = b.dataset.sact, i = +b.dataset.i, inp = $('#s-new'), name = inp ? inp.value.trim() : '';
   const same = (x, y) => String(x).toLowerCase() === String(y).toLowerCase();
   if(a === 'up' || a === 'down'){ const l = PSTAT.slice(), j = a === 'up' ? i-1 : i+1; if(j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; savePstat(l); }
@@ -2737,7 +2911,7 @@ function settingsClick(e){
   else if(a === 'nttest'){ sendNotifTest(); return; }
   else if(a === 'modetat'){ S.modEtat = b.dataset.e; S.modCode = '*'; renderPanel(); const f = document.querySelector('.modetat.on'); if(f) f.focus(); return; }
   else if(['addmod','modup','moddown','moddel','modtype','modcopy'].includes(a)){
-    if(!isAdmin()) return;
+    if(!peut('admin.modeles')) return;
     const c = modCfg(), etat = modEtatCourant(c), ec = modEtatCfg(c, etat), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (ec.listes[code] || []).slice();
     if(a === 'addmod'){ const inp2 = $('#mod-new'), names = splitTaskNames(inp2 ? inp2.value : ''); if(!names.length) return;
       names.forEach(n => { if(!l.some(x => x.n.toLowerCase() === n.toLowerCase())) l.push({n, r:'', d:0, o:'createur', t:''}); }); }
@@ -2762,7 +2936,7 @@ function settingsClick(e){
 function settingsChange(e){
   const el = e.target;
   // Facturation : fiches clients via une fonction serveur dédiée (raison sociale, ICE, adresse uniquement)
-  if(S.db && isBilling() && el.dataset.cf){
+  if(S.db && !S.droits && isBilling() && el.dataset.cf){
     const cl = clientList(), c = cl[+el.dataset.i], k = el.dataset.cf; if(!c || !['rs','ice','addr'].includes(k)) return;
     const v = el.value.trim(); if((c[k]||'') === v) return;
     if(v) c[k] = v; else delete c[k];
@@ -2771,7 +2945,9 @@ function settingsChange(e){
       .then(r => { if(r.error) onWriteError(r.error); else setSync('Fiche client enregistrée.'); });
     return;
   }
-  if(!S.db || S.readOnly) return;
+  if(!S.db) return;
+  if(el.dataset.rdroit && S.rEdit){ rolesDroitChange(el.dataset.rdroit, Number(el.value)); S.rMsg = ''; renderPanel(); return; }
+  if((el.id === 'r-nom' || el.id === 'r-desc') && S.rEdit){ S.rEdit[el.id === 'r-nom' ? 'nom' : 'description'] = el.value; return; }
   if(el.dataset.urole != null || el.dataset.uemail != null){
     const pid = el.dataset.urole != null ? el.dataset.urole : el.dataset.uemail, cur = S.users.get(pid), p = S.people.get(pid); if(!cur) return;
     const body = {action:'update', person_id:pid};
@@ -2819,9 +2995,9 @@ function settingsChange(e){
     return;
   }
   if(el.id === 'mod-code'){ S.modCode = el.value; renderPanel(); const m = $('#mod-code'); if(m) m.focus(); return; }
-  if(el.id === 'mod-auto'){ if(!isAdmin()) return; saveModAuto(modEtatCourant(modCfg()), el.checked); renderPanel(); return; }
+  if(el.id === 'mod-auto'){ if(!peut('admin.modeles')) return; saveModAuto(modEtatCourant(modCfg()), el.checked); renderPanel(); return; }
   if(el.dataset.mod){
-    if(!isAdmin()) return;
+    if(!peut('admin.modeles')) return;
     const c = modCfg(), etat = modEtatCourant(c), code = ['*', ...TYPOS.map(t => t.c)].includes(S.modCode) ? S.modCode : '*', l = (modEtatCfg(c, etat).listes[code] || []).map(x => ({...x})), x = l[+el.dataset.i], k = el.dataset.mod; if(!x) return;
     if(k === 'n'){ const v = el.value.replace(/\s+/g, ' ').trim(); if(!v || l.some((y, j) => j !== +el.dataset.i && y.n.toLowerCase() === v.toLowerCase())){ renderPanel(); return; } x.n = v; }
     else if(k === 'r'){ const m = /^(etat|debut|fin|deadline)([+-])$/.exec(el.value); const n = Math.abs(x.d) || (m && m[1] === 'debut' && m[2] === '-' ? 7 : 0);
@@ -2831,7 +3007,7 @@ function settingsChange(e){
     else if(k === 't') x.t = el.value;
     saveModListe(etat, code, l); renderPanel(); return;
   }
-  if(el.dataset.nt){ if(!isAdmin()) return; const k = el.dataset.nt;
+  if(el.dataset.nt){ if(!peut('admin.emails')) return; const k = el.dataset.nt;
     if(k === 'heure') saveNotif({heure: Number(el.value)}); else saveNotif({[k]: el.checked});
     return; }
   if(el.dataset.dg){ const k = el.dataset.dg, c = digestCfg();
@@ -2983,7 +3159,7 @@ panel.addEventListener('change', async e => {
   if(S.open.kind === 'mf'){ mFamChange(e.target); return; }
   const {kind, id} = S.open; const it = mapOf(kind).get(id); if(!it) return;
   const el = e.target;
-  if(el.id === 'f-billing' && kind === 'p' && isBilling()){
+  if(el.id === 'f-billing' && kind === 'p' && !canEditP(it) && peutP('projets.facturation', it)){
     const v = el.value || null; if((it.billing || null) === v) return;
     S.projects.set(id, {...it, billing: v}); renderMain();
     const r = await S.sb.rpc('set_billing', {pid: id, val: v || ''});
@@ -2997,8 +3173,8 @@ panel.addEventListener('change', async e => {
     let pid = null;
     if(p){
       pid = p.id;
-      if(!inRole(p, pf) && isAdmin()) patchPerson(p.id, {roles:[...(p.roles||[]), pf]});
-    } else if(isAdmin()){
+      if(!inRole(p, pf) && peutListes()) patchPerson(p.id, {roles:[...(p.roles||[]), pf]});
+    } else if(peutListes()){
       pid = await addPerson(v, [pf]);
     } else {
       setSync(`« ${v} » n’est pas dans la liste. Demande à un administrateur de l’ajouter.`, true);
@@ -3031,7 +3207,7 @@ panel.addEventListener('change', async e => {
     if(!v){ if(it.client) patch(kind, id, {client:null}); return; }
     const list = clientList(), c = list.find(x => x.n.toLowerCase() === v.toLowerCase());
     if(c){ if(c.n !== it.client) await patch(kind, id, {client:c.n}); el.value = c.n; return; }
-    if(isAdmin()){
+    if(peut('projets.clients')){
       saveClients([...list, {n:v, c:PALETTE[list.length % PALETTE.length]}]);
       await patch(kind, id, {client:v});
       renderPanel(); return;
@@ -3107,9 +3283,9 @@ S.mLieux = new Map(); S.mStock = new Map(); S.mStIdx = new Map(); S.mTransf = ne
 S.mView = MVIEWS.some(v => v[0] === LS.get('pt.mv', '')) ? LS.get('pt.mv', '') : 'catalogue';
 S.mResF = MRESF.some(v => v[0] === LS.get('pt.mresf', '')) ? LS.get('pt.mresf', '') : 'avenir';
 S.mQ = ''; S.mCat = LS.get('pt.mcat', ''); S.mDay = iso(today()); S.mPlan0 = null; S.mArch = false; S.mMsg = null; S.mConfirm = false; S.mSansPrix = false;
-const canEditM = () => !!(S.db && S.sb && canEdit());
-// Le catalogue (articles, prix, photos) : admins et super admins seulement
-const canAdminM = () => !!(S.db && S.sb && isAdmin());
+const canEditM = () => !!(S.db && S.sb && (peut('mobilier.reserver') || peut('mobilier.commander')));
+// Le catalogue (articles, prix, photos, dépôts) : rôles qui gèrent le stock
+const canAdminM = () => !!(S.db && S.sb && peut('mobilier.stock'));
 const mByName = (a, b) => String(a.categorie||'').localeCompare(String(b.categorie||''), 'fr') || String(a.nom||'').localeCompare(String(b.nom||''), 'fr');
 const mArts = arch => [...S.mArt.values()].filter(a => arch ? !!a.archived_at : !a.archived_at).sort(mByName);
 // Dépôts : liste ordonnée, nom, dépôt par défaut (le premier), dépôt choisi dans la barre ('' = tous)
@@ -3431,7 +3607,7 @@ function mPlanList(){
 function renderMobilier(){
   const box = $('#mview'); if(!box) return;
   const n = mArts(false).length; $('#nm').textContent = n || ''; $('#mcM').textContent = n || '';
-  $('#addM').hidden = !canAdminM(); $("#famM").hidden = !canAdminM(); $('#shopM').hidden = !canEditM(); $('#depotM').hidden = !(S.sb && isSuper());
+  $('#addM').hidden = !canAdminM(); $("#famM").hidden = !canAdminM(); $('#shopM').hidden = !canEditM(); $('#depotM').hidden = !(S.sb && peut('mobilier.depot'));
   renderTabs();
   const ae = document.activeElement, fid = ae && box.contains(ae) ? ae.id : null;
   let sel = null; try { if(fid && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(_){}
@@ -3781,12 +3957,12 @@ function mRenderCmd(){
           <div class="mlf"><label>Commandé<input type="number" min="${r.qte_sortie ?? 1}" step="1" data-lq="${esc(r.id)}" value="${r.quantite}"${r.sortie_ok_le ? ' disabled title="Déjà pointé par le dépôt"' : ''}></label><span>Sorti <b class="mono">${r.sortie_ok_le ? r.qte_sortie : '—'}</b></span><span>Rentré <b class="mono">${r.retour_ok_le ? r.qte_retour : '—'}</b></span><span>${mPrix(r.prix_jour) != null ? esc(fmtDH(mPrix(r.prix_jour))) + ' / jour' : 'Prix à définir'}</span></div>
           ${r.sortie_ok_le && r.qte_sortie < r.quantite ? `<div class="small" style="color:var(--p-orange-fg)">${r.quantite - r.qte_sortie} de moins sorti${r.quantite - r.qte_sortie > 1 ? 's' : ''} que commandé : le montant compte ${r.qte_sortie}</div>` : ''}
           ${r.manquant ? `<div class="small errt">${r.manquant} manquant${r.manquant > 1 ? 's' : ''} au retour</div>` : ''}</div>
-        <div class="mlr"><strong class="mono">${esc(fmtDH(mAmt(r)))}</strong>${ro || (!isAdmin() && c.statut !== 'Réservé') ? '' : `<button type="button" class="iconbtn" data-mact="rmline" data-lid="${esc(r.id)}" aria-label="Retirer ${esc(a.nom || 'cet article')}" title="Retirer de la commande">×</button>`}</div></div>`; }).join('')}</div>
+        <div class="mlr"><strong class="mono">${esc(fmtDH(mAmt(r)))}</strong>${ro || (!peut('mobilier.stock') && c.statut !== 'Réservé') ? '' : `<button type="button" class="iconbtn" data-mact="rmline" data-lid="${esc(r.id)}" aria-label="Retirer ${esc(a.nom || 'cet article')}" title="Retirer de la commande">×</button>`}</div></div>`; }).join('')}</div>
       <div class="ctotal"><span>Total · ${plJ(j)}</span><strong>${esc(fmtDH(mCmdAmt(c.id)))}</strong></div>
       ${ro || c.statut === 'Retourné' ? '' : `<div><button class="btn mbtn" type="button" data-mact="addart">+ Ajouter des articles</button></div>`}</div>
     <div class="sect"><h3><label for="c-notes">Notes pour le dépôt</label></h3><textarea id="c-notes" data-cf="notes" placeholder="Livraison, montage, contact sur place…">${esc(c.notes || '')}</textarea></div>
     ${c.created_by ? `<p class="muted small">Réservé par ${esc(mWho(c.created_by))} le ${esc(new Date(c.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}.</p>` : ''}
-    ${ro || !isAdmin() ? (ro ? '' : '<p class="muted small">Seul un administrateur peut supprimer une commande.</p>') : S.mConfirm
+    ${ro || !peut('mobilier.stock') ? (ro ? '' : '<p class="muted small">Seul un rôle qui gère le stock peut supprimer une commande.</p>') : S.mConfirm
       ? `<div class="confirm"><span>Supprimer définitivement la commande ${esc(mNum(c))} et ses ${plural(ls.length, 'ligne')} ? Le stock sera libéré.</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
       : `<div class="pacts"><button class="btn danger" type="button" data-mact="del">Supprimer la commande</button></div>`}
   </div>`;
@@ -4444,7 +4620,7 @@ function subscribe(name, map, flag){
 /* ---------- Supabase ---------- */
 const FMAP = {
   projects: {start:'start_date', end:'end_date', blockedBy:'blocked_by', createdAt:'created_at', createdBy:'created_by', archivedAt:'archived_at', driveUrl:'drive_url'},
-  tasks: {doneOn:'done_on', blockedBy:'blocked_by', createdAt:'created_at', archivedAt:'archived_at'},
+  tasks: {doneOn:'done_on', blockedBy:'blocked_by', createdAt:'created_at', createdBy:'created_by', archivedAt:'archived_at'},
   people: {createdAt:'created_at'}
 };
 const toRow = (t, o) => { const m = FMAP[t] || {}, r = {}; for(const k in o) if(k !== 'id') r[m[k] || k] = o[k]; return r; };
@@ -4765,7 +4941,8 @@ $('#maintabs').addEventListener('keydown', e => {
 });
 // l'application s'ouvre sur l'Accueil, sauf lien direct vers une section (menu de la page Caisse : ./#projets…)
 { const k = location.hash.slice(1), H = {accueil:'h', projets:'p', taches:'t', mobilier:'m'}[k];
-  S.sec = H || 'h'; S.openSettingsAtStart = k === 'parametres';
+  S.sec = H || 'h'; S.openSettingsAtStart = k === 'parametres' || k === 'parametres-roles';
+  if(k === 'parametres-roles') S.sTab = 'roles';
   if(H || S.openSettingsAtStart) history.replaceState(null, '', location.pathname + location.search); }
 S.homeAll = LS.get('pt.homeall', '0') === '1';
 renderSection();
@@ -4802,19 +4979,27 @@ renderTabs(); renderMain();
   S.mine = LS.get('pt.mine', '0') === '1';
   const db = makeDb(sb);
   S.db = db; S.sb = sb;
-  $('#settingsBtn').hidden = !(isAdmin() || isBilling()); $('#admSg').hidden = $('#settingsBtn').hidden;
+  // droits du rôle (base à jour) ; sinon on garde les rôles d'avant
+  { const md = await sb.rpc('mes_droits');
+    if(!md.error && md.data && md.data.droits){ S.droits = md.data.droits; S.monRole = md.data.role; S.me.role = md.data.role;
+      await chargerRoles();
+      sb.channel('roles-direct').on('postgres_changes', {event:'*', schema:'public', table:'roles'}, async () => {
+        const r = await sb.rpc('mes_droits'); if(!r.error && r.data && r.data.droits) S.droits = r.data.droits;
+        await chargerRoles(); if(S.rEdit && S.rEdit.id && !S.rBusy) rolesChoisir(S.rEdit.id); renderMain(); if(S.open) renderPanel();
+      }).subscribe(); } }
+  $('#settingsBtn').hidden = !(S.droits ? ADMIN_TABS.some(a => peut(a)) : (isAdmin() || isBilling())); $('#admSg').hidden = $('#settingsBtn').hidden;
   if(S.openSettingsAtStart && !$('#settingsBtn').hidden) setTimeout(openSettings, 0);
   // Bouton « Caisse » : seulement pour les personnes qui y ont accès (la base vérifie aussi).
   sb.rpc('caisse_mon_acces').then(r => { if(!r.error && r.data){ $('#caisseBtn').hidden = false; $('#finSg').hidden = false; S.caisseNiv = r.data; loadCaisseCount(); } }, () => {});
   $('#mineBtn').hidden = false;
   if(!canEdit()){ S.readOnly = true; S.err = 'viewer';
-    setSync(isBilling() ? 'Facturation : tu consultes les projets et les tâches ; tu peux modifier l’état de facturation, archiver un projet et compléter les fiches clients.' : 'Lecture seule : tu peux consulter les projets et les tâches, mais pas les modifier.'); }
+    setSync(S.droits ? (peut('projets.facturation') ? 'Tu consultes les projets et les tâches ; tu peux modifier l’état de facturation.' : 'Lecture seule : tu peux consulter les projets et les tâches, mais pas les modifier.') : isBilling() ? 'Facturation : tu consultes les projets et les tâches ; tu peux modifier l’état de facturation, archiver un projet et compléter les fiches clients.' : 'Lecture seule : tu peux consulter les projets et les tâches, mais pas les modifier.'); }
   renderMine();
   loadTimer = setTimeout(() => { setSync('Les données ne sont pas encore joignables. Elles s’afficheront dès que la connexion revient.', true); }, 10000);
   subscribe('projects', S.projects, 'p');
   subscribe('tasks', S.tasks, 't');
   subscribe('people', S.people, 'u');
-  if(isAdmin()) subscribe('app_users', S.users, 'a');
+  if(peut('admin.comptes')) subscribe('app_users', S.users, 'a');
   mSubscribe(); mNotifSubscribe(); mOuvrirLien();
   $("#notifBtn").addEventListener("click", mOpenNotifs);
   S.db.doc('meta/options').onSnapshot(d => {

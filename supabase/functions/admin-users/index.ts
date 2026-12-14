@@ -1,5 +1,8 @@
-// Gestion des comptes de l'application (réservée aux administrateurs et super admins).
-// Un administrateur ne peut ni créer, ni modifier, ni supprimer un compte super admin.
+// Gestion des comptes de l'application.
+// Rôles sur mesure : la base décide (fonction compte_controle) ; on ne gère que les comptes
+// dont le rôle n'a pas plus de droits que le sien, et on ne donne qu'un tel rôle.
+// Base pas encore à jour : règles d'avant (administrateurs et super admins ; un administrateur
+// ne peut ni créer, ni modifier, ni supprimer un compte super admin).
 // Il ne touche pas non plus aux comptes qui ont accès à la caisse (rôle « billing »
 // ou personne présente dans caisse_acces) et ne peut pas donner le rôle « billing ».
 // Actions : create, update, set_password, delete.
@@ -40,8 +43,20 @@ Deno.serve(async (req) => {
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
     const { data: me } = await admin.from("app_users").select("id, role")
       .eq("email", (user.email ?? "").toLowerCase()).maybeSingle();
-    if (!me || !ADMIN_ROLES.includes(me.role)) return json({ error: "Action réservée aux administrateurs." }, 403);
+    if (!me) return json({ error: "Action réservée aux administrateurs." }, 403);
     const meSuper = me.role === "superadmin";
+    // contrôle fait par la base, avec la session de l'appelant ; null = autorisé
+    const controle = (cible: string, role: string | null, act: string) =>
+      userClient.rpc("compte_controle", { p_cible: cible, p_role: role, p_action: act });
+    const essai = await controle(me.id, null, "voir");
+    const surMesure = !essai.error;
+    if (surMesure && essai.data) return json({ error: essai.data }, 403);
+    if (!surMesure && !ADMIN_ROLES.includes(me.role)) return json({ error: "Action réservée aux administrateurs." }, 403);
+    const refus = async (role: string | null, act: string) => {
+      const { data, error } = await controle(personId, role, act);
+      if (error) return json({ error: "Vérification des droits impossible." }, 500);
+      return data ? json({ error: data }, 403) : null;
+    };
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action ?? "");
@@ -52,11 +67,13 @@ Deno.serve(async (req) => {
     if (!person) return json({ error: "Personne introuvable." }, 404);
     const { data: current } = await admin.from("app_users").select("id, email, role").eq("id", personId).maybeSingle();
 
-    // Comptes protégés : accès à la caisse (facturation ou liste caisse_acces)
-    const { data: caisseAcces, error: caisseErr } = await admin.from("caisse_acces").select("person_id").eq("person_id", personId).maybeSingle();
-    if (caisseErr) return json({ error: "Vérification des accès caisse impossible." }, 500);
-    const caisseProtege = current?.role === "billing" || !!caisseAcces;
-    if (!meSuper && caisseProtege) return json({ error: CAISSE_ONLY }, 403);
+    // Base pas encore à jour : comptes protégés, accès à la caisse (facturation ou liste caisse_acces)
+    if (!surMesure) {
+      const { data: caisseAcces, error: caisseErr } = await admin.from("caisse_acces").select("person_id").eq("person_id", personId).maybeSingle();
+      if (caisseErr) return json({ error: "Vérification des accès caisse impossible." }, 500);
+      const caisseProtege = current?.role === "billing" || !!caisseAcces;
+      if (!meSuper && caisseProtege) return json({ error: CAISSE_ONLY }, 403);
+    }
 
     const findAuthUser = async (email: string) => {
       for (let page = 1; page < 50; page++) {
@@ -80,10 +97,14 @@ Deno.serve(async (req) => {
       const email = String(body.email ?? "").trim().toLowerCase();
       const role = String(body.role ?? "member");
       if (!EMAIL_RE.test(email)) return json({ error: "Adresse email invalide." }, 400);
-      if (!ROLES.includes(role)) return json({ error: "Rôle invalide." }, 400);
-      if (role === "superadmin" && !meSuper) return json({ error: "Seul un super admin peut créer un compte super admin." }, 403);
-      if (role === "billing" && !meSuper) return json({ error: BILLING_ONLY }, 403);
-      if (current && current.role === "superadmin" && !meSuper) return json({ error: SUPER_ONLY }, 403);
+      if (surMesure) {
+        const r = await refus(role, "create"); if (r) return r;
+      } else {
+        if (!ROLES.includes(role)) return json({ error: "Rôle invalide." }, 400);
+        if (role === "superadmin" && !meSuper) return json({ error: "Seul un super admin peut créer un compte super admin." }, 403);
+        if (role === "billing" && !meSuper) return json({ error: BILLING_ONLY }, 403);
+        if (current && current.role === "superadmin" && !meSuper) return json({ error: SUPER_ONLY }, 403);
+      }
       if (!checkPassword(body.password)) return json({ error: "Le mot de passe doit faire au moins 8 caractères." }, 400);
       const { data: taken } = await admin.from("app_users").select("id").eq("email", email).neq("id", personId).maybeSingle();
       if (taken) return json({ error: "Cette adresse est déjà utilisée par une autre personne." }, 409);
@@ -103,10 +124,11 @@ Deno.serve(async (req) => {
 
     if (!current) return json({ error: "Cette personne n'a pas de compte." }, 404);
     const isSelf = current.id === me.id;
-    // Un administrateur ne touche pas aux comptes super admin
-    if (current.role === "superadmin" && !meSuper && !isSelf) return json({ error: SUPER_ONLY }, 403);
+    // Un administrateur ne touche pas aux comptes super admin (règles d'avant)
+    if (!surMesure && current.role === "superadmin" && !meSuper && !isSelf) return json({ error: SUPER_ONLY }, 403);
 
     if (action === "set_password") {
+      if (surMesure) { const r = await refus(null, "set_password"); if (r) return r; }
       if (!checkPassword(body.password)) return json({ error: "Le mot de passe doit faire au moins 8 caractères." }, 400);
       const u = await findAuthUser(current.email);
       const { error } = u
@@ -119,12 +141,16 @@ Deno.serve(async (req) => {
     if (action === "update") {
       const role = body.role != null ? String(body.role) : current.role;
       const email = body.email != null ? String(body.email).trim().toLowerCase() : current.email;
-      if (!ROLES.includes(role)) return json({ error: "Rôle invalide." }, 400);
       if (!EMAIL_RE.test(email)) return json({ error: "Adresse email invalide." }, 400);
-      if (role === "superadmin" && current.role !== "superadmin" && !meSuper) return json({ error: "Seul un super admin peut nommer un super admin." }, 403);
-      if (role === "billing" && !meSuper) return json({ error: BILLING_ONLY }, 403);
+      if (surMesure) {
+        const r = await refus(role, "update"); if (r) return r;
+      } else {
+        if (!ROLES.includes(role)) return json({ error: "Rôle invalide." }, 400);
+        if (role === "superadmin" && current.role !== "superadmin" && !meSuper) return json({ error: "Seul un super admin peut nommer un super admin." }, 403);
+        if (role === "billing" && !meSuper) return json({ error: BILLING_ONLY }, 403);
+      }
       if (isSelf && role !== current.role) return json({ error: "Tu ne peux pas modifier ton propre rôle." }, 400);
-      if (ADMIN_ROLES.includes(current.role) && !ADMIN_ROLES.includes(role) && (await adminCount()) <= 1) {
+      if (!surMesure && ADMIN_ROLES.includes(current.role) && !ADMIN_ROLES.includes(role) && (await adminCount()) <= 1) {
         return json({ error: "Il doit rester au moins un administrateur." }, 400);
       }
       if (current.role === "superadmin" && role !== "superadmin" && (await superCount()) <= 1) {
@@ -147,7 +173,8 @@ Deno.serve(async (req) => {
 
     if (action === "delete") {
       if (isSelf) return json({ error: "Tu ne peux pas supprimer ton propre accès." }, 400);
-      if (ADMIN_ROLES.includes(current.role) && (await adminCount()) <= 1) {
+      if (surMesure) { const r = await refus(null, "delete"); if (r) return r; }
+      if (!surMesure && ADMIN_ROLES.includes(current.role) && (await adminCount()) <= 1) {
         return json({ error: "Il doit rester au moins un administrateur." }, 400);
       }
       if (current.role === "superadmin" && (await superCount()) <= 1) {
