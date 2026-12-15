@@ -619,6 +619,7 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .prod.mprod:hover .mph{box-shadow:0 0 0 2px var(--accent)}
 .prod.mprod .pb{display:flex}
 .prod.mprod .pdispo .muted{font-size:11.5px}
+.prod.mprod .pref{font-size:12px;line-height:1.3;color:var(--muted);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:-2px}
 #mview .cgrid{padding-top:4px}
 #mview .cstrip{position:static;margin:0 0 4px;padding:4px 0 0;background:none}
 #mview .shead .btn{padding:4px 10px;font-size:13px}
@@ -3393,7 +3394,7 @@ function mCatList(){
   return strip + `<div class="shead"><strong>${plural(as.length, 'article')}</strong><button type="button" class="btn" data-mcat="">← Familles</button></div>
     <div class="pgrid">${as.map(a => { const ph = mPhoto(a), pj = mPrix(a.prix_jour), u = mUsable(a, L), v = mDispo(a, day, null, L), st = mSt(a, L);
     return `<button type="button" class="prod mprod" data-mopen="a:${esc(a.id)}"><span class="mph">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : MCHAIR}</span>
-      <span class="pb"><span class="pn" title="${esc([a.nom, a.ref, a.dimensions, a.couleur].filter(Boolean).join(' · '))}">${esc(a.nom)}</span>
+      <span class="pb"><span class="pref mono"${a.ref ? ` title="Référence ${esc(a.ref)}"` : ' aria-hidden="true"'}>${a.ref ? 'Réf. ' + esc(a.ref) : '&nbsp;'}</span><span class="pn" title="${esc([a.nom, a.ref, a.dimensions, a.couleur].filter(Boolean).join(' · '))}">${esc(a.nom)}</span>
       ${pj != null ? `<span class="pprice">${esc(fmtDH(pj))} <small>/ jour</small></span>` : '<span class="pprice none">Prix à définir</span>'}
       <span class="pdispo${v <= 0 ? ' none' : v <= u / 4 ? ' low' : ''}">${v > 0 ? `${v} dispo` : 'Indisponible'} <span class="muted">· stock ${st.quantite}${st.hors_service ? `, ${st.hors_service} HS` : ''}</span></span></span></button>`; }).join('')}</div>`;
 }
