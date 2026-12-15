@@ -2011,7 +2011,9 @@ function quickAddFrom(form, extraNames){
   let preset, inPanel = form.dataset.qadd === 'p';
   if(inPanel){
     if(!S.open || S.open.kind !== 'p') return;
-    preset = {project: S.open.id};
+    // dans une fiche projet, la tâche va d'office au créateur du projet (comme les tâches des modèles)
+    const pr = S.projects.get(S.open.id), cr = pr && pr.createdBy && S.people.has(pr.createdBy) ? [pr.createdBy] : [];
+    preset = {project: S.open.id, owners: cr};
   } else {
     const pj = form.querySelector('#qadd-proj'), ow = form.querySelector('#qadd-own');
     preset = {project: pj && pj.value && S.projects.has(pj.value) ? pj.value : null, owners: ow && ow.value ? [ow.value] : []};
