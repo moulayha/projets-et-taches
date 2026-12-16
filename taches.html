@@ -151,6 +151,28 @@ function toast(texte, annuler){
 function masquerToast(){ $('#toast').hidden = true; }
 
 /* ---------- connexion ---------- */
+// Session fermée ailleurs (par exemple une déconnexion depuis une autre appli du même compte) :
+// le jeton gardé dans le navigateur paraît valide, mais le serveur ne reconnaît plus la session.
+const MSG_SESSION_FERMEE = 'Ta session a été fermée, par exemple en te déconnectant d’une autre appli. Reconnecte-toi.';
+async function sessionEncoreValide(sb){
+  try { const r = await sb.auth.getUser(); const e = r.error;
+    return !(e && (e.status === 401 || e.status === 403 || e.name === 'AuthSessionMissingError')); }
+  catch(e){ return true; } // hors ligne : on ne déconnecte pas
+}
+// Vide la session gardée dans ce navigateur, même si le serveur refuse la déconnexion
+// (la bibliothèque Supabase ne la vide pas quand le serveur répond « session introuvable »).
+function viderSessionLocale(){
+  try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch(e){}
+}
+async function deconnecter(sb){
+  try { const r = await sb.auth.signOut({scope: 'local'}); if(r && r.error) viderSessionLocale(); }
+  catch(e){ viderSessionLocale(); }
+  location.replace(location.origin + location.pathname);
+}
+function messageSessionFermee(){
+  let m = ''; try { if(sessionStorage.getItem('pt.sessionFermee')){ m = MSG_SESSION_FERMEE; sessionStorage.removeItem('pt.sessionFermee'); } } catch(e){}
+  return m;
+}
 function formulaireConnexion(msg){
   $('#onglets').hidden = true;
   $('#main').innerHTML = `<form class="connexion" id="fConn"><h2>Connexion</h2>
@@ -395,7 +417,7 @@ document.addEventListener('click', async (e) => {
   if(id === 'copier') return copier();
   if(id === 'partager') return partager();
   if(id === 'jetonVu'){ S.jeton = null; rendre(); return; }
-  if(id === 'deco'){ await S.sb.auth.signOut(); return; }
+  if(id === 'deco'){ await deconnecter(S.sb); return; }
   if(id === 'installer' && invite){ invite.prompt(); invite = null; majInstallation(); }
 });
 
@@ -409,8 +431,10 @@ document.addEventListener('click', async (e) => {
     if(ev === 'SIGNED_IN' && attendConnexion){ attendConnexion = false; location.reload(); }
     if(ev === 'SIGNED_OUT' && avaitSession){ avaitSession = false; location.reload(); }
   });
-  const { data: { session } } = await S.sb.auth.getSession();
-  if(!session){ attendConnexion = true; formulaireConnexion(); return; }
+  let { data: { session } } = await S.sb.auth.getSession();
+  let msgConnexion = messageSessionFermee();
+  if(session && !(await sessionEncoreValide(S.sb))){ viderSessionLocale(); session = null; msgConnexion = MSG_SESSION_FERMEE; }
+  if(!session){ attendConnexion = true; formulaireConnexion(msgConnexion || undefined); return; }
   avaitSession = true;
   const email = String(session.user.email || '').toLowerCase();
   const moi = await S.sb.from('app_users').select('id,role').eq('email', email).maybeSingle();

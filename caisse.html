@@ -2711,11 +2711,33 @@ $('#acctBtn').addEventListener('click', e => {
   document.body.appendChild(m); $('#acctBtn').setAttribute('aria-expanded', 'true');
 });
 document.addEventListener('click', e => { if($('#acctMenu') && !e.target.closest('#acctMenu')) closeAcct(); });
-function loginForm(sb){
+// Session fermée ailleurs (par exemple une déconnexion depuis une autre appli du même compte) :
+// le jeton gardé dans le navigateur paraît valide, mais le serveur ne reconnaît plus la session.
+const MSG_SESSION_FERMEE = 'Ta session a été fermée, par exemple en te déconnectant d’une autre appli. Reconnecte-toi.';
+async function sessionEncoreValide(sb){
+  try { const r = await sb.auth.getUser(); const e = r.error;
+    return !(e && (e.status === 401 || e.status === 403 || e.name === 'AuthSessionMissingError')); }
+  catch(e){ return true; } // hors ligne : on ne déconnecte pas
+}
+// Vide la session gardée dans ce navigateur, même si le serveur refuse la déconnexion
+// (la bibliothèque Supabase ne la vide pas quand le serveur répond « session introuvable »).
+function viderSessionLocale(){
+  try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch(e){}
+}
+async function deconnecter(sb){
+  try { const r = await sb.auth.signOut({scope: 'local'}); if(r && r.error) viderSessionLocale(); }
+  catch(e){ viderSessionLocale(); }
+  location.replace(location.origin + location.pathname);
+}
+function messageSessionFermee(){
+  let m = ''; try { if(sessionStorage.getItem('pt.sessionFermee')){ m = MSG_SESSION_FERMEE; sessionStorage.removeItem('pt.sessionFermee'); } } catch(e){}
+  return m;
+}
+function loginForm(sb, msg){
   showAuth(`<form id="loginForm" class="authcard"><h2>Connexion</h2>
     <label for="loginEmail" class="muted small">Adresse email</label><input type="email" id="loginEmail" required autocomplete="username">
     <label for="loginPwd" class="muted small">Mot de passe</label><input type="password" id="loginPwd" required autocomplete="current-password">
-    <button class="btn primary" type="submit" id="loginBtn">Se connecter</button><p class="muted small" id="loginMsg" role="status">Même compte que pour « Projets et tâches ».</p></form>`);
+    <button class="btn primary" type="submit" id="loginBtn">Se connecter</button><p class="muted small" id="loginMsg" role="status">${esc(msg || 'Même compte que pour « Projets et tâches ».')}</p></form>`);
   $('#loginForm').addEventListener('submit', async e => {
     e.preventDefault(); const email = $('#loginEmail').value.trim(), password = $('#loginPwd').value; if(!email || !password) return;
     $('#loginBtn').disabled = true; $('#loginMsg').textContent = 'Connexion…';
@@ -2738,8 +2760,10 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
     if(ev === 'SIGNED_IN' && awaitingLogin){ awaitingLogin = false; location.reload(); }
     if(ev === 'SIGNED_OUT' && hadSession){ hadSession = false; location.reload(); }
   });
-  const {data:{session}} = await sb.auth.getSession();
-  if(!session){ awaitingLogin = true; loginForm(sb); return; }
+  let {data:{session}} = await sb.auth.getSession();
+  let msgConnexion = messageSessionFermee();
+  if(session && !(await sessionEncoreValide(sb))){ viderSessionLocale(); session = null; msgConnexion = MSG_SESSION_FERMEE; }
+  if(!session){ awaitingLogin = true; loginForm(sb, msgConnexion); return; }
   hadSession = true;
   $('#who').hidden = false; $('#whoEmail').textContent = session.user.email || ''; $('#acctBtn').hidden = false;
   { const ini = (session.user.email || '?').slice(0, 2).toUpperCase(); $('#whoAv').textContent = ini; $('#acctAv').textContent = ini; }
@@ -2750,7 +2774,7 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
       try { const md = await sb.rpc('mes_droits'); if(!md.error && md.data && md.data.droits)
         ok = ['admin.listes','admin.modeles','admin.emails','admin.sauvegarde','admin.comptes','admin.roles','projets.clients'].some(k => Number(md.data.droits[k] || 0) > 0); } catch(e){}
       $('#paramLink').hidden = !ok; $('#admSg').hidden = !ok; }, () => {});
-  $('#logout').addEventListener('click', () => sb.auth.signOut());
+  $('#logout').addEventListener('click', () => deconnecter(sb));
   const lv = await sb.rpc('caisse_mon_acces');
   if(lv.error || !lv.data){
     showAuth(`<div class="authcard"><h2>Accès réservé</h2><p class="muted">Le compte ${esc(session.user.email || '')} n’a pas accès à la caisse. Demande à un super admin de te donner l’accès.</p><p><a class="btn" href="./">← Retour aux projets</a></p></div>`);

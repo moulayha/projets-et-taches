@@ -2829,6 +2829,12 @@ async function adminCall(body){
     if(error){
       let msg = error.message || 'Erreur inattendue.';
       try { const j = await error.context.json(); if(j && j.error) msg = j.error; } catch(_){}
+      if(error.context && error.context.status === 401){
+        // session fermée côté serveur : on revient à l'écran de connexion avec une explication
+        try { sessionStorage.setItem('pt.sessionFermee', '1'); } catch(_){}
+        deconnecter(S.sb);
+        return {ok:false, msg: MSG_SESSION_FERMEE};
+      }
       return {ok:false, msg};
     }
     if(data && data.error) return {ok:false, msg:data.error};
@@ -4691,6 +4697,28 @@ function showAuth(html){
   document.querySelectorAll('section.db').forEach(s => s.hidden = true);
   $('#maintabs').hidden = true; S.authShown = true; document.body.classList.add('authmode');
 }
+// Session fermée ailleurs (par exemple une déconnexion depuis une autre appli du même compte) :
+// le jeton gardé dans le navigateur paraît valide, mais le serveur ne reconnaît plus la session.
+const MSG_SESSION_FERMEE = 'Ta session a été fermée, par exemple en te déconnectant d’une autre appli. Reconnecte-toi.';
+async function sessionEncoreValide(sb){
+  try { const r = await sb.auth.getUser(); const e = r.error;
+    return !(e && (e.status === 401 || e.status === 403 || e.name === 'AuthSessionMissingError')); }
+  catch(e){ return true; } // hors ligne : on ne déconnecte pas
+}
+// Vide la session gardée dans ce navigateur, même si le serveur refuse la déconnexion
+// (la bibliothèque Supabase ne la vide pas quand le serveur répond « session introuvable »).
+function viderSessionLocale(){
+  try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch(e){}
+}
+async function deconnecter(sb){
+  try { const r = await sb.auth.signOut({scope: 'local'}); if(r && r.error) viderSessionLocale(); }
+  catch(e){ viderSessionLocale(); }
+  location.replace(location.origin + location.pathname);
+}
+function messageSessionFermee(){
+  let m = ''; try { if(sessionStorage.getItem('pt.sessionFermee')){ m = MSG_SESSION_FERMEE; sessionStorage.removeItem('pt.sessionFermee'); } } catch(e){}
+  return m;
+}
 function loginForm(sb, msg){
   showAuth(`<form id="loginForm" class="authcard"><h2>Connexion</h2>
     <label for="loginEmail" class="flab">Adresse email</label>
@@ -4981,12 +5009,15 @@ renderTabs(); renderMain();
     if(ev === 'SIGNED_IN' && awaitingLogin){ awaitingLogin = false; location.replace(location.origin + location.pathname); }
     if(ev === 'SIGNED_OUT' && hadSession){ hadSession = false; location.replace(location.origin + location.pathname); }
   });
-  const {data:{session}} = await sb.auth.getSession();
-  if(!session){ awaitingLogin = true; loginForm(sb); return; }
+  let {data:{session}} = await sb.auth.getSession();
+  let msgConnexion = messageSessionFermee();
+  if(session && !(await sessionEncoreValide(sb))){ viderSessionLocale(); session = null; msgConnexion = MSG_SESSION_FERMEE; }
+  if(!session){ awaitingLogin = true; loginForm(sb, msgConnexion); return; }
   hadSession = true;
   if(location.hash && /access_token|error/.test(location.hash)) history.replaceState(null, '', location.pathname);
   const who = $('#who'); who.hidden = false; $('#acctBtn').hidden = false; $('#whoEmail').textContent = session.user.email || '';
-  $('#logout').addEventListener('click', () => sb.auth.signOut());
+  // déconnecte ce navigateur seulement (les autres applis et appareils restent connectés)
+  $('#logout').addEventListener('click', () => deconnecter(sb));
   S.myEmail = session.user.email || '';
   $('#mypwdBtn').addEventListener('click', openMyPassword);
   const me = await sb.from('app_users').select('id,role').eq('email', String(session.user.email || '').toLowerCase()).maybeSingle();
