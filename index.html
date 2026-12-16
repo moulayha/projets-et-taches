@@ -594,6 +594,9 @@ section.db .db-head h2{position:absolute;width:1px;height:1px;overflow:hidden;cl
 .srow .sx input[data-cf="addr"]{flex:3 1 220px}
 .sfilter{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 10px}
 .suse{font-size:12px;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.sdef{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:pointer;padding:2px 6px;border-radius:6px}
+.sdef:has(input:checked){color:var(--accent);font-weight:600;background:var(--accent-soft)}
+.sdef input{accent-color:var(--accent);margin:0}
 .sact{display:flex;gap:2px;margin-left:auto}
 .iconbtn[disabled]{opacity:.3;cursor:not-allowed;background:none}
 @media (max-width:560px){
@@ -1029,6 +1032,9 @@ function cleanPstat(x){
   return out.length ? out : null;
 }
 const inRole = (p, f) => !Array.isArray(p.roles) || p.roles.includes(f);
+// pilote et responsable production cochés « Par défaut » dans les paramètres : mis d'office sur chaque nouveau projet
+const DEF_ROLES = ['pilots', 'prods'];
+const defRole = f => { const d = (S.meta && S.meta.defRoles && S.meta.defRoles[f]) || []; return Array.isArray(d) ? d.filter(id => S.people.has(id) && inRole(S.people.get(id), f)) : []; };
 const TSTAT = [{n:'À faire',c:'gray',g:'todo'},{n:'En cours',c:'blue',g:'prog'},{n:'Terminé',c:'green',g:'done'}];
 const PRIO = [{n:'Basse',c:'green'},{n:'Moyenne',c:'yellow'},{n:'Haute',c:'red'}];
 const BILL = [{n:'Non facturé',c:'gray'},{n:'Devis envoyé',c:'blue'},{n:'Acompte facturé',c:'yellow'},{n:'Facturé',c:'orange'},{n:'Payé',c:'green'}];
@@ -1971,6 +1977,7 @@ function create(kind, preset){
   const base = kind === 'p'
     ? {code:'', name:'', status:(PSTAT.find(s => s.g === 'todo') || PSTAT[0]).n, owners:[], pilots:[], creas:[], prods:[], billing:null, start:null, end:null, priority:null, client:null, summary:'', blockedBy:[], notes:'', createdAt:Date.now()}
     : taskBase();
+  if(kind === 'p') DEF_ROLES.forEach(f => { base[f] = defRole(f); });
   const data = {...base, ...(preset||{})};
   data.createdBy = S.me ? S.me.pid : null;
   // le nouvel élément n'existe que dans la fiche tant qu'on n'a pas cliqué sur « Valider »
@@ -2593,8 +2600,8 @@ function renderSettings(){
   } else if(ROLES[tab]){
     const f = tab, all = [...S.people.values()].sort(byName);
     const list = all.filter(p => inRole(p, f)), others = all.filter(p => !inRole(p, f));
-    body = `<p class="muted shelp">Ces personnes sont proposées dans le champ « ${ROLES[f]} »${f==='owners' ? ' des projets et des tâches' : ' des projets'}. Un nom modifié ici change partout. Retirer une personne de la liste ne l’enlève pas des projets où elle figure déjà.</p>
-    <div class="slist">${list.map(p => `<div class="srow">${avatar(p.id)}<input type="text" value="${esc(p.name||'')}" data-pn="${esc(p.id)}" aria-label="Nom"><span class="suse">${esc(personUse(p.id, f).text)}</span><span class="sact"><button class="btn" type="button" data-sact="rmrole" data-id="${esc(p.id)}">Retirer</button></span></div>`).join('') || '<p class="muted shelp">Personne dans cette liste pour l’instant.</p>'}</div>
+    body = `<p class="muted shelp">Ces personnes sont proposées dans le champ « ${ROLES[f]} »${f==='owners' ? ' des projets et des tâches' : ' des projets'}. Un nom modifié ici change partout. Retirer une personne de la liste ne l’enlève pas des projets où elle figure déjà.${DEF_ROLES.includes(f) ? ` Les personnes cochées « Par défaut » sont mises d’office comme ${ROLES[f].toLowerCase()} sur chaque nouveau projet ; les projets existants ne changent pas.` : ''}</p>
+    <div class="slist">${list.map(p => `<div class="srow">${avatar(p.id)}<input type="text" value="${esc(p.name||'')}" data-pn="${esc(p.id)}" aria-label="Nom"><span class="suse">${esc(personUse(p.id, f).text)}</span>${DEF_ROLES.includes(f) ? `<label class="sdef" title="Mis d’office sur chaque nouveau projet"><input type="checkbox" data-sdef="${esc(p.id)}"${defRole(f).includes(p.id) ? ' checked' : ''}> Par défaut</label>` : ''}<span class="sact"><button class="btn" type="button" data-sact="rmrole" data-id="${esc(p.id)}">Retirer</button></span></div>`).join('') || '<p class="muted shelp">Personne dans cette liste pour l’instant.</p>'}</div>
     <div class="sadd">${others.length ? `<select id="s-addexist" aria-label="Ajouter une personne existante"><option value="">Ajouter une personne existante…</option>${others.map(p => `<option value="${esc(p.id)}">${esc(p.name||'Sans nom')}</option>`).join('')}</select>` : ''}
       <input type="text" id="s-new" placeholder="Nouvelle personne" aria-label="Nom de la nouvelle personne"><button class="btn" type="button" data-sact="addrole">Ajouter</button></div>`;
   } else {
@@ -2941,6 +2948,10 @@ function settingsClick(e){
 }
 function settingsChange(e){
   const el = e.target;
+  if(el.dataset.sdef && DEF_ROLES.includes(S.sTab)){
+    const f = S.sTab, id = el.dataset.sdef, cur = defRole(f).filter(x => x !== id);
+    saveMeta({defRoles: {...((S.meta && S.meta.defRoles) || {}), [f]: el.checked ? [...cur, id] : cur}}); renderPanel(); return;
+  }
   // Facturation : fiches clients via une fonction serveur dédiée (raison sociale, ICE, adresse uniquement)
   if(S.db && !S.droits && isBilling() && el.dataset.cf){
     const cl = clientList(), c = cl[+el.dataset.i], k = el.dataset.cf; if(!c || !['rs','ice','addr'].includes(k)) return;
