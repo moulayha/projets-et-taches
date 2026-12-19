@@ -188,6 +188,27 @@ body.inv .onglets{display:none}
 .panier .attp{text-align:left;width:100%}
 .panier .info{display:flex;flex-direction:column;min-width:0}
 #sansLien{max-width:480px;margin:60px auto;padding:24px;text-align:center}
+/* pointage d'entrée / sortie (mêmes couleurs que dans لاكيس : jaune = entrée, anthracite = sortie) */
+.pointer{display:flex;align-items:center;gap:14px;width:100%;border-radius:18px;padding:12px 16px;margin-bottom:12px;text-align:left;color:#1C2321;background:#F2B400;border:2px solid #D69E00;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.pointer.dedans{color:#fff;background:#2E3440;border-color:#2E3440}
+.pointer .e{font-size:38px;line-height:1}
+.pointer .t{flex:1;min-width:0}
+.pointer .t b{display:block;font-size:21px;font-weight:800}
+.pointer .t span{font-size:14.5px;opacity:.92}
+.ptplein{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;padding:max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))}
+.ptplein .boite{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.ptplein h2{margin:4px 0 0;font-size:22px;text-align:center}
+.scan{position:relative;width:100%;aspect-ratio:3/4;max-height:62vh;border-radius:20px;overflow:hidden;background:#000}
+.scan video{width:100%;height:100%;object-fit:cover;display:block}
+.scan .cadre{position:absolute;inset:18% 14%;border:4px solid rgba(255,255,255,.9);border-radius:20px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.scan .info{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:15px;font-weight:700;text-shadow:0 1px 3px #000}
+.ptbtn{width:100%;padding:16px;border-radius:16px;font-weight:800;font-size:17px;background:var(--surface);border:1px solid var(--line)}
+.ptbtn.ok{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pt-e{font-size:80px;text-align:center;line-height:1.1}
+.pt-h{font-size:52px;font-weight:800;text-align:center;line-height:1.1}
+.pt-l{text-align:center;color:var(--muted);font-size:17px}
+.pt-a{background:var(--warn-bg);color:var(--warn);border-radius:14px;padding:12px 14px;font-size:15.5px;font-weight:700;text-align:center}
+.pt-annuler{display:block;margin:2px auto 0;color:var(--muted);text-decoration:underline;font-size:14px;padding:8px}
 </style>
 <script src="config.js"></script>
 <script src="acces.js"></script>
@@ -214,6 +235,21 @@ body.inv .onglets{display:none}
 <div class="bas" id="bas" hidden></div>
 <div id="reseau" class="reseau" hidden role="status"></div>
 <div id="toast" hidden role="status"><span id="toastT"></span><button type="button" id="toastB" hidden>Annuler</button></div>
+<div class="ptplein" id="ptScan" hidden><div class="boite">
+  <h2>📷 Scanne le QR code du dépôt</h2>
+  <div class="scan"><video id="scanVideo" playsinline muted autoplay></video><div class="cadre"></div><div class="info" id="scanInfo"></div></div>
+  <button class="ptbtn" type="button" id="scanFermer">✖ Retour</button>
+</div></div>
+<div class="ptplein" id="ptAttente" hidden><div class="boite"><div class="pt-e">⏳</div><h2>Enregistrement…</h2></div></div>
+<div class="ptplein" id="ptRes" hidden><div class="boite">
+  <div class="pt-e" id="ptE">✅</div>
+  <h2 id="ptT"></h2>
+  <div class="pt-h mono" id="ptH"></div>
+  <div class="pt-l" id="ptL"></div>
+  <div class="pt-a" id="ptA" hidden></div>
+  <button class="ptbtn ok" type="button" id="ptOk">OK</button>
+  <button class="pt-annuler" type="button" id="ptAnnuler" hidden>C’était une erreur : annuler ce pointage</button>
+</div></div>
 <div id="sansLien" hidden>
   <h2>Lien non valable</h2>
   <p>Ouvre l’application avec le lien personnel envoyé par Clic Event. Si tu l’as perdu, demande un nouveau lien.</p>
@@ -250,6 +286,7 @@ async function api(action, corps){
   const d = await r.json().catch(() => ({}));
   if(ACCES.estRefus(r.status, d)){ if(await ACCES.refus(r.status, d)) return api(action, corps); throw new Error('lien'); }
   if(d.erreur === 'stock') throw new Error(d.message || 'Stock insuffisant.');
+  if(d.erreur === 'qr') throw new Error('qr');
   if(!r.ok || d.erreur) throw new Error('serveur');
   return d;
 }
@@ -290,7 +327,7 @@ async function viderFile(){
       } catch(e){
         if(e.message === 'reseau'){ S.horsLigne = true; break; }
         if(e.message === 'lien') break;
-        toast(e.message === 'serveur' ? 'Un pointage n’a pas pu être enregistré.' : e.message);
+        toast(e.message === 'qr' ? 'Une entrée ou sortie n’a pas été acceptée : QR code non valable.' : e.message === 'serveur' ? 'Un pointage n’a pas pu être enregistré.' : e.message);
       }
       S.file.shift(); LS.set('depot_file', JSON.stringify(S.file));
     }
@@ -373,7 +410,7 @@ function afficher(){
   if(S.ouverte){ const c = S.moi.commandes.find(x => x.id === S.ouverte); if(c && c.statut !== 'Retourné'){ detail(c); return; } S.ouverte = null; }   // rentrée : la commande quitte l'appli
   $('#detail').hidden = true; $('#bas').hidden = true; $('#liste').hidden = false;
   const cs = parOnglet(S.onglet);
-  $('#liste').innerHTML = carteNotif() + '<button class="nouvsortie" type="button" data-sonouvelle>⬆ Nouvelle sortie</button>' + (cs.length ? cs.map(carte).join('')
+  $('#liste').innerHTML = boutonPresence() + carteNotif() + '<button class="nouvsortie" type="button" data-sonouvelle>⬆ Nouvelle sortie</button>' + (cs.length ? cs.map(carte).join('')
     : `<p class="vide"><b>${S.onglet === 'Réservé' ? 'Rien à sortir' : 'Rien à rentrer'}</b>${S.onglet === 'Réservé' ? 'Les nouvelles commandes arriveront ici.' : 'Les commandes sorties apparaissent ici jusqu’à leur retour.'}</p>`);
 }
 
@@ -838,6 +875,155 @@ document.addEventListener('keydown', e => {
 });
 // ---------- notifications « nouvelle commande »
 const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+// ---------- pointage d'entrée / sortie : scanner le QR code collé à l'entrée du dépôt
+// Le serveur choisit entrée ou sortie et vérifie la position. Sans réseau, le pointage est gardé
+// avec l'heure du scan et part dès que le réseau revient (file d'attente de l'appli).
+const PT_MOTIF = {
+  loin:'📍 Tu étais loin du dépôt : le bureau va vérifier.',
+  sans_gps:'📍 Position du téléphone introuvable : le bureau va vérifier.',
+  hors_reseau:'📶 Envoyé plus tard : le bureau va vérifier l’heure.',
+  lieu_sans_position:'⏳ Le bureau va vérifier.',
+};
+const heureMaroc = d => new Intl.DateTimeFormat('fr-FR', {timeZone:'Africa/Casablanca', hour:'2-digit', minute:'2-digit', hour12:false}).format(d);
+function boutonPresence(){
+  const p = S.moi && S.moi.presence; if(!p) return '';
+  const j = p.aujourdhui || [], d = j[j.length - 1], dedans = d && d.sens === 'entree';
+  const attente = S.file.filter(x => x.action === 'presence').length;
+  const sous = (d ? `${dedans ? 'Entré' : 'Sorti'} à <span class="mono">${esc(d.heure)}</span>${d.lieu ? ' · ' + esc(d.lieu) : ''}` : 'Pas encore pointé aujourd’hui')
+    + (attente ? ' · 📶 en attente du réseau' : '');
+  return `<button class="pointer${dedans ? ' dedans' : ''}" type="button" data-presence><span class="e">${dedans ? '🚪' : '⏱️'}</span><span class="t"><b>${dedans ? 'Sortie' : 'Entrée'}</b><span>${sous}</span></span><span style="font-size:28px">📷</span></button>`;
+}
+function ptMontrer(id){ ['#ptScan', '#ptAttente', '#ptRes'].forEach(s => { $(s).hidden = s !== id; }); if(id !== '#ptScan') ptArreter(); }
+let ptScan = null;   // {flux, stop, gps}
+function ptArreter(){
+  if(!ptScan) return;
+  ptScan.stop = true;
+  if(ptScan.flux) ptScan.flux.getTracks().forEach(t => t.stop());
+  $('#scanVideo').srcObject = null;
+  ptScan = null;
+}
+function ptPosition(){
+  return new Promise(ok => {
+    if(!navigator.geolocation) return ok(null);
+    let fini = false; const fin = v => { if(!fini){ fini = true; ok(v); } };
+    setTimeout(() => fin(null), 15000);
+    navigator.geolocation.getCurrentPosition(
+      p => fin({lat:p.coords.latitude, lng:p.coords.longitude, precision:Math.round(p.coords.accuracy || 0)}),
+      () => fin(null), {enableHighAccuracy:true, timeout:14000, maximumAge:20000});
+  });
+}
+// Lecteur de QR : celui du téléphone (Android) ou, sinon, jsQR chargé une fois (gardé hors réseau par depot-sw.js).
+const JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+let jsqrP = null;
+const chargerJsQR = () => jsqrP || (jsqrP = new Promise((ok, ko) => {
+  if(window.jsQR) return ok(window.jsQR);
+  const s = document.createElement('script'); s.src = JSQR; s.crossOrigin = 'anonymous';
+  s.onload = () => window.jsQR ? ok(window.jsQR) : ko(new Error('jsqr'));
+  s.onerror = () => { jsqrP = null; ko(new Error('jsqr')); };
+  document.head.appendChild(s);
+}));
+async function lecteurQR(){
+  if('BarcodeDetector' in window){
+    try {
+      if((await BarcodeDetector.getSupportedFormats()).includes('qr_code')){
+        const d = new BarcodeDetector({formats:['qr_code']});
+        return async v => { const r = await d.detect(v); return r.length ? r[0].rawValue : null; };
+      }
+    } catch(e){ /* jsQR */ }
+  }
+  const jsQR = await chargerJsQR();
+  const c = document.createElement('canvas'), ctx = c.getContext('2d', {willReadFrequently:true});
+  return async v => {
+    const w = v.videoWidth, h = v.videoHeight; if(!w || !h) return null;
+    const r = Math.min(1, 720 / Math.max(w, h));
+    c.width = Math.round(w * r); c.height = Math.round(h * r);
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    const res = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, {inversionAttempts:'attemptBoth'});
+    return res ? res.data : null;
+  };
+}
+async function ptOuvrir(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('Ce téléphone ne permet pas d’utiliser la caméra ici.'); return; }
+  ptArreter();
+  const s = ptScan = {flux:null, stop:false, gps:ptPosition()};
+  $('#scanInfo').textContent = '';
+  ptMontrer('#ptScan');
+  let lire;
+  try {
+    [s.flux, lire] = await Promise.all([navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false}), lecteurQR()]);
+  } catch(e){
+    if(s.flux) s.flux.getTracks().forEach(t => t.stop());
+    if(ptScan === s) ptScan = null;
+    ptMontrer(null);
+    toast(e && e.message === 'jsqr' ? 'Pas de réseau pour lancer le lecteur de QR : réessaie quand le réseau revient.' : 'Autorise la caméra pour scanner le QR code.');
+    return;
+  }
+  if(s.stop){ s.flux.getTracks().forEach(t => t.stop()); return; }
+  const v = $('#scanVideo'); v.srcObject = s.flux;
+  try { await v.play(); } catch(e){}
+  let mauvais = 0;
+  while(!s.stop){
+    await new Promise(r => setTimeout(r, 150));
+    if(s.stop) return;
+    let txt = null;
+    try { txt = await lire(v); } catch(e){ txt = null; }
+    if(!txt) continue;
+    if(!/^LAKIS-P1\./i.test(txt.trim())){
+      if(Date.now() - mauvais > 2500){ mauvais = Date.now(); $('#scanInfo').textContent = '❌ Ce n’est pas le QR code du dépôt'; }
+      continue;
+    }
+    if(navigator.vibrate) navigator.vibrate(120);
+    const gps = s.gps;
+    ptArreter();
+    return ptEnvoyer(txt.trim(), gps);
+  }
+}
+async function ptEnvoyer(qr, gpsP){
+  const quand = new Date();
+  ptMontrer('#ptAttente');
+  const gps = await gpsP;
+  const cle = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+  const body = {qr, pointe_le:quand.toISOString(), cle, ...(gps || {})};
+  const garder = () => {
+    enFile('presence', body, 'pr|' + cle);
+    ptMontrer(null);
+    toast(`Hors réseau : pointage de ${heureMaroc(quand)} gardé, il partira dès que le réseau revient.`);
+    afficher();
+  };
+  if(S.horsLigne || navigator.onLine === false) return garder();
+  let r;
+  try { r = await api('presence', body); }
+  catch(e){
+    if(e.message === 'reseau'){ S.horsLigne = true; return garder(); }
+    ptMontrer(null);
+    if(e.message !== 'lien') toast(e.message === 'qr' ? 'Ce QR code ne marche pas : demande au bureau.' : 'Un problème est survenu : réessaie.');
+    return;
+  }
+  ptResultat(r);
+}
+function ptResultat(r){
+  S.ptDernier = r;
+  const entree = r.sens === 'entree';
+  $('#ptE').textContent = r.statut === 'a_valider' ? '⏳' : entree ? '✅' : '👋';
+  $('#ptT').textContent = r.deja ? (entree ? 'Entrée déjà enregistrée' : 'Sortie déjà enregistrée') : (entree ? 'Entrée enregistrée' : 'Sortie enregistrée');
+  $('#ptH').textContent = r.heure || '';
+  $('#ptL').textContent = r.lieu ? '🏭 ' + r.lieu : '';
+  $('#ptA').hidden = r.statut !== 'a_valider';
+  $('#ptA').textContent = PT_MOTIF[r.motif] || PT_MOTIF.lieu_sans_position;
+  $('#ptAnnuler').hidden = !r.annulable;
+  ptMontrer('#ptRes');
+  charger();
+}
+document.addEventListener('click', e => { if(e.target.closest('[data-presence]')) ptOuvrir(); });
+$('#scanFermer').onclick = () => ptMontrer(null);
+$('#ptOk').onclick = () => ptMontrer(null);
+$('#ptAnnuler').onclick = async () => {
+  const r = S.ptDernier; if(!r) return ptMontrer(null);
+  if(!confirm('Annuler ce pointage ?')) return;
+  try { const x = await api('annuler_presence', {id:r.id}); ptMontrer(null); toast(x.ok ? 'Pointage annulé.' : 'Trop tard pour l’annuler : demande au bureau.'); charger(); }
+  catch(e){ ptMontrer(null); toast(e.message === 'serveur' ? 'Trop tard pour l’annuler : demande au bureau.' : 'Pas de réseau : réessaie dans un instant.'); }
+};
+
 function carteNotif(){
   if(!pushPossible() || (Notification.permission === 'granted' && LS.get('depot_push') === '1')) return '';
   if(Notification.permission === 'denied') return '<div class="notif bloq">🔕 Notifications bloquées sur ce téléphone : autorise-les dans les réglages du navigateur pour être prévenu des nouvelles commandes.</div>';

@@ -2448,6 +2448,13 @@ const PT_SENS = {entree:'Entrée', sortie:'Sortie'};
 const hMaroc = iso => iso ? new Intl.DateTimeFormat('fr-FR', {timeZone:'Africa/Casablanca', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(new Date(iso)) : '';
 const dureeTxt = min => min == null ? '' : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
 const lieuName = id => ((S.lieux.find(l => l.id === id) || {}).nom) || 'Dépôt supprimé';
+// Un pointage est au nom d'un intervenant de لاكيس (ouvrier_id) ou d'une personne de l'appli Dépôt non reliée (depot_id).
+const ptQui = p => p.ouvrier_id || p.depot_id;
+const depotPersNonReliees = () => (S.depotPers || []).filter(d => !d.ouvrier_id);
+function ptNom(id){
+  const o = S.ouvriers.find(x => x.id === id); if(o) return o.nom;
+  const d = (S.depotPers || []).find(x => x.id === id); return d ? d.nom + ' (Dépôt)' : '—';
+}
 // Date et heure saisies (heure du Maroc) → instant ISO.
 function isoMaroc(d, h){
   const naif = Date.parse(`${d}T${h}:00Z`);
@@ -2461,6 +2468,7 @@ function isoMaroc(d, h){
 async function chargerPointages(){
   const sb = S.sb;
   try { S.lieux = await q(sb.from('mobilier_lieux').select('id,nom,ordre').order('ordre')); } catch(e){ S.lieux = []; }
+  try { S.depotPers = await q(sb.rpc('pointage_personnes_depot')); } catch(e){ S.depotPers = []; }
   try { S.ptLieux = await q(sb.from('caisse_pointage_lieux').select('*')); } catch(e){ S.ptLieux = []; S.pointages = []; S.ptAValider = []; return; }
   const lignes = [];
   for(let de = 0; ; de += 1000){
@@ -2476,15 +2484,15 @@ async function chargerPointages(){
 // Entrées et sorties d'un même intervenant le même jour, deux par deux (les pointages rejetés ne comptent pas).
 function sessionsPointage(list){
   const groupes = new Map();
-  list.filter(p => p.statut !== 'rejetee').forEach(p => { const k = p.ouvrier_id + '|' + p.jour; if(!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(p); });
+  list.filter(p => p.statut !== 'rejetee').forEach(p => { const k = ptQui(p) + '|' + p.jour; if(!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(p); });
   const out = [];
   groupes.forEach(ps => {
     ps.sort((a, b) => a.pointe_le < b.pointe_le ? -1 : 1);
     let cur = null;
     ps.forEach(p => {
-      if(p.sens === 'entree'){ if(cur) out.push(cur); cur = {ouvrier_id:p.ouvrier_id, jour:p.jour, e:p, s:null}; }
+      if(p.sens === 'entree'){ if(cur) out.push(cur); cur = {qui:ptQui(p), jour:p.jour, e:p, s:null}; }
       else if(cur){ cur.s = p; out.push(cur); cur = null; }
-      else out.push({ouvrier_id:p.ouvrier_id, jour:p.jour, e:null, s:p});
+      else out.push({qui:ptQui(p), jour:p.jour, e:null, s:p});
     });
     if(cur) out.push(cur);
   });
@@ -2493,11 +2501,11 @@ function sessionsPointage(list){
     x.valide = x.min != null && x.e.statut === 'validee' && x.s.statut === 'validee';
     x.debut = (x.e || x.s).pointe_le;
   });
-  return out.sort((a, b) => a.jour !== b.jour ? (a.jour < b.jour ? 1 : -1) : ouvName(a.ouvrier_id).localeCompare(ouvName(b.ouvrier_id)) || (a.debut < b.debut ? -1 : 1));
+  return out.sort((a, b) => a.jour !== b.jour ? (a.jour < b.jour ? 1 : -1) : ptNom(a.qui).localeCompare(ptNom(b.qui)) || (a.debut < b.debut ? -1 : 1));
 }
 function pointagesFiltres(){
   const f = S.fp;
-  return S.pointages.filter(p => (!f.ouvrier || p.ouvrier_id === f.ouvrier) && (!f.lieu || p.lieu_id === f.lieu));
+  return S.pointages.filter(p => (!f.ouvrier || ptQui(p) === f.ouvrier) && (!f.lieu || p.lieu_id === f.lieu));
 }
 const ptCase = p => p ? `<button class="linkbtn mono" type="button" data-pt-edit="${esc(p.id)}" title="${esc(lieuName(p.lieu_id))}${p.distance_m != null ? ' · ' + p.distance_m + ' m du dépôt' : ''}">${esc(hMaroc(p.pointe_le))}</button>${p.statut === 'a_valider' ? ' <span class="pill p-warn" title="' + esc(PT_MOTIF[p.motif] || '') + '">à valider</span>' : ''}${p.source === 'saisie' ? ' <span class="muted small" title="Saisi dans la caisse">✍️</span>' : ''}` : '—';
 
@@ -2508,7 +2516,7 @@ function viewPointages(){
   // Totaux par intervenant sur la période : heures validées, jours, sorties oubliées.
   const tot = new Map();
   sessions.forEach(x => {
-    const t = tot.get(x.ouvrier_id) || {min:0, jours:new Set(), attente:0, oublis:0}; tot.set(x.ouvrier_id, t);
+    const t = tot.get(x.qui) || {min:0, jours:new Set(), attente:0, oublis:0}; tot.set(x.qui, t);
     t.jours.add(x.jour);
     if(x.valide) t.min += x.min; else if(x.min != null) t.attente += x.min;
     if((x.e && !x.s && x.jour < today) || (!x.e && x.s)) t.oublis++;
@@ -2520,33 +2528,40 @@ function viewPointages(){
   ].join('');
   const opt = (list, val, lab, sel) => list.map(x => `<option value="${esc(x[val])}" ${x[val] === sel ? 'selected' : ''}>${esc(x[lab])}</option>`).join('');
   const blocAValider = av.length ? `<h3 style="margin:18px 0 8px">À valider</h3><div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>Heure</th><th>Intervenant</th><th>Dépôt</th><th>Sens</th><th>Pourquoi</th><th></th></tr></thead><tbody>
-    ${av.map(p => `<tr><td>${esc(fmtDate(p.jour))}</td><td class="mono">${esc(hMaroc(p.pointe_le))}</td><td>${esc(ouvName(p.ouvrier_id))}</td><td>${esc(lieuName(p.lieu_id))}</td><td>${PT_SENS[p.sens] || ''}</td>
+    ${av.map(p => `<tr><td>${esc(fmtDate(p.jour))}</td><td class="mono">${esc(hMaroc(p.pointe_le))}</td><td>${esc(ptNom(ptQui(p)))}</td><td>${esc(lieuName(p.lieu_id))}</td><td>${PT_SENS[p.sens] || ''}</td>
       <td>${esc(PT_MOTIF[p.motif] || '—')}${p.motif === 'loin' && p.distance_m != null ? ` <span class="muted small">(${p.distance_m} m${p.precision_m ? ', GPS ± ' + Math.round(p.precision_m) + ' m' : ''})</span>` : ''}${p.motif === 'hors_reseau' ? ` <span class="muted small">(reçu le ${esc(dateHeure(p.recu_le))})</span>` : ''}</td>
       <td style="white-space:nowrap">${canPt('valider') ? `<button class="btn danger sm" type="button" data-pt-statut="rejetee" data-id="${esc(p.id)}">Rejeter</button> <button class="btn primary sm" type="button" data-pt-statut="validee" data-id="${esc(p.id)}">Valider</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : '';
-  const lignesTot = [...tot.entries()].sort((a, b) => ouvName(a[0]).localeCompare(ouvName(b[0])));
+  const lignesTot = [...tot.entries()].sort((a, b) => ptNom(a[0]).localeCompare(ptNom(b[0])));
   const blocTot = lignesTot.length ? `<h3 style="margin:18px 0 8px">Total de la période</h3><div class="tscroll"><table class="grid"><thead><tr><th>Intervenant</th><th class="num">Jours</th><th class="num">Heures validées</th><th class="num">En attente</th><th class="num">Oublis</th></tr></thead><tbody>
-    ${lignesTot.map(([id, t]) => `<tr><td>${esc(ouvName(id))}</td><td class="num">${t.jours.size}</td><td class="num"><b>${dureeTxt(t.min)}</b></td><td class="num">${t.attente ? dureeTxt(t.attente) : ''}</td><td class="num">${t.oublis ? `<span class="pill p-bad">${t.oublis}</span>` : ''}</td></tr>`).join('')}
+    ${lignesTot.map(([id, t]) => `<tr><td>${esc(ptNom(id))}</td><td class="num">${t.jours.size}</td><td class="num"><b>${dureeTxt(t.min)}</b></td><td class="num">${t.attente ? dureeTxt(t.attente) : ''}</td><td class="num">${t.oublis ? `<span class="pill p-bad">${t.oublis}</span>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : '';
   const blocJours = sessions.length ? `<h3 style="margin:18px 0 8px">Détail par jour</h3><div class="tscroll"><table class="grid"><thead><tr><th>Date</th><th>Intervenant</th><th>Dépôt</th><th>Entrée</th><th>Sortie</th><th class="num">Durée</th><th>Remarque</th></tr></thead><tbody>
     ${sessions.map(x => { const lieux = [...new Set([x.e, x.s].filter(Boolean).map(p => lieuName(p.lieu_id)))].join(' → ');
       const rq = !x.e ? '<span class="pill p-bad">Entrée manquante</span>' : !x.s ? (x.jour === today ? '<span class="pill p-info">Sur place</span>' : '<span class="pill p-bad">Sortie oubliée</span>') : !x.valide ? '<span class="pill p-warn">À valider</span>' : '';
-      return `<tr><td>${esc(fmtDate(x.jour))}</td><td>${esc(ouvName(x.ouvrier_id))}</td><td>${esc(lieux)}</td><td>${ptCase(x.e)}</td><td>${ptCase(x.s)}</td><td class="num">${dureeTxt(x.min)}</td><td>${rq}</td></tr>`; }).join('')}
+      return `<tr><td>${esc(fmtDate(x.jour))}</td><td>${esc(ptNom(x.qui))}</td><td>${esc(lieux)}</td><td>${ptCase(x.e)}</td><td>${ptCase(x.s)}</td><td class="num">${dureeTxt(x.min)}</td><td>${rq}</td></tr>`; }).join('')}
     </tbody></table></div>`
     : `<div class="empty" style="margin-top:12px">Aucun pointage sur cette période.</div>`;
   return `<div class="head"><h2>Pointages <span class="muted small">${sessions.length}</span></h2><div class="acts">${sessions.length ? '<button class="btn" type="button" id="ptExport">Exporter Excel</button>' : ''}${canPt('valider') && S.lieux.length ? '<button class="btn primary" type="button" data-pt-new>+ Pointage</button>' : ''}</div></div>
   ${alertes ? `<div class="alertes">${alertes}</div>` : ''}
   <div class="filters"><label>Du <input type="date" data-fp="du" value="${esc(f.du)}"></label><label>Au <input type="date" data-fp="au" value="${esc(f.au)}"></label>
-    <select data-fp="ouvrier" aria-label="Intervenant"><option value="">Tous les intervenants</option>${opt(S.ouvriers, 'id', 'nom', f.ouvrier)}</select>
+    <select data-fp="ouvrier" aria-label="Intervenant"><option value="">Tous les intervenants</option>${opt(S.ouvriers, 'id', 'nom', f.ouvrier)}${depotPersNonReliees().length ? `<optgroup label="Appli Dépôt">${opt(depotPersNonReliees(), 'id', 'nom', f.ouvrier)}</optgroup>` : ''}</select>
     <select data-fp="lieu" aria-label="Dépôt"><option value="">Tous les dépôts</option>${opt(S.lieux, 'id', 'nom', f.lieu)}</select></div>
   ${blocAValider}${blocTot}${blocJours}
   ${viewDepotsPointage()}
-  <p class="muted small" style="margin-top:14px">Les intervenants pointent dans لاكيس (bouton ⏱️) en scannant le QR code collé à l’entrée du dépôt. L’application envoie aussi la position du téléphone : un pointage loin du dépôt, sans GPS ou envoyé longtemps après (hors réseau) arrive « à valider ». Entrée ou sortie est choisi automatiquement ; une heure se corrige en cliquant dessus. Un scan fait par erreur peut être annulé par l’intervenant pendant 10 minutes.</p>`;
+  <p class="muted small" style="margin-top:14px">Les intervenants pointent dans لاكيس, et les responsables de dépôt dans l’appli Dépôt (bouton ⏱️), en scannant le QR code collé à l’entrée du dépôt. L’application envoie aussi la position du téléphone : un pointage loin du dépôt, sans GPS ou envoyé longtemps après (hors réseau) arrive « à valider ». Entrée ou sortie est choisi automatiquement ; une heure se corrige en cliquant dessus. Un scan fait par erreur peut être annulé depuis le téléphone pendant 10 minutes.</p>`;
 }
 function viewDepotsPointage(){
   if(!S.lieux.length) return '';
   const RAYONS = [50, 100, 150, 200, 300, 500, 1000];
-  return `<h3 style="margin:24px 0 8px">Dépôts</h3><div class="tscroll"><table class="grid"><thead><tr><th>Dépôt</th><th>Pointage</th><th>Position</th><th>Rayon accepté</th><th></th></tr></thead><tbody>
+  const pers = S.depotPers || [];
+  const liaison = pers.length ? `<h3 style="margin:24px 0 8px">Personnes de l’appli Dépôt</h3><div class="tscroll"><table class="grid"><thead><tr><th>Personne</th><th>Pointe au nom de</th></tr></thead><tbody>
+    ${pers.map(d => { const pris = new Set(pers.filter(x => x.ouvrier_id && x.id !== d.id).map(x => x.ouvrier_id));
+      return `<tr><td><b>${esc(d.nom)}</b>${d.actif ? '' : ' <span class="muted small">(inactif)</span>'}</td><td>${canPt('depots')
+        ? `<select data-pt-lier="${esc(d.id)}" aria-label="Intervenant de لاكيس relié à ${esc(d.nom)}"><option value="">Lui-même (pas d’intervenant لاكيس)</option>${S.ouvriers.filter(o => (o.actif && !pris.has(o.id)) || o.id === d.ouvrier_id).map(o => `<option value="${esc(o.id)}" ${o.id === d.ouvrier_id ? 'selected' : ''}>${esc(o.nom)} (لاكيس)</option>`).join('')}</select>`
+        : esc(d.ouvrier_id ? ouvName(d.ouvrier_id) + ' (لاكيس)' : 'Lui-même')}</td></tr>`; }).join('')}
+    </tbody></table></div><p class="muted small">Une personne reliée à son intervenant de لاكيس pointe à son nom dans les deux applis : une entrée faite dans l’une se ferme par une sortie faite dans l’autre. Ses pointages déjà faits depuis l’appli Dépôt suivent la liaison.</p>` : '';
+  return liaison + `<h3 style="margin:24px 0 8px">Dépôts</h3><div class="tscroll"><table class="grid"><thead><tr><th>Dépôt</th><th>Pointage</th><th>Position</th><th>Rayon accepté</th><th></th></tr></thead><tbody>
     ${S.lieux.map(l => { const c = S.ptLieux.find(x => x.lieu_id === l.id);
       return `<tr><td><b>${esc(l.nom)}</b></td>
       <td>${!c ? '<span class="muted">Fermé</span>' : c.actif ? '<span class="pill p-ok">Ouvert</span>' : '<span class="pill p-warn">Suspendu</span>'}</td>
@@ -2573,6 +2588,12 @@ function changePointages(t){
     S.fp[t.dataset.fp] = t.value;
     if(t.dataset.fp === 'du' || t.dataset.fp === 'au'){ chargerPointages().then(render, e => setSync(friendly(e), true)); return true; }
     render(); const again = $('#view').querySelector(`[data-fp="${t.dataset.fp}"]`); if(again) again.focus(); return true;
+  }
+  if(t.dataset.ptLier){
+    const d = (S.depotPers || []).find(x => x.id === t.dataset.ptLier), nv = t.value || null;
+    if(!confirm(nv ? `${d ? d.nom : 'Cette personne'} pointera au nom de ${ouvName(nv)}. Continuer ?` : `${d ? d.nom : 'Cette personne'} pointera à son propre nom. Continuer ?`)){ render(); return true; }
+    run(S.sb.rpc('pointage_lier_depot', {p_depot:t.dataset.ptLier, p_ouvrier:nv}), 'Liaison enregistrée.');
+    return true;
   }
   if(t.dataset.ptRayon){ run(S.sb.from('caisse_pointage_lieux').update({rayon_m:Number(t.value)}).eq('lieu_id', t.dataset.ptRayon), 'Rayon modifié.'); return true; }
   return false;
@@ -2639,17 +2660,19 @@ function ouvrirPointage(id){
   const parts = cur ? Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Casablanca', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'})
     .formatToParts(new Date(cur.pointe_le)).map(x => [x.type, x.value])) : null;
   const date = cur ? `${parts.year}-${parts.month}-${parts.day}` : todayISO(), heure = cur ? `${parts.hour}:${parts.minute}` : '';
-  const ouvs = S.ouvriers.filter(o => o.actif || (cur && o.id === cur.ouvrier_id));
+  const curQui = cur ? ptQui(cur) : (S.fp.ouvrier || '');
+  const ouvs = S.ouvriers.filter(o => o.actif || o.id === curQui);
+  const deps = depotPersNonReliees().filter(d => d.actif || d.id === curQui);
   const lieuDef = cur ? cur.lieu_id : (S.fp.lieu || (S.ptLieux.find(c => c.actif) || {}).lieu_id || (S.lieux[0] || {}).id);
   const STAT = {validee:'Validé', a_valider:'À valider', rejetee:'Rejeté'};
   form.innerHTML = `<h3>${cur ? 'Pointage' : 'Nouveau pointage'}</h3>
-    <label class="f"><span>Intervenant</span><select name="ouvrier_id" required ${dis}><option value="">—</option>${ouvs.map(o => `<option value="${esc(o.id)}" ${cur ? (o.id === cur.ouvrier_id ? 'selected' : '') : (o.id === S.fp.ouvrier ? 'selected' : '')}>${esc(o.nom)}</option>`).join('')}</select></label>
+    <label class="f"><span>Intervenant</span><select name="qui" required ${dis}><option value="">—</option>${ouvs.map(o => `<option value="${esc(o.id)}" ${o.id === curQui ? 'selected' : ''}>${esc(o.nom)}</option>`).join('')}${deps.length ? `<optgroup label="Appli Dépôt">${deps.map(d => `<option value="${esc(d.id)}" ${d.id === curQui ? 'selected' : ''}>${esc(d.nom)}</option>`).join('')}</optgroup>` : ''}</select></label>
     <label class="f"><span>Dépôt</span><select name="lieu_id" required ${dis}>${S.lieux.map(l => `<option value="${esc(l.id)}" ${l.id === lieuDef ? 'selected' : ''}>${esc(l.nom)}</option>`).join('')}</select></label>
     <div class="seg" role="radiogroup" aria-label="Sens">${Object.entries(PT_SENS).map(([k, l]) => `<label><input type="radio" name="sens" value="${k}" ${(cur ? cur.sens : 'entree') === k ? 'checked' : ''} ${dis}>${l}</label>`).join('')}</div>
     <div class="frow"><label class="f"><span>Date</span><input type="date" name="date" required max="${esc(todayISO())}" value="${esc(date)}" ${dis}></label>
       <label class="f"><span>Heure</span><input type="time" name="heure" required value="${esc(heure)}" ${dis}></label></div>
     ${cur ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STAT).map(([k, l]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <p class="muted small" style="margin:0">${cur.source === 'app' ? `Scanné dans لاكيس, reçu le ${esc(dateHeure(cur.recu_le))}` + (cur.distance_m != null ? ` · ${cur.distance_m} m du dépôt${cur.precision_m ? ' (GPS ± ' + Math.round(cur.precision_m) + ' m)' : ''}` : ' · sans position') + (cur.motif ? ` · ${esc(PT_MOTIF[cur.motif] || '')}` : '') + '.' : `Saisi dans la caisse${cur.created_by ? ' par ' + esc(personName(cur.created_by) || '—') : ''}.`}${cur.validee_par ? ` Validé par ${esc(personName(cur.validee_par) || '—')}.` : ''}</p>` : '<p class="muted small" style="margin:0">Pour un oubli ou un téléphone en panne : le pointage saisi ici est validé directement.</p>'}
+      <p class="muted small" style="margin:0">${cur.source !== 'saisie' ? `Scanné dans ${cur.source === 'depot' ? 'l’appli Dépôt' : 'لاكيس'}, reçu le ${esc(dateHeure(cur.recu_le))}` + (cur.distance_m != null ? ` · ${cur.distance_m} m du dépôt${cur.precision_m ? ' (GPS ± ' + Math.round(cur.precision_m) + ' m)' : ''}` : ' · sans position') + (cur.motif ? ` · ${esc(PT_MOTIF[cur.motif] || '')}` : '') + '.' : `Saisi dans la caisse${cur.created_by ? ' par ' + esc(personName(cur.created_by) || '—') : ''}.`}${cur.validee_par ? ` Validé par ${esc(personName(cur.validee_par) || '—')}.` : ''}</p>` : '<p class="muted small" style="margin:0">Pour un oubli ou un téléphone en panne : le pointage saisi ici est validé directement.</p>'}
     <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur ? cur.note || '' : '')}</textarea></label>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts">${cur && canPt('supprimer') ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
@@ -2664,11 +2687,12 @@ function ouvrirPointage(id){
   form.onsubmit = async e => {
     e.preventDefault();
     const err = $('#dlgErr'), d = form.date.value, h = form.heure.value;
-    if(!form.ouvrier_id.value){ err.textContent = 'Choisis l’intervenant.'; return; }
+    if(!form.qui.value){ err.textContent = 'Choisis l’intervenant.'; return; }
     if(!d || !h){ err.textContent = 'Indique la date et l’heure.'; return; }
     const pointe = isoMaroc(d, h);
     if(Date.parse(pointe) > Date.now() + 5 * 60000){ err.textContent = 'L’heure est dans le futur.'; return; }
-    const row = {ouvrier_id:form.ouvrier_id.value, lieu_id:form.lieu_id.value, sens:form.sens.value, pointe_le:pointe, jour:d, note:form.note.value.trim() || null};
+    const estOuv = S.ouvriers.some(o => o.id === form.qui.value);
+    const row = {ouvrier_id:estOuv ? form.qui.value : null, depot_id:estOuv ? null : form.qui.value, lieu_id:form.lieu_id.value, sens:form.sens.value, pointe_le:pointe, jour:d, note:form.note.value.trim() || null};
     if(cur) row.statut = form.statut.value;
     $('#dlgSave').disabled = true;
     const r = cur ? await S.sb.from('caisse_pointages').update(row).eq('id', cur.id)
@@ -2684,7 +2708,7 @@ async function exporterPointages(btn){
   try {
     const X = await loadXlsx();
     const rows = sessionsPointage(pointagesFiltres()).map(x => ({
-      Date:fmtDate(x.jour), Intervenant:ouvName(x.ouvrier_id),
+      Date:fmtDate(x.jour), Intervenant:ptNom(x.qui),
       'Dépôt':[...new Set([x.e, x.s].filter(Boolean).map(p => lieuName(p.lieu_id)))].join(' → '),
       'Entrée':x.e ? hMaroc(x.e.pointe_le) : '', 'Sortie':x.s ? hMaroc(x.s.pointe_le) : '',
       'Durée (h)':x.min != null ? Math.round(x.min / 60 * 100) / 100 : '',

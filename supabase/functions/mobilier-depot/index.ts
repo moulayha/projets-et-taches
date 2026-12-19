@@ -32,6 +32,8 @@
 //   push_cle          → clé publique VAPID (pour abonner le téléphone aux notifications)
 //   push_abonner      → { sub } : abonnement Web Push du téléphone ; envoie une notification d'essai
 //   push_desabonner   → { endpoint }
+//   presence          → { qr, lat?, lng?, precision?, pointe_le?, cle? } : pointage d'entrée ou de sortie avec le
+//                       QR code du dépôt (pointage.ts) ; annuler_presence → { id } : scan fait par erreur (10 min)
 //   push_nouvelle     → appelée par la base (déclencheur + pg_net, en-tête x-push-secret) à chaque
 //                       nouvelle commande : notifie tous les téléphones abonnés
 //
@@ -42,6 +44,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { acces, ENTETES_ACCES } from "./acces.ts";
+import { pointage } from "./pointage.ts";
 
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 const URL_BASE = env("SUPABASE_URL");
@@ -89,6 +92,8 @@ Deno.serve(async (req) => {
     if (action === "push_cle") return json({ cle: (await vapid()).vapid_public });
     const body = await req.json().catch(() => ({}));
     if (action === "pointer") return json(await pointer(dep, body));
+    if (action === "presence") return json(await POINTAGE.pointer(dep.id, body));
+    if (action === "annuler_presence") return json(await POINTAGE.annuler(dep.id, body));
     if (action === "inventaire") return json(await inventaire(dep));
     if (action === "sortie_infos") return json(await sortieInfos(dep));
     if (action === "sortie_nouvelle") return json(await sortieNouvelle(dep, body));
@@ -109,6 +114,7 @@ Deno.serve(async (req) => {
 });
 
 const ACCES = acces(sb, "depot", "mobilier_depot");
+const POINTAGE = pointage(sb);
 
 // Le responsable actif dont l'accès vient d'être vérifié.
 async function responsable(id: string): Promise<Depot | null> {
@@ -142,9 +148,11 @@ async function moi(dep: Depot) {
   const A = new Map(art.map((a) => [a.id, a]));
   const P = new Map((proj.data ?? []).map((p) => [p.id, p]));
   const T = new Map((tach.data ?? []).map((t) => [t.id, t]));
+  const presence = await POINTAGE.duJour(dep.id);
   return {
     nom: dep.nom,
     depot: dep.lieuNom,
+    presence,
     commandes: (cmds ?? []).map((c) => {
       const p = P.get(c.project_id);
       return {
