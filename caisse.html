@@ -2344,10 +2344,15 @@ function openForm(kind, id, override){
   };
   $('#dlgCancel').onclick = () => dlg.close();
   if($('#dlgDel')) $('#dlgDel').onclick = async () => {
-    if(!confirm('Supprimer définitivement cette ligne ? L’historique garde une trace de la suppression.')) return;
+    // Une facture supprimée emporte ses règlements (clé étrangère en cascade) : on les annonce avant.
+    const regl = kind === 'facture' ? S.paiements.filter(p => p.facture_id === id) : [];
+    const detail = regl.length ? `\n\n${regl.length > 1 ? `Ses ${regl.length} règlements seront supprimés aussi` : 'Son règlement sera supprimé aussi'} :\n`
+      + regl.map(p => `• ${fmtDate(p.date_op)} · ${MODES[p.mode]} · ${dh(p.montant)}${p.payeur === 'ouvrier' ? ' · payé par ' + ouvName(p.ouvrier_id) : ''}`).join('\n')
+      + (regl.some(p => p.statut === 'validee' && p.mode === 'especes') ? '\nLes montants en espèces reviennent dans le solde de la caisse ou de l’intervenant.' : '') : '';
+    if(!confirm((kind === 'facture' ? 'Supprimer définitivement cette facture ?' : 'Supprimer définitivement cette ligne ?') + detail + '\n\nL’historique garde une trace de la suppression.')) return;
     const r = await S.sb.from(T).delete().eq('id', id);
     if(r.error){ $('#dlgErr').textContent = friendly(r.error); return; }
-    dlg.close(); await refresh(); setSync('Ligne supprimée.');
+    dlg.close(); await refresh(); setSync(regl.length ? (regl.length > 1 ? 'Facture et règlements supprimés.' : 'Facture et règlement supprimés.') : 'Ligne supprimée.');
   };
   form.onsubmit = async e => {
     e.preventDefault(); if(!editable) return;
