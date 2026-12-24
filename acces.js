@@ -5,6 +5,9 @@
 // 2. Le code ouvre une session de 12 h (prolongée tant que l'application sert). Quand elle a expiré, le
 //    serveur répond « pin_requis » : l'écran du code s'affiche et l'appel est refait.
 // 3. Un lien déjà utilisé, un accès coupé ou bloqué (5 codes faux) : un message demande un nouveau lien.
+// 4. iPhone/iPad : Safari, Chrome, le navigateur intégré de WhatsApp ou d'Instagram et l'icône de l'écran
+//    d'accueil gardent chacun leurs données à part. La première ouverture rappelle d'utiliser toujours le
+//    même navigateur ; un navigateur intégré reconnaissable a un écran dédié avant le code.
 (function (g) {
   'use strict';
   const TXT = {
@@ -23,6 +26,15 @@
       bloque: 'تبلوكا الدخول حيت تدخل الكود غالط 5 د المرات. طلب رابط جديد من Clic Event.',
       coupe: 'الدخول تقطع. حل التطبيق بالرابط الشخصي اللي صيفطات ليك Clic Event، ولا طلب رابط جديد.',
       effacer: 'مسح',
+      // iPhone
+      avisIos: '📱 آيفون: حل هاد الرابط ف Safari ولا Chrome، ومن بعد ديما حل التطبيق من نفس البرنامج، ماشي من واتساب.',
+      integreT: 'حل هاد الرابط ف Safari ولا Chrome',
+      integreS: 'راك فاتح الرابط من داخل تطبيق آخر (واتساب، فيسبوك، إنستغرام…). إلا كملتي هنا، الدخول غادي يتقفل عليك من بعد.',
+      integreEtapes: ['رجع للميساج ف واتساب.', 'ضغط مطول على الرابط.', 'اختار «Ouvrir dans Safari» ولا «فتح في Safari».'],
+      integreCopier: 'كوبي الرابط باش تحطو ف Safari ولا Chrome', integreCopie: '✅ تكوبا. حطو ف Safari ولا Chrome.',
+      integreQuandMeme: 'كمل هنا (ماشي مزيان)',
+      utiliseIos: 'هاد الرابط تخدم من قبل. ف الآيفون، Safari و Chrome و واتساب كل واحد عندو الذاكرة ديالو: إلا حليتيه ف واحد ودابا راك ف واحد آخر، ما كيعرفكش. رجع للبرنامج اللي حليتي فيه أول مرة، ولا طلب رابط جديد من Clic Event وحلو ف Safari ولا Chrome، ومن بعد ديما نفس البرنامج.',
+      coupeIos: 'هاد البرنامج ماعندوش الدخول. إلا حليتي التطبيق قبل ف Safari ولا Chrome ولا شي برنامج آخر ف هاد الآيفون، حلو تما. ولا طلب رابط جديد من Clic Event وحلو ف Safari ولا Chrome، ومن بعد ديما نفس البرنامج.',
     },
     fr: {
       choisir: 'Choisis un code secret de 4 chiffres', choisirS: 'Il te sera demandé pour rouvrir l’application après un moment.',
@@ -39,8 +51,23 @@
       bloque: 'Accès bloqué après 5 codes faux. Demande un nouveau lien à Clic Event.',
       coupe: 'Accès coupé. Ouvre l’application avec le lien personnel envoyé par Clic Event, ou demande un nouveau lien.',
       effacer: 'Effacer',
+      // iPhone
+      avisIos: '📱 iPhone : ouvre ce lien dans Safari ou Chrome, puis utilise toujours ce même navigateur pour l’application (pas WhatsApp).',
+      integreT: 'Ouvre ce lien dans Safari ou Chrome',
+      integreS: 'Tu as ouvert le lien à l’intérieur d’une autre application (WhatsApp, Facebook, Instagram…). Si tu continues ici, l’accès sera refusé plus tard.',
+      integreEtapes: ['Reviens au message dans WhatsApp.', 'Appuie longuement sur le lien.', 'Choisis « Ouvrir dans Safari ».'],
+      integreCopier: 'Copier le lien pour le coller dans Safari ou Chrome', integreCopie: '✅ Lien copié. Colle-le dans Safari ou Chrome.',
+      integreQuandMeme: 'Continuer ici quand même (déconseillé)',
+      utiliseIos: 'Ce lien a déjà été utilisé. Sur iPhone, Safari, Chrome et WhatsApp gardent chacun leurs données à part : si tu l’as ouvert dans l’un et que tu es maintenant dans un autre, il ne te reconnaît pas. Retourne dans le navigateur de la première ouverture, ou demande un nouveau lien à Clic Event, ouvre-le dans Safari ou Chrome, puis utilise toujours ce même navigateur.',
+      coupeIos: 'Ce navigateur n’a pas l’accès. Si tu as déjà ouvert l’application dans Safari, Chrome ou une autre application de cet iPhone, rouvre-la là-bas. Sinon, demande un nouveau lien à Clic Event, ouvre-le dans Safari ou Chrome, puis utilise toujours ce même navigateur.',
     },
   };
+  // iPhone/iPad (un iPad récent se présente comme un Mac avec écran tactile).
+  const UA = (g.navigator && g.navigator.userAgent) || '';
+  const IOS = /iPad|iPhone|iPod/.test(UA) || (/Macintosh/.test(UA) && (g.navigator.maxTouchPoints || 0) > 1);
+  // Navigateur intégré reconnaissable (WhatsApp, Facebook, Instagram, Snapchat, TikTok, Google…). Celui de
+  // WhatsApp ne se signale pas toujours : le rappel de la première ouverture couvre ce cas.
+  const INTEGRE = IOS && /WhatsApp|FBAN|FBAV|FB_IAB|FBIOS|Instagram|Snapchat|musical_ly|TikTok|BytedanceWebview|LinkedInApp|Line\/|GSA\//.test(UA);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const CSS = `
 #accesEcran{position:fixed;inset:0;z-index:9999;background:var(--bg,#F6F8F7);color:var(--fg,#1C2321);display:flex;align-items:center;justify-content:center;padding:20px;font:16px/1.4 system-ui,"Segoe UI",sans-serif}
@@ -55,7 +82,12 @@
 #accesEcran .clavier button:active{background:var(--accent-soft,#DDEEEC)} #accesEcran .clavier button.x{font-size:15px;font-weight:500}
 #accesEcran .clavier button:disabled{opacity:.5}
 #accesEcran .oublie{color:var(--muted,#65706C);font-size:13px;margin:16px 0 0}
-#accesEcran .stop{font-size:40px;margin:0 0 8px}`;
+#accesEcran .stop{font-size:40px;margin:0 0 8px}
+#accesEcran .ios{background:#FFF4D6;color:#5C4300;border:1px solid #F0D58A;border-radius:12px;padding:10px 12px;font-size:14px;margin:0 0 14px;text-align:start}
+#accesEcran ol{text-align:start;margin:0 0 16px;padding-inline-start:22px;font-size:15px} #accesEcran ol li{margin:4px 0}
+#accesEcran .btn{display:block;width:100%;min-height:50px;border-radius:14px;border:0;background:var(--accent,#0F6B66);color:#fff;font-size:16px;font-weight:600;margin:0 0 10px;cursor:pointer}
+#accesEcran .btn.l{background:none;color:var(--muted,#65706C);border:1px solid var(--line,#E0E5E3);font-weight:500;font-size:14px}
+#accesEcran .ok{color:var(--accent,#0F6B66);font-size:14px;min-height:20px;margin:0 0 10px}`;
 
   function creer({ api, nom, langue = 'fr', ancien = '', surEntetes = () => {} }) {
     const T = TXT[langue] || TXT.fr;
@@ -98,11 +130,11 @@
       return false;
     }
     // Saisie de 4 chiffres. Renvoie une promesse du code tapé ; montrerErreur(t) affiche un message.
-    function clavier(titre, sous, erreur, pied) {
+    function clavier(titre, sous, erreur, pied, avis) {
       return new Promise(res => {
         let code = '';
         const e = ecran();
-        e.innerHTML = `<div class="boite"><h2>${esc(titre)}</h2><p class="s">${esc(sous)}</p>
+        e.innerHTML = `<div class="boite">${avis ? `<p class="ios" role="note">${esc(avis)}</p>` : ''}<h2>${esc(titre)}</h2><p class="s">${esc(sous)}</p>
           <div class="points" dir="ltr">${'<i></i>'.repeat(4)}</div><p class="err" role="alert">${esc(erreur || '')}</p>
           <div class="clavier" dir="ltr">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-n="${n}">${n}</button>`).join('')}
             <span></span><button type="button" data-n="0">0</button><button type="button" class="x" data-n="x" aria-label="${esc(T.effacer)}">⌫</button></div>
@@ -120,11 +152,31 @@
       });
     }
 
+    // Navigateur intégré sur iPhone : conseiller Safari ou Chrome avant de choisir le code.
+    function integre() {
+      return new Promise(res => {
+        const e = ecran();
+        e.innerHTML = `<div class="boite"><div class="stop">🧭</div><h2>${esc(T.integreT)}</h2><p class="s">${esc(T.integreS)}</p>
+          <ol>${T.integreEtapes.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+          <button type="button" class="btn" data-a="copier">${esc(T.integreCopier)}</button><p class="ok" role="status"></p>
+          <button type="button" class="btn l" data-a="ici">${esc(T.integreQuandMeme)}</button></div>`;
+        e.querySelector('[data-a="copier"]').onclick = async () => {
+          const url = location.origin + location.pathname + location.search + '#t=' + get('lien');
+          let ok = false;
+          try { await navigator.clipboard.writeText(url); ok = true; } catch (x) {}
+          if (!ok) { try { const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (x) {} }
+          e.querySelector('.ok').textContent = ok ? T.integreCopie : url;
+        };
+        e.querySelector('[data-a="ici"]').onclick = () => res();
+      });
+    }
+
     // ---------- première ouverture : choisir le code, activer le lien
     async function activer() {
       let erreur = '';
+      if (INTEGRE && !get('appareil')) await integre();
       for (;;) {
-        const p1 = await clavier(T.choisir, T.choisirS, erreur);
+        const p1 = await clavier(T.choisir, T.choisirS, erreur, '', IOS ? T.avisIos : '');
         const p2 = await clavier(T.confirmer, T.confirmerS, '');
         if (p1 !== p2) { erreur = T.different; continue; }
         const h = { 'x-acces-jeton': get('lien') }; if (get('appareil')) h['x-acces-appareil'] = get('appareil');
@@ -140,7 +192,7 @@
         if (r.status >= 500 || d.erreur === 'serveur') { erreur = T.serveur; continue; }
         set('lien', null);
         if (get('appareil')) return ouvertureNormale();   // ce téléphone a déjà son accès
-        return stop(d.erreur === 'lien_utilise' ? T.utilise : d.erreur === 'lien_expire' ? T.expire : T.coupe);
+        return stop(d.erreur === 'lien_utilise' ? (IOS ? T.utiliseIos : T.utilise) : d.erreur === 'lien_expire' ? T.expire : coupe());
       }
     }
 
@@ -160,10 +212,12 @@
       }
     }
 
+    const coupe = () => IOS ? T.coupeIos : T.coupe;
+
     function ouvertureNormale() {
       if (get('appareil') && get('session')) { fermer(); return Promise.resolve(true); }
       if (get('appareil')) return code();
-      return Promise.resolve(stop(T.coupe));
+      return Promise.resolve(stop(coupe()));
     }
 
     let enCours = null;
