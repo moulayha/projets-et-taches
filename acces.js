@@ -4,7 +4,10 @@
 //    code de 4 chiffres et le téléphone reçoit sa propre clé (« appareil »), gardée ici.
 // 2. Le code ouvre une session de 12 h (prolongée tant que l'application sert). Quand elle a expiré, le
 //    serveur répond « pin_requis » : l'écran du code s'affiche et l'appel est refait.
-// 3. Un lien déjà utilisé, un accès coupé ou bloqué (5 codes faux) : un message demande un nouveau lien.
+// 3. Un lien déjà utilisé rouvert sur un navigateur sans la clé (autre navigateur du téléphone, navigateur
+//    intégré de WhatsApp…) : la personne retape son code et l'accès passe sur ce navigateur (« reprendre »),
+//    l'ancien le perd. Fonction de la base app_acces_reprendre (supabase/migrations/caisse/003_acces_reprendre.sql),
+//    appelée avec la clé publique. Un accès coupé ou bloqué (5 codes faux) : un message demande un nouveau lien.
 // 4. iPhone/iPad : Safari, Chrome, le navigateur intégré de WhatsApp ou d'Instagram et l'icône de l'écran
 //    d'accueil gardent chacun leurs données à part. La première ouverture rappelle d'utiliser toujours le
 //    même navigateur ; un navigateur intégré reconnaissable a un écran dédié avant le code.
@@ -34,7 +37,10 @@
       integreCopier: 'كوبي الرابط باش تحطو ف Safari ولا Chrome', integreCopie: '✅ تكوبا. حطو ف Safari ولا Chrome.',
       integreQuandMeme: 'كمل هنا (ماشي مزيان)',
       utiliseIos: 'هاد الرابط تخدم من قبل. ف الآيفون، Safari و Chrome و واتساب كل واحد عندو الذاكرة ديالو: إلا حليتيه ف واحد ودابا راك ف واحد آخر، ما كيعرفكش. رجع للبرنامج اللي حليتي فيه أول مرة، ولا طلب رابط جديد من Clic Event وحلو ف Safari ولا Chrome، ومن بعد ديما نفس البرنامج.',
-      coupeIos: 'هاد البرنامج ماعندوش الدخول. إلا حليتي التطبيق قبل ف Safari ولا Chrome ولا شي برنامج آخر ف هاد الآيفون، حلو تما. ولا طلب رابط جديد من Clic Event وحلو ف Safari ولا Chrome، ومن بعد ديما نفس البرنامج.',
+      coupeIos: 'هاد البرنامج ماعندوش الدخول ديالك. حل الرابط الشخصي اللي صيفطات ليك Clic Event ف Safari ولا Chrome ودخل الكود السري ديالك، ومن بعد ديما نفس البرنامج. ولا طلب رابط جديد.',
+      sansCle: 'هاد البرنامج ماعندوش الدخول ديالك. حل الرابط الشخصي اللي صيفطات ليك Clic Event ودخل الكود السري ديالك، ولا طلب رابط جديد.',
+      reprendre: 'دخل الكود السري ديالك',
+      reprendreS: 'هاد الرابط تحل من قبل ف بلاصة أخرى. بالكود ديالك، الدخول غادي يدوز لهنا، والبلاصة القديمة ما يبقاش عندها.',
     },
     fr: {
       choisir: 'Choisis un code secret de 4 chiffres', choisirS: 'Il te sera demandé pour rouvrir l’application après un moment.',
@@ -59,7 +65,10 @@
       integreCopier: 'Copier le lien pour le coller dans Safari ou Chrome', integreCopie: '✅ Lien copié. Colle-le dans Safari ou Chrome.',
       integreQuandMeme: 'Continuer ici quand même (déconseillé)',
       utiliseIos: 'Ce lien a déjà été utilisé. Sur iPhone, Safari, Chrome et WhatsApp gardent chacun leurs données à part : si tu l’as ouvert dans l’un et que tu es maintenant dans un autre, il ne te reconnaît pas. Retourne dans le navigateur de la première ouverture, ou demande un nouveau lien à Clic Event, ouvre-le dans Safari ou Chrome, puis utilise toujours ce même navigateur.',
-      coupeIos: 'Ce navigateur n’a pas l’accès. Si tu as déjà ouvert l’application dans Safari, Chrome ou une autre application de cet iPhone, rouvre-la là-bas. Sinon, demande un nouveau lien à Clic Event, ouvre-le dans Safari ou Chrome, puis utilise toujours ce même navigateur.',
+      coupeIos: 'Ce navigateur n’a pas ton accès. Ouvre le lien personnel envoyé par Clic Event dans Safari ou Chrome et tape ton code secret, puis utilise toujours ce même navigateur. Ou demande un nouveau lien.',
+      sansCle: 'Ce navigateur n’a pas ton accès. Ouvre le lien personnel envoyé par Clic Event et tape ton code secret, ou demande un nouveau lien.',
+      reprendre: 'Tape ton code secret',
+      reprendreS: 'Ce lien a déjà été ouvert ailleurs. Avec ton code, l’accès passe ici et l’ancien navigateur ne l’a plus.',
     },
   };
   // iPhone/iPad (un iPad récent se présente comme un Mac avec écran tactile).
@@ -117,6 +126,19 @@
       return { status: r.status, d };
     }
 
+    // Reprise : fonction de la base, appelée avec la clé publique (le jeton du lien et le code font foi).
+    async function appelReprendre(pin) {
+      const C = g.APP_CONFIG || {};
+      let r;
+      try {
+        r = await fetch(C.supabaseUrl + '/rest/v1/rpc/app_acces_reprendre', { method: 'POST',
+          headers: { apikey: C.supabaseKey, Authorization: 'Bearer ' + C.supabaseKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_app: nom, p_jeton: get('lien'), p_pin: pin }) });
+      } catch (e) { return { reseau: true }; }
+      const d = await r.json().catch(() => ({}));
+      return { status: r.ok ? 200 : (r.status || 500), d: r.ok ? d : { erreur: 'serveur' } };
+    }
+
     // ---------- écran
     let el = null;
     function ecran() {
@@ -172,27 +194,60 @@
     }
 
     // ---------- première ouverture : choisir le code, activer le lien
+    const essai = pin => {
+      const h = { 'x-acces-jeton': get('lien') }; if (get('appareil')) h['x-acces-appareil'] = get('appareil');
+      return appel('activer', h, { pin });
+    };
+    const garder = d => { set('appareil', d.appareil); set('session', d.session); set('lien_fait', get('lien')); set('lien', null); publier(); fermer(); return true; };
+    // Réponses qui terminent l'activation (tout sauf un code à refaire).
+    function finir(d) {
+      if (d.deja) { set('lien_fait', get('lien')); set('lien', null); return ouvertureNormale(); }
+      if (d.erreur === 'lien_utilise' && !get('appareil')) return reprendre();
+      set('lien', null);
+      if (get('appareil')) return ouvertureNormale();   // ce téléphone a déjà son accès
+      if (d.erreur === 'bloque') return stop(T.bloque);
+      return stop(d.erreur === 'lien_utilise' ? (IOS ? T.utiliseIos : T.utilise) : d.erreur === 'lien_expire' ? T.expire : coupe());
+    }
     async function activer() {
-      let erreur = '';
       if (INTEGRE && !get('appareil')) await integre();
+      // Sonde sans code (le serveur ne consomme rien) : un lien déjà ouvert ailleurs mène tout de suite au
+      // code de reprise, sans faire choisir un nouveau code.
+      const r0 = await essai('');
+      if (!r0.reseau && r0.status < 500 && r0.d && r0.d.erreur && r0.d.erreur !== 'pin_faible' && r0.d.erreur !== 'serveur') return finir(r0.d);
+      if (r0.d && r0.d.deja) return finir(r0.d);
+      let erreur = '';
       for (;;) {
         const p1 = await clavier(T.choisir, T.choisirS, erreur, '', IOS ? T.avisIos : '');
         const p2 = await clavier(T.confirmer, T.confirmerS, '');
         if (p1 !== p2) { erreur = T.different; continue; }
-        const h = { 'x-acces-jeton': get('lien') }; if (get('appareil')) h['x-acces-appareil'] = get('appareil');
-        const r = await appel('activer', h, { pin: p1 });
+        const r = await essai(p1);
         if (r.reseau) { erreur = T.reseau; continue; }
         const d = r.d || {};
-        if (d.appareil && d.session) {
-          set('appareil', d.appareil); set('session', d.session); set('lien_fait', get('lien')); set('lien', null);
-          publier(); fermer(); return true;
-        }
-        if (d.deja) { set('lien_fait', get('lien')); set('lien', null); return ouvertureNormale(); }
+        if (d.appareil && d.session) return garder(d);
         if (d.erreur === 'pin_faible') { erreur = T.faible; continue; }
         if (r.status >= 500 || d.erreur === 'serveur') { erreur = T.serveur; continue; }
+        return finir(d);
+      }
+    }
+
+    // ---------- lien déjà ouvert ailleurs : le code fait passer l'accès sur ce navigateur
+    async function reprendre() {
+      // Sans code : la reprise est-elle possible (pas bloqué, code déjà choisi) ? Rien n'est compté.
+      const r0 = await appelReprendre('');
+      const d0 = r0.d || {};
+      if (!r0.reseau && r0.status < 500 && d0.erreur && d0.erreur !== 'serveur') { set('lien', null); return stop(d0.erreur === 'bloque' ? T.bloque : d0.erreur === 'lien_utilise' ? (IOS ? T.utiliseIos : T.utilise) : coupe()); }
+      let erreur = '';
+      for (;;) {
+        const p = await clavier(T.reprendre, T.reprendreS, erreur, T.oublie, IOS ? T.avisIos : '');
+        const r = await appelReprendre(p);
+        if (r.reseau) { erreur = T.reseau; continue; }
+        const d = r.d || {};
+        if (d.appareil && d.session) return garder(d);
+        if (d.erreur === 'pin') { erreur = T.faux(d.restants || 1); continue; }
+        if (r.status >= 500 || d.erreur === 'serveur') { erreur = T.serveur; continue; }
         set('lien', null);
-        if (get('appareil')) return ouvertureNormale();   // ce téléphone a déjà son accès
-        return stop(d.erreur === 'lien_utilise' ? (IOS ? T.utiliseIos : T.utilise) : d.erreur === 'lien_expire' ? T.expire : coupe());
+        if (d.erreur === 'bloque') return stop(T.bloque);
+        return stop(d.erreur === 'lien_utilise' ? (IOS ? T.utiliseIos : T.utilise) : coupe());
       }
     }
 
@@ -212,7 +267,8 @@
       }
     }
 
-    const coupe = () => IOS ? T.coupeIos : T.coupe;
+    // Ce navigateur n'a pas de clé : rouvrir le lien personnel permet de reprendre l'accès avec le code.
+    const coupe = () => IOS ? T.coupeIos : T.sansCle;
 
     function ouvertureNormale() {
       if (get('appareil') && get('session')) { fermer(); return Promise.resolve(true); }
