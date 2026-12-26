@@ -95,6 +95,38 @@ h2.retard{color:var(--bad)}
 .pied{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:24px;font-size:15px}
 .toast{position:fixed;left:50%;bottom:max(18px, env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;background:#1C2321;color:#fff;border-radius:14px;padding:12px 14px 12px 16px;display:flex;align-items:center;gap:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 24px);font-size:15.5px}
 .toast button{color:#7FD3CB;font-weight:800;padding:4px 6px}
+/* ---------- Retouches « façon Apple » (déc. 2026) : retour immédiat à l'appui, mouvement réduit respecté ---------- */
+:root{--accent-fg:#fff;--danger:var(--bad)}
+@media (prefers-color-scheme: dark){ :root{--accent-fg:#06201D} }
+@media (prefers-reduced-motion: no-preference){
+  .btn,.rond,.coche span,.onglets button,.corps,.toast button{transition:scale .38s cubic-bezier(.32,.72,0,1), background-color .15s ease, border-color .15s ease, filter .15s ease}
+  .btn:active:not(:disabled),.rond:active,.toast button:active{scale:.95;transition-duration:.08s}
+  .coche:active:not(:disabled) span{scale:.82;transition-duration:.08s}
+  .corps:active{scale:.985;transition-duration:.08s}
+}
+.onglets button:active,.btn.primaire:active:not(:disabled){filter:brightness(.92)}
+.tache:has(.corps:active){background:color-mix(in srgb, var(--fg) 4%, var(--surface))}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition-duration:.01ms !important;animation-duration:.01ms !important;scroll-behavior:auto !important}
+}
+/* confirmation dans l'appli */
+.adc{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,20,18,.38)}
+.adc-box{width:100%;max-width:400px;background:var(--surface);color:var(--fg);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.28);padding:20px 20px 16px;display:flex;flex-direction:column;gap:6px}
+.adc-box p{margin:0;font-size:15px;line-height:1.45}
+.adc-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
+.adc-acts button{min-height:42px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.adc-acts .adc-ok{background:var(--accent);border-color:var(--accent);color:var(--accent-fg, #fff)}
+.adc-acts .adc-ok.danger{background:var(--danger, var(--bad, #B3362A));border-color:var(--danger, var(--bad, #B3362A));color:#fff}
+@media (prefers-reduced-motion: no-preference){
+  .adc{animation:adc-fade .2s ease-out}
+  .adc-box{animation:adc-pop .34s cubic-bezier(.32,.72,0,1)}
+  .adc-acts button{transition:scale .38s cubic-bezier(.32,.72,0,1), filter .15s}
+  .adc-acts button:active{scale:.95;transition-duration:.08s}
+}
+.adc-acts button:active{filter:brightness(.92)}
+@keyframes adc-fade{from{opacity:0}to{opacity:1}}
+@keyframes adc-pop{from{scale:.92;opacity:0}to{scale:1;opacity:1}}
+
 </style>
 </head>
 <body>
@@ -114,6 +146,32 @@ h2.retard{color:var(--bad)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
+const AD2 = { on(){ return !document.documentElement.classList.contains('ad2-off'); },
+  calme(){ return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } };
+function adConfirm(texte, opts){
+  opts = opts || {};
+  return new Promise(resolve => {
+    const mot = (String(texte).match(/^\s*([A-Za-zÀ-ÿ’']+)/) || [])[1] || 'Confirmer';
+    const danger = opts.danger != null ? opts.danger : /^(supprimer|refuser|couper|effacer|retirer)$/i.test(mot);
+    const ok = opts.ok || (mot.charAt(0).toUpperCase() + mot.slice(1).toLowerCase());
+    const prev = document.activeElement;
+    const box = document.createElement('div'); box.className = 'adc';
+    box.innerHTML = `<div class="adc-box" role="alertdialog" aria-modal="true" aria-labelledby="adc-t"><p id="adc-t"></p>
+      <div class="adc-acts"><button type="button" class="adc-no">Annuler</button><button type="button" class="adc-ok${danger ? ' danger' : ''}"></button></div></div>`;
+    box.querySelector('#adc-t').textContent = texte; box.querySelector('.adc-ok').textContent = ok;
+    let fini = false;
+    const fin = v => { if(fini) return; fini = true; document.removeEventListener('keydown', key, true);
+      const go = () => { box.remove(); if(prev && prev.focus && document.contains(prev)) try { prev.focus(); } catch(_){} resolve(v); };
+      if(!AD2.calme() && box.animate){ box.animate([{opacity: 1}, {opacity: 0}], {duration: 140, easing: 'ease-in'}).onfinish = go; } else go(); };
+    const key = e => { if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); fin(false); }
+      else if(e.key === 'Tab'){ const b = [...box.querySelectorAll('button')], i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus(); } };
+    box.addEventListener('click', e => { if(e.target === box || e.target.closest('.adc-no')) fin(false); else if(e.target.closest('.adc-ok')) fin(true); });
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(box);
+    // action qui détruit : le bouton sûr (Annuler) a le focus ; sinon le bouton d'action
+    (danger ? box.querySelector('.adc-no') : box.querySelector('.adc-ok')).focus();
+  });
+}
 'use strict';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -363,14 +421,14 @@ async function chargerAgenda(){
   rendre();
 }
 async function creerLien(){
-  if(S.agenda && S.agenda.actif && !confirm('Créer un nouveau lien ? L’ancien lien cessera de marcher dans les agendas où tu l’as ajouté.')) return;
+  if(S.agenda && S.agenda.actif && !(await adConfirm('Créer un nouveau lien ? L’ancien lien cessera de marcher dans les agendas où tu l’as ajouté.'))) return;
   const r = await S.sb.rpc('agenda_lien_creer');
   if(r.error || !r.data){ toast('Le lien n’a pas pu être créé. Réessaie dans un instant.'); return; }
   S.jeton = r.data; S.agenda = { actif: true, cree_le: new Date().toISOString(), lu_le: null };
   rendre(); const b = $('#agenda'); if(b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 async function couperLien(){
-  if(!confirm('Couper ton lien d’agenda ? Tes tâches disparaîtront des agendas où tu l’as ajouté.')) return;
+  if(!(await adConfirm('Couper ton lien d’agenda ? Tes tâches disparaîtront des agendas où tu l’as ajouté.'))) return;
   const r = await S.sb.rpc('agenda_lien_couper');
   if(r.error){ toast('Le lien n’a pas pu être coupé. Réessaie dans un instant.'); return; }
   S.jeton = null; S.agenda = { actif: false }; rendre(); toast('Lien d’agenda coupé.');

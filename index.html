@@ -7,7 +7,7 @@
 <link rel="icon" href="logo-clic-events.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: one working page — cover band, page title, then two database blocks (Projets, Tâches) each with view tabs; a side drawer edits one record. */
 :root{
@@ -997,6 +997,57 @@ html:not(.ad-off) :is(.btn.primary,.pacts [data-act],.cartbar,.btn.tbtn,.btn.mbt
 html:not(.ad-off) .panel.ad-drag{animation:none;transition:none;will-change:translate}
 html:not(.ad-off) .panel:not(.fullpage) .pbody{touch-action:pan-y pinch-zoom}
 html:not(.ad-off) .panel:not(.fullpage) .ph{touch-action:none}
+/* ---------- Retouches « façon Apple », 2e série (déc. 2026) ----------
+   4. Barre du haut et barre d'onglets du téléphone en matière translucide : le contenu passe dessous.
+   5. Tableau : on soulève une carte au doigt (appui long), elle suit le doigt et se pose dans une colonne.
+   7. Confirmations dans l'appli (plus de fenêtre système).
+   8. Rangées qui défilent de côté : bord en fondu tant qu'il reste des onglets à voir.
+   Tout est désactivé si la racine porte la classe .ad2-off (sert à l'aperçu avant/après). */
+
+/* 4. Matière translucide */
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))){
+  html:not(.ad2-off) .topbar{background:color-mix(in srgb, var(--surface) 74%, transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-bottom-color:color-mix(in srgb, var(--line) 70%, transparent)}
+  @media (max-width:860px){
+    html:not(.ad2-off) .side{background:color-mix(in srgb, var(--surface) 74%, transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-top-color:color-mix(in srgb, var(--line) 70%, transparent)}
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more){
+  html:not(.ad2-off) .topbar,html:not(.ad2-off) .side{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--line)}
+}
+
+/* 5. Carte soulevée au doigt */
+@media (pointer: coarse){
+  html:not(.ad2-off) .board .card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+}
+.ad2-lift{position:fixed !important;z-index:110;margin:0 !important;pointer-events:none !important;box-shadow:0 18px 40px rgba(20,40,36,.28),0 2px 6px rgba(20,40,36,.12) !important;border-color:color-mix(in srgb, var(--accent) 45%, var(--line)) !important;will-change:translate,scale;rotate:-1.5deg}
+html:not(.ad2-off) .card.ad2-trou{opacity:.25}
+html:not(.ad2-off) .col.over{outline:0;background:color-mix(in srgb, var(--accent) 12%, var(--hover));box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent)}
+@media (prefers-reduced-motion: no-preference){
+  html:not(.ad2-off) .col{transition:background-color .18s ease, box-shadow .18s ease}
+}
+
+/* 7. Confirmation dans l'appli */
+.adc{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,20,18,.38)}
+.adc-box{width:100%;max-width:400px;background:var(--surface);color:var(--fg);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.28);padding:20px 20px 16px;display:flex;flex-direction:column;gap:6px}
+.adc-box p{margin:0;font-size:15px;line-height:1.45}
+.adc-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
+.adc-acts button{min-height:42px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.adc-acts .adc-ok{background:var(--accent);border-color:var(--accent);color:var(--accent-fg, #fff)}
+.adc-acts .adc-ok.danger{background:var(--danger, var(--bad, #B3362A));border-color:var(--danger, var(--bad, #B3362A));color:#fff}
+@media (prefers-reduced-motion: no-preference){
+  .adc{animation:adc-fade .2s ease-out}
+  .adc-box{animation:adc-pop .34s cubic-bezier(.32,.72,0,1)}
+  .adc-acts button{transition:scale .38s cubic-bezier(.32,.72,0,1), filter .15s}
+  .adc-acts button:active{scale:.95;transition-duration:.08s}
+}
+.adc-acts button:active{filter:brightness(.92)}
+@keyframes adc-fade{from{opacity:0}to{opacity:1}}
+@keyframes adc-pop{from{scale:.92;opacity:0}to{scale:1;opacity:1}}
+
+/* 8. Bord en fondu sur les rangées qui défilent de côté */
+html:not(.ad2-off) .ad2-fr:not(.ad2-fl){-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
+html:not(.ad2-off) .ad2-fl:not(.ad2-fr){-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
+html:not(.ad2-off) .ad2-fl.ad2-fr{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -2956,7 +3007,7 @@ async function rolesEnregistrer(e, okMsg){
   if(error){ S.rOk = false; S.rMsg = rpcErr(error); renderPanel(); return null; }
   await chargerRoles(); rolesChoisir(data); S.rOk = true; S.rMsg = okMsg; renderPanel(); return data;
 }
-function rolesAction(a){
+async function rolesAction(a){
   const e = S.rEdit; if(!S.sb) return;
   const keepTxt = () => { const n = $('#r-nom'), d = $('#r-desc'); if(e && n) e.nom = n.value; if(e && d) e.description = d.value; };
   if(a === 'rnew'){ rolesNouveau(); renderPanel(); setTimeout(() => { const n = $('#r-nom'); if(n) n.focus(); }); return; }
@@ -2971,7 +3022,7 @@ function rolesAction(a){
   else if(a === 'rdel'){ const r = roleById(e.id); if(!r) return;
     const n = S.rComptes ? (S.rComptes[r.id] || 0) : 0;
     if(n){ S.rOk = false; S.rMsg = `Ce rôle est donné à ${plural(n, 'compte')} : change-leur d’abord de rôle.`; renderPanel(); return; }
-    if(!confirm(`Supprimer le rôle « ${r.nom} » ?`)) return;
+    if(!(await adConfirm(`Supprimer le rôle « ${r.nom} » ?`))) return;
     S.rBusy = true; renderPanel();
     S.sb.rpc('roles_supprimer', {p_id: r.id}).then(async ({error}) => { S.rBusy = false;
       if(error){ S.rOk = false; S.rMsg = rpcErr(error); renderPanel(); return; }
@@ -3447,6 +3498,110 @@ panel.addEventListener('focusout', () => {
   setTimeout(() => { if(S.open && S.panelDirty && !panel.contains(document.activeElement)) renderPanel(); }, 0);
 });
 
+/* ---------- Retouches « façon Apple », 2e série ----------
+   adConfirm(texte) : confirmation dans l'appli à la place de confirm() ; renvoie une promesse (oui / non).
+   Bord en fondu sur les rangées d'onglets qui défilent de côté.
+   Tableau : appui long au doigt sur une carte pour la soulever et la poser dans une autre colonne. */
+const AD2 = { on(){ return !document.documentElement.classList.contains('ad2-off'); },
+  calme(){ return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } };
+function adConfirm(texte, opts){
+  opts = opts || {};
+  return new Promise(resolve => {
+    const mot = (String(texte).match(/^\s*([A-Za-zÀ-ÿ’']+)/) || [])[1] || 'Confirmer';
+    const danger = opts.danger != null ? opts.danger : /^(supprimer|refuser|couper|effacer|retirer)$/i.test(mot);
+    const ok = opts.ok || (mot.charAt(0).toUpperCase() + mot.slice(1).toLowerCase());
+    const prev = document.activeElement;
+    const box = document.createElement('div'); box.className = 'adc';
+    box.innerHTML = `<div class="adc-box" role="alertdialog" aria-modal="true" aria-labelledby="adc-t"><p id="adc-t"></p>
+      <div class="adc-acts"><button type="button" class="adc-no">Annuler</button><button type="button" class="adc-ok${danger ? ' danger' : ''}"></button></div></div>`;
+    box.querySelector('#adc-t').textContent = texte; box.querySelector('.adc-ok').textContent = ok;
+    let fini = false;
+    const fin = v => { if(fini) return; fini = true; document.removeEventListener('keydown', key, true);
+      const go = () => { box.remove(); if(prev && prev.focus && document.contains(prev)) try { prev.focus(); } catch(_){} resolve(v); };
+      if(!AD2.calme() && box.animate){ box.animate([{opacity: 1}, {opacity: 0}], {duration: 140, easing: 'ease-in'}).onfinish = go; } else go(); };
+    const key = e => { if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); fin(false); }
+      else if(e.key === 'Tab'){ const b = [...box.querySelectorAll('button')], i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus(); } };
+    box.addEventListener('click', e => { if(e.target === box || e.target.closest('.adc-no')) fin(false); else if(e.target.closest('.adc-ok')) fin(true); });
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(box);
+    // action qui détruit : le bouton sûr (Annuler) a le focus ; sinon le bouton d'action
+    (danger ? box.querySelector('.adc-no') : box.querySelector('.adc-ok')).focus();
+  });
+}
+(function adBords(){
+  const SEL = '.ptabs, .db-head > .tabs, .stabs, .ea-steps, .cstrip, .snav, .tabs, .onglets';
+  const maj = el => { const max = el.scrollWidth - el.clientWidth;
+    el.classList.toggle('ad2-fl', max > 2 && el.scrollLeft > 2); el.classList.toggle('ad2-fr', max > 2 && el.scrollLeft < max - 2); };
+  let att = false;
+  const tout = () => { att = false; document.querySelectorAll(SEL).forEach(maj); };
+  const bientot = () => { if(!att){ att = true; requestAnimationFrame(tout); } };
+  document.addEventListener('scroll', e => { const el = e.target; if(el && el.matches && el.matches(SEL)) maj(el); }, {capture: true, passive: true});
+  window.addEventListener('resize', bientot);
+  if(window.MutationObserver) new MutationObserver(bientot).observe(document.body, {childList: true, subtree: true});
+  bientot();
+})();
+(function adCarteAuDoigt(){
+  let g = null; // geste en cours
+  const AUTO = 40; // marge (px) près des bords pour faire défiler
+  const fin = () => { if(!g) return; clearTimeout(g.timer); cancelAnimationFrame(g.raf || 0); g.card.draggable = true;
+    document.querySelectorAll('.col.over').forEach(x => x.classList.remove('over')); g = null; };
+  const colSous = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('[data-drop]') : null; };
+  const defiler = () => { if(!g || !g.lift) return;
+    const sc = g.card.closest('.bscroll'); const r = sc ? sc.getBoundingClientRect() : null;
+    if(r){ if(g.x < r.left + AUTO) sc.scrollLeft -= 12; else if(g.x > r.right - AUTO) sc.scrollLeft += 12; }
+    if(g.y < AUTO + 60) window.scrollBy(0, -10); else if(g.y > window.innerHeight - AUTO - 70) window.scrollBy(0, 10);
+    survol(); g.raf = requestAnimationFrame(defiler); };
+  const survol = () => { const c = colSous(g.x, g.y); document.querySelectorAll('.col.over').forEach(x => x !== c && x.classList.remove('over')); if(c) c.classList.add('over'); g.col = c; };
+  const soulever = () => {
+    if(!g || !S.db || S.readOnly) { fin(); return; }
+    const key = g.card.dataset.drag; if(key.startsWith('p:') && !canEditP(S.projects.get(key.slice(2)))){ fin(); return; }
+    const r = g.card.getBoundingClientRect();
+    const f = g.card.cloneNode(true); f.classList.add('ad2-lift'); f.removeAttribute('data-open'); f.removeAttribute('data-drag'); f.setAttribute('aria-hidden', 'true');
+    Object.assign(f.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', translate: '0px 0px'});
+    document.body.appendChild(f); g.card.classList.add('ad2-trou');
+    g.lift = f; g.key = key; g.r = r; g.dx = g.x - r.left; g.dy = g.y - r.top;
+    if(!AD2.calme() && f.animate) f.animate([{scale: 1}, {scale: 1.04}], {duration: 260, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards'});
+    try { navigator.vibrate && navigator.vibrate(8); } catch(_){}
+    g.raf = requestAnimationFrame(defiler);
+  };
+  document.addEventListener('pointerdown', e => {
+    if(!AD2.on() || e.pointerType === 'mouse' || !e.isPrimary) return;
+    const c = e.target.closest && e.target.closest('.board [data-drag]'); if(!c || !S.db || S.readOnly) return;
+    fin();
+    g = {id: e.pointerId, card: c, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY};
+    c.draggable = false; // au doigt, pas de glisser natif du navigateur : c'est nous qui soulevons la carte
+    g.timer = setTimeout(soulever, 380); // appui long : le doigt immobile soulève la carte
+  }, true);
+  document.addEventListener('pointermove', e => {
+    if(!g || e.pointerId !== g.id) return;
+    g.x = e.clientX; g.y = e.clientY;
+    if(!g.lift){ if(Math.hypot(g.x - g.x0, g.y - g.y0) > 8) fin(); return; } // le doigt bouge avant : c'est un défilement
+    g.lift.style.translate = (g.x - g.dx - g.r.left) + 'px ' + (g.y - g.dy - g.r.top) + 'px';
+    survol();
+  }, true);
+  // une fois la carte soulevée, le doigt ne fait plus défiler la page
+  document.addEventListener('touchmove', e => { if(g && g.lift) e.preventDefault(); }, {passive: false, capture: true});
+  document.addEventListener('contextmenu', e => { if(g && (g.lift || g.timer)) e.preventDefault(); }, true);
+  const lacher = e => {
+    if(!g || e.pointerId !== g.id) return;
+    if(!g.lift){ fin(); return; }
+    const {lift, card, key} = g, col = e.type === 'pointercancel' ? null : g.col;
+    cancelAnimationFrame(g.raf || 0); g.raf = 0;
+    // le clic qui suit le lâcher n'ouvre pas la fiche
+    const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', stop, true); setTimeout(() => document.removeEventListener('click', stop, true), 400);
+    const enlever = () => { lift.remove(); card.classList.remove('ad2-trou'); };
+    if(col){ fin(); if(!AD2.calme() && lift.animate) lift.animate([{scale: 1.04, opacity: 1}, {scale: .96, opacity: 0}], {duration: 160, easing: 'ease-out', fill: 'forwards'}).onfinish = enlever; else enlever();
+      dropCarte(key, col); return; }
+    // pas de colonne : la carte revient à sa place
+    fin();
+    if(!AD2.calme() && lift.animate){ const t = lift.style.translate || '0px 0px';
+      lift.animate([{translate: t, scale: 1.04}, {translate: '0px 0px', scale: 1}], {duration: 380, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards'}).onfinish = enlever; }
+    else enlever();
+  };
+  document.addEventListener('pointerup', lacher, true);
+  document.addEventListener('pointercancel', lacher, true);
+})();
+
 /* drag & drop on boards */
 let dragKey = null;
 document.addEventListener('dragstart', e => {
@@ -3459,8 +3614,12 @@ document.addEventListener('dragend', e => { const c = e.target.closest && e.targ
 document.addEventListener('dragover', e => { const col = e.target.closest && e.target.closest('[data-drop]'); if(!col || !dragKey) return; e.preventDefault(); document.querySelectorAll('.col.over').forEach(x => x !== col && x.classList.remove('over')); col.classList.add('over'); });
 document.addEventListener('drop', e => {
   const col = e.target.closest && e.target.closest('[data-drop]'); if(!col || !dragKey) return; e.preventDefault();
-  const [kind, field, val] = col.dataset.drop.split('|'); const [k, id] = [dragKey.slice(0,1), dragKey.slice(2)];
-  dragKey = null; col.classList.remove('over');
+  const key = dragKey; dragKey = null; dropCarte(key, col);
+});
+// poser une carte dans une colonne (souris ou doigt)
+function dropCarte(key, col){
+  const [kind, field, val] = col.dataset.drop.split('|'); const [k, id] = [key.slice(0,1), key.slice(2)];
+  col.classList.remove('over');
   if(k !== kind) return;
   const it = mapOf(kind).get(id); if(!it) return;
   const v = val || null; if((it[field]||null) === v) return;
@@ -3468,7 +3627,7 @@ document.addEventListener('drop', e => {
   if(kind === 't' && field === 'status' && (find(TSTAT, v)||{}).g === 'done' && !it.doneOn) data.doneOn = iso(today());
   const w = patch(kind, id, data);
   if(kind === 'p' && field === 'status' && w && !(S.draft && S.draft.id === id)) w.then(() => autoModele(id, v));
-});
+}
 
 /* ---------- mobilier ---------- */
 // Stock du mobilier Clic Event (mobilier_articles) et réservations par projet / tâche (mobilier_reservations).
@@ -3721,7 +3880,7 @@ document.addEventListener('click', async e => {
   const p = mLirePrix(($('#mTarBulk') || {}).value), v = p && p.v;
   if(v == null){ setSync('Indique un prix valide, par exemple 17,5.', true); return; }
   const as = mArts(false).filter(a => (a.categorie || '').trim() === cur && mPrix(a.prix_jour) == null);
-  if(!confirm(`Mettre ${fmtDH(v)} / jour aux ${as.length} article${as.length > 1 ? 's' : ''} sans prix de « ${cur} » ?`)) return;
+  if(!(await adConfirm(`Mettre ${fmtDH(v)} / jour aux ${as.length} article${as.length > 1 ? 's' : ''} sans prix de « ${cur} » ?`))) return;
   b.disabled = true; let n = 0;
   for(const a of as){ if(await mSave('mobilier_articles', a.id, {prix_jour:v})) n++; setSync(`Prix enregistrés : ${n}/${as.length}…`); }
   setSync(`${n} prix enregistré${n > 1 ? 's' : ''} pour « ${cur} ».`); renderMobilier();
@@ -3764,7 +3923,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-minvdel]'); if(!b || !canAdminM()) return;
   const cur = S.mInv.get(b.dataset.minvdel); if(!cur || cur.statut === 'Appliqué') return;
   const n = [...S.mInvL.values()].filter(l => l.inventaire_id === cur.id).length;
-  if(!confirm(`Supprimer l’inventaire n° ${cur.numero}${cur.statut === 'En cours' ? ' (le dépôt est encore en train de compter)' : ''} ? ${n ? plural(n, 'comptage') + (n > 1 ? ' seront' : ' sera') + ' effacé' + (n > 1 ? 's' : '') : 'Aucun comptage'}, le stock ne change pas. Cette suppression est définitive.`)) return;
+  if(!(await adConfirm(`Supprimer l’inventaire n° ${cur.numero}${cur.statut === 'En cours' ? ' (le dépôt est encore en train de compter)' : ''} ? ${n ? plural(n, 'comptage') + (n > 1 ? ' seront' : ' sera') + ' effacé' + (n > 1 ? 's' : '') : 'Aucun comptage'}, le stock ne change pas. Cette suppression est définitive.`))) return;
   b.disabled = true;
   const r = await S.sb.from('mobilier_inventaires').delete().eq('id', cur.id).neq('statut', 'Appliqué').select('id');
   if(r.error || !r.data.length) S.mMsgInv = {id:cur.id, err:true, t:r.error ? mErrText(r.error) : 'Inventaire introuvable ou déjà appliqué.'};
@@ -3776,7 +3935,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-minvapply]'); if(!b || !canAdminM()) return;
   const cur = S.mInv.get(b.dataset.minvapply); if(!cur) return;
   const n = [...S.mInvL.values()].filter(l => l.inventaire_id === cur.id).length;
-  if(!confirm(`Appliquer l’inventaire n° ${cur.numero} : le stock de ${plural(n, 'article')} sera remplacé par la quantité comptée (+ les pièces sorties). Continuer ?`)) return;
+  if(!(await adConfirm(`Appliquer l’inventaire n° ${cur.numero} : le stock de ${plural(n, 'article')} sera remplacé par la quantité comptée (+ les pièces sorties). Continuer ?`))) return;
   b.disabled = true;
   const r = await S.sb.rpc('mobilier_inventaire_appliquer', {p_id:cur.id});
   S.mMsgInv = r.error ? {id:cur.id, err:true, t:mErrText(r.error)} : {t:`Inventaire n° ${cur.numero} appliqué : ${plural(r.data, 'article')} mis à jour.`};
@@ -4209,7 +4368,7 @@ async function mPropValider(pid){
 }
 async function mPropRefuser(pid){
   const p = S.mProp.get(pid); if(!p || !canAdminM()) return;
-  if(!confirm('Refuser cet article proposé par le dépôt ? La photo sera supprimée.')) return;
+  if(!(await adConfirm('Refuser cet article proposé par le dépôt ? La photo sera supprimée.'))) return;
   const r = await S.sb.rpc('mobilier_proposition_refuser', {p_id:pid});
   if(r.error){ S.mMsg = {err:true, t:mErrText(r.error)}; renderPanel(); return; }
   if(p.photo_path) S.sb.storage.from(MBUCKET).remove([p.photo_path]);
@@ -4274,7 +4433,7 @@ async function mLieuAct(a, lid){
     const r = await S.sb.from('mobilier_lieux').insert({nom:n, ordre}).select().maybeSingle();
     if(r.error || !r.data) S.mMsg = {err:true, t:r.error && r.error.code === '23505' ? 'Un dépôt porte déjà ce nom.' : mErrText(r.error)};
     else { S.mLieux.set(r.data.id, r.data); S.mMsg = {t:`Dépôt « ${n} » ajouté.`}; } }
-  else if(a === 'ldel'){ const l = S.mLieux.get(lid); if(!l || !confirm(`Supprimer le dépôt « ${l.nom} » ?`)) return;
+  else if(a === 'ldel'){ const l = S.mLieux.get(lid); if(!l || !(await adConfirm(`Supprimer le dépôt « ${l.nom} » ?`))) return;
     const r = await S.sb.rpc('mobilier_lieu_supprimer', {p_id:lid});
     if(r.error) S.mMsg = {err:true, t:r.error.code === 'P0001' ? r.error.message : mErrText(r.error)};
     else { S.mLieux.delete(lid); if(S.mLieu === lid){ S.mLieu = ''; LS.set('pt.mlieu', ''); } S.mMsg = {t:`Dépôt « ${l.nom} » supprimé.`}; } }
