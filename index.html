@@ -1048,6 +1048,139 @@ html:not(.ad2-off) .col.over{outline:0;background:color-mix(in srgb, var(--accen
 html:not(.ad2-off) .ad2-fr:not(.ad2-fl){-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
 html:not(.ad2-off) .ad2-fl:not(.ad2-fr){-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
 html:not(.ad2-off) .ad2-fl.ad2-fr{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
+/* ---------- Style « marine-classeur » : page Paramètres seulement (déc. 2026) ----------
+   Fond gris très clair, bleu vif pour agir, marine pour ce qui est choisi, sections en intercalaires
+   de classeur reliées à une barre marine, listes dans des cartes arrondies sans bordure.
+   Tout est limité à la page Paramètres (body.settingsmode .panel.fullpage) ; désactivé par .mc-off sur la racine. */
+html:not(.mc-off) body.settingsmode .panel.fullpage{
+  --mc-bg:#f5f5f7; --mc-surface:#fff; --mc-fg:#1d1d1f; --mc-muted:#6e6e73; --mc-field:#d2d2d7; --mc-line:#e3e8eb; --mc-hover:#eef2f6;
+  --mc-act:#0071e3; --mc-pick:#004276; --mc-soft:#e8f0fe; --mc-danger:#c4161c; --mc-danger-soft:#fdecec;
+  --mc-shadow:0 2px 12px rgba(0,0,0,.06);
+  /* les couleurs de l'appli suivent dans cette page */
+  --bg:var(--mc-bg); --surface:var(--mc-surface); --fg:var(--mc-fg); --muted:var(--mc-muted); --line:var(--mc-line); --hover:var(--mc-hover);
+  --accent:var(--mc-act); --accent-fg:#fff; --accent-soft:var(--mc-soft); --danger:var(--mc-danger);
+  background:var(--mc-bg); color:var(--mc-fg); font-family:"Inter",-apple-system,"Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){ html:not([data-theme="light"]):not(.mc-off) body.settingsmode .panel.fullpage{
+  --mc-bg:#111113; --mc-surface:#1c1c1e; --mc-fg:#f5f5f7; --mc-muted:#a1a1a6; --mc-field:#38383a; --mc-line:#2c2c2e; --mc-hover:#232327;
+  --mc-act:#2997ff; --mc-pick:#5b9bd5; --mc-soft:#16263a; --mc-danger:#ff6961; --mc-danger-soft:#331515; --mc-shadow:0 2px 12px rgba(0,0,0,.4) }}
+html[data-theme="dark"]:not(.mc-off) body.settingsmode .panel.fullpage{
+  --mc-bg:#111113; --mc-surface:#1c1c1e; --mc-fg:#f5f5f7; --mc-muted:#a1a1a6; --mc-field:#38383a; --mc-line:#2c2c2e; --mc-hover:#232327;
+  --mc-act:#2997ff; --mc-pick:#5b9bd5; --mc-soft:#16263a; --mc-danger:#ff6961; --mc-danger-soft:#331515; --mc-shadow:0 2px 12px rgba(0,0,0,.4) }
+
+html:not(.mc-off) body.settingsmode .panel.fullpage .sgrid{background:var(--mc-bg)}
+
+/* sections en intercalaires : sur ordinateur, onglets à gauche reliés à une barre marine verticale */
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav{background:var(--mc-surface);padding:18px 0 24px 10px;gap:3px;border-right:7px solid var(--mc-pick);box-shadow:none}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav .sg{text-transform:none;letter-spacing:.01em;font-size:12.5px;font-weight:600;color:var(--mc-muted);padding:14px 12px 4px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav button{min-height:40px;padding:8px 12px;border-radius:12px 0 0 12px;font-size:15px;font-weight:600;color:var(--mc-muted);
+  background:linear-gradient(to right, color-mix(in srgb, var(--mc-fg) 3%, var(--mc-surface)), color-mix(in srgb, var(--mc-fg) 9%, var(--mc-surface)));
+  border:1px solid color-mix(in srgb, var(--mc-fg) 10%, transparent);border-right:0;box-shadow:none}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav button:hover{color:var(--mc-fg);background:var(--mc-hover)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav button svg{color:currentColor;opacity:.8}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav button[aria-current="page"]{background:var(--mc-pick);border-color:var(--mc-pick);color:#fff;box-shadow:none;margin-right:0}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav button[aria-current="page"] svg{color:#fff;opacity:1}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav .cnt{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;color:var(--mc-pick);background:var(--mc-soft);border-radius:980px;padding:0 7px;line-height:18px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav .cnt:empty{display:none}
+html:not(.mc-off) body.settingsmode .panel.fullpage .snav button[aria-current="page"] .cnt{background:rgba(255,255,255,.22);color:#fff}
+
+/* en-tête de section : bandeau quadrillé, tuile qui le chevauche, titre */
+html:not(.mc-off) body.settingsmode .panel.fullpage .sgrid .pbody{padding-top:0;gap:14px;font-size:15px;line-height:1.47}
+html:not(.mc-off) body.settingsmode .panel.fullpage .mc-head{display:flex;flex-direction:column;gap:8px;margin:0 0 6px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .mc-band{height:150px;margin:0 calc(-1 * clamp(16px,3vw,40px));background:
+  repeating-linear-gradient(90deg, rgba(255,255,255,.14) 0 1px, transparent 1px 28px),
+  repeating-linear-gradient(0deg, rgba(255,255,255,.14) 0 1px, transparent 1px 28px),
+  linear-gradient(120deg, #004276, color-mix(in srgb, #004276 55%, #0071e3))}
+html:not(.mc-off) body.settingsmode .panel.fullpage .mc-tile{width:72px;height:72px;margin-top:-40px;border-radius:18px;background:var(--mc-surface);box-shadow:0 8px 24px rgba(0,30,60,.16);display:grid;place-items:center;color:var(--mc-pick)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .mc-tile svg{width:32px;height:32px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .stitle{font-size:clamp(22px,3vw,28px);font-weight:600;letter-spacing:-.02em;line-height:1.15;margin:4px 0 0}
+html:not(.mc-off) body.settingsmode .panel.fullpage .shelp{font-size:15px;line-height:1.47;color:var(--mc-muted);max-width:72ch}
+html:not(.mc-off) body.settingsmode .panel.fullpage h3.sh{text-transform:none;letter-spacing:-.01em;font-size:19px;font-weight:600;color:var(--mc-fg);margin:16px 0 2px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .suse{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;color:var(--mc-pick);background:var(--mc-soft);border-radius:980px;padding:1px 9px;letter-spacing:0}
+html:not(.mc-off) body.settingsmode .panel.fullpage .lock{font-size:13px}
+
+/* listes en cartes : pas de bordure, une ombre douce, filets fins entre les lignes */
+html:not(.mc-off) body.settingsmode .panel.fullpage .slist{gap:0;background:var(--mc-surface);border-radius:20px;box-shadow:var(--mc-shadow);overflow:hidden}
+html:not(.mc-off) body.settingsmode .panel.fullpage .srow{border:0;border-bottom:1px solid var(--mc-line);border-radius:0;background:transparent;padding:12px 16px;gap:8px 12px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .srow:last-child{border-bottom:0}
+html:not(.mc-off) body.settingsmode .panel.fullpage .srow:hover{background:var(--mc-hover)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .srow input[type=text]{font-weight:500;border-radius:12px;padding:6px 10px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .srow input[type=text]:hover,html:not(.mc-off) body.settingsmode .panel.fullpage .srow input[type=text]:focus{border-color:var(--mc-field);background:var(--mc-surface)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .sw{width:14px;height:14px;border-radius:50%}
+html:not(.mc-off) body.settingsmode .panel.fullpage .sdef{border-radius:980px;padding:3px 10px;font-size:13px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .sdef:has(input:checked){background:var(--mc-soft);color:var(--mc-pick)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .sdef input{accent-color:var(--mc-act)}
+
+/* champs : blancs, arrondis 12px, filet dégradé qui s'étire dessous au focus */
+html:not(.mc-off) body.settingsmode .panel.fullpage :is(.sadd input,.sadd select,.srow select,.uform input,.uform select,.rhead input,.finput,.qmod input,.modrow input,select){border:1px solid var(--mc-field);border-radius:12px;background-color:var(--mc-surface);color:var(--mc-fg);min-height:40px;padding:8px 12px;font-size:15px}
+html:not(.mc-off) body.settingsmode .panel.fullpage :is(.sadd input,.uform input,.rhead input,.finput,.sfilter){background-image:linear-gradient(90deg,#0071e3,#5ec8c3);background-repeat:no-repeat;background-position:left bottom;background-size:0% 3px;transition:background-size .32s cubic-bezier(.32,.72,0,1), border-color .15s}
+html:not(.mc-off) body.settingsmode .panel.fullpage :is(.sadd input,.uform input,.rhead input,.finput,.sfilter):focus{outline:none;border-color:var(--mc-act);background-size:100% 3px}
+html:not(.mc-off) body.settingsmode .panel.fullpage select:focus{outline:none;border-color:var(--mc-act);box-shadow:0 0 0 3px color-mix(in srgb, var(--mc-act) 22%, transparent)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .sadd input,html:not(.mc-off) body.settingsmode .panel.fullpage .rhead input{min-height:46px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .sfilter{border:1px solid var(--mc-field);border-radius:980px;background-color:var(--mc-surface);min-height:46px;padding:10px 18px;font-size:15px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .sadd{gap:8px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .sadd.top{border-bottom:0;padding:4px 0 6px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rhead label{font-size:13px;color:var(--mc-muted);letter-spacing:.01em}
+
+/* boutons en pilule : le bleu agit, contour bleu pour le secondaire, rouge pour le danger */
+html:not(.mc-off) body.settingsmode .panel.fullpage .btn{border-radius:980px;min-height:40px;padding:8px 18px;font-size:15px;font-weight:500;background:transparent;border:1px solid var(--mc-act);color:var(--mc-act)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .btn:hover{background:color-mix(in srgb, var(--mc-act) 8%, transparent)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .btn.primary{background:var(--mc-act);border-color:var(--mc-act);color:#fff}
+html:not(.mc-off) body.settingsmode .panel.fullpage .btn.primary:hover{background:var(--mc-act);filter:brightness(1.08)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .btn.danger{border-color:var(--mc-danger);color:var(--mc-danger);background:transparent}
+html:not(.mc-off) body.settingsmode .panel.fullpage .btn[disabled]{opacity:.45}
+html:not(.mc-off) body.settingsmode .panel.fullpage .iconbtn{border-radius:50%;color:var(--mc-muted)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .iconbtn:hover{background:var(--mc-hover);color:var(--mc-fg)}
+@media (pointer: coarse){ html:not(.mc-off) body.settingsmode .panel.fullpage .btn{min-height:44px} html:not(.mc-off) body.settingsmode .panel.fullpage .sadd input,html:not(.mc-off) body.settingsmode .panel.fullpage .rhead input,html:not(.mc-off) body.settingsmode .panel.fullpage .sfilter{min-height:46px;font-size:16px} html:not(.mc-off) body.settingsmode .panel.fullpage select,html:not(.mc-off) body.settingsmode .panel.fullpage input{font-size:16px} }
+
+/* rôles : pastilles, marine pour celui qui est choisi ; formulaire en carte */
+html:not(.mc-off) body.settingsmode .panel.fullpage .rlist{gap:8px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rchip{border-radius:980px;border:1px solid var(--mc-field);background:var(--mc-surface);font-weight:500;padding:8px 14px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rchip:hover{background:var(--mc-hover)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rchip.on{background:var(--mc-pick);border-color:var(--mc-pick);color:#fff;font-weight:600}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rchip .cnt{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;background:var(--mc-soft);color:var(--mc-pick);border-radius:980px;padding:0 7px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rchip.on .cnt{background:rgba(255,255,255,.22);color:#fff}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rchip.add{border-style:dashed;border-color:var(--mc-act);color:var(--mc-act);background:transparent}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rform{border:0;border-radius:20px;background:var(--mc-surface);box-shadow:var(--mc-shadow);padding:18px 20px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rrow{border-bottom:1px solid var(--mc-line);padding:8px 0;font-size:14px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .rrow select{min-height:36px;padding:4px 10px}
+
+/* utilisateurs, confirmations, messages */
+html:not(.mc-off) body.settingsmode .panel.fullpage .uform{padding:10px 0 2px 0}
+html:not(.mc-off) body.settingsmode .panel.fullpage .uform.confirm{background:var(--mc-danger-soft);color:var(--mc-danger);border-radius:16px;padding:12px 14px;margin-left:0}
+html:not(.mc-off) body.settingsmode .panel.fullpage .confirm{background:var(--mc-danger-soft);color:var(--mc-danger);border-radius:16px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .who-av,html:not(.mc-off) body.settingsmode .panel.fullpage .av{box-shadow:0 0 0 1.5px var(--mc-pick)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .dgon{font-size:15px}
+html:not(.mc-off) body.settingsmode .panel.fullpage .modetat.on{border-color:var(--mc-pick);box-shadow:inset 3px 0 0 var(--mc-pick)}
+html:not(.mc-off) body.settingsmode .panel.fullpage .qmod{border:0;border-radius:16px;background:var(--mc-surface);box-shadow:var(--mc-shadow)}
+
+/* appui : réponse immédiate */
+@media (prefers-reduced-motion: no-preference){
+  html:not(.mc-off) body.settingsmode .panel.fullpage :is(.btn,.rchip,.snav button,.iconbtn){transition:scale .32s cubic-bezier(.32,.72,0,1), filter .1s ease, background-color .15s ease}
+  html:not(.mc-off) body.settingsmode .panel.fullpage :is(.btn,.rchip,.iconbtn):active:not(:disabled){scale:.97;filter:brightness(.94);transition-duration:.1s}
+  html:not(.mc-off) body.settingsmode .panel.fullpage .snav button:active{translate:0 1px}
+}
+@media (prefers-reduced-motion: reduce){ html:not(.mc-off) body.settingsmode .panel.fullpage :is(.btn,.rchip):active:not(:disabled){filter:brightness(.92)} }
+@media (prefers-contrast: more){ html:not(.mc-off) body.settingsmode .panel.fullpage .slist,html:not(.mc-off) body.settingsmode .panel.fullpage .rform{box-shadow:none;border:1px solid var(--mc-field)} }
+
+/* téléphone : sections en intercalaires horizontaux reliés à une barre marine sous la rangée */
+@media (max-width:860px){
+  html:not(.mc-off) body.settingsmode .panel.fullpage .sgrid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  html:not(.mc-off) body.settingsmode .panel.fullpage .snav{flex-direction:row;align-items:flex-end;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-right:0;border-bottom:7px solid var(--mc-pick);padding:8px 10px 0;gap:3px}
+  html:not(.mc-off) body.settingsmode .panel.fullpage .snav .sg{display:none}
+  html:not(.mc-off) body.settingsmode .panel.fullpage .snav button{min-height:36px;height:36px;border-radius:12px 12px 0 0;border:1px solid color-mix(in srgb, var(--mc-fg) 10%, transparent);border-bottom:0;flex:none;white-space:nowrap;
+    background:linear-gradient(to bottom, color-mix(in srgb, var(--mc-fg) 3%, var(--mc-surface)), color-mix(in srgb, var(--mc-fg) 10%, var(--mc-surface)))}
+  html:not(.mc-off) body.settingsmode .panel.fullpage .snav button[aria-current="page"]{height:42px;min-height:42px;background:var(--mc-pick);box-shadow:none}
+  html:not(.mc-off) body.settingsmode .panel.fullpage .mc-band{height:110px}
+  html:not(.mc-off) body.settingsmode .panel.fullpage .mc-tile{width:60px;height:60px;border-radius:16px;margin-top:-34px}
+}
+
+/* éléments de l'en-tête : cachés hors de ce style */
+.mc-band,.mc-tile{display:none}
+.mc-head{display:contents}
+html:not(.mc-off) body.settingsmode .panel.fullpage .mc-band,html:not(.mc-off) body.settingsmode .panel.fullpage .mc-tile{display:block}
+html:not(.mc-off) body.settingsmode .panel.fullpage .mc-tile{display:grid}
+html:not(.mc-off) body.settingsmode .panel.fullpage .mc-head{display:flex}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -2855,7 +2988,7 @@ function renderSettings(){
       <nav class="snav" aria-label="Sections des paramètres">${SGROUPS.map(([g, ks]) => { const l = ks.filter(tabPermis); return l.length ? `
         <div class="sg">${g}</div>${l.map(navBtn).join('')}` : ''; }).join('')}
       </nav>
-      <div class="pbody"><h2 class="stitle">${esc(label)}</h2>${body}</div>
+      <div class="pbody"><div class="mc-head"><div class="mc-band" aria-hidden="true"></div><div class="mc-tile" aria-hidden="true">${SICONS[tab] || ''}</div><h2 class="stitle">${esc(label)}</h2></div>${body}</div>
     </div>`;
   // la ligne « Ajouter » passe en haut de la liste, juste sous les explications
   const addRow = panel.querySelector('.pbody #s-new') && panel.querySelector('.pbody #s-new').closest('.sadd');
