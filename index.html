@@ -1181,6 +1181,33 @@ html:not(.mc-off) body.settingsmode .panel.fullpage .qmod{border:0;border-radius
 html:not(.mc-off) body.settingsmode .panel.fullpage .mc-band,html:not(.mc-off) body.settingsmode .panel.fullpage .mc-tile{display:block}
 html:not(.mc-off) body.settingsmode .panel.fullpage .mc-tile{display:grid}
 html:not(.mc-off) body.settingsmode .panel.fullpage .mc-head{display:flex}
+/* ---------- Explications dans une bulle ℹ ---------- */
+.ib-titre{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.ib-ligne{display:flex;margin:-2px 0}
+.ib-btn{position:relative;flex:none;display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;cursor:pointer;
+  background:var(--accent-soft);color:var(--accent);vertical-align:middle;font:inherit;text-transform:none;letter-spacing:0}
+.ib-btn svg{width:18px;height:18px}
+.ib-btn::before{content:"";position:absolute;inset:-8px;border-radius:50%} /* zone de toucher de 44 px */
+.ib-btn:hover{filter:brightness(.96)}
+.ib-btn[aria-expanded="true"]{background:var(--accent);color:var(--accent-fg, var(--surface))}
+.ib-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion: no-preference){
+  .ib-btn{transition:scale .32s cubic-bezier(.32,.72,0,1), background-color .15s ease, color .15s ease}
+  .ib-btn:active{scale:.9;transition-duration:.08s}
+}
+.ib-bulle{position:fixed;z-index:130;max-width:calc(100vw - 24px);max-height:min(60vh, 460px);overflow:auto;-webkit-overflow-scrolling:touch;
+  background:var(--surface);color:var(--fg);border-radius:16px;box-shadow:0 18px 48px rgba(0,30,60,.22),0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
+  padding:14px 40px 14px 16px;font:400 14px/1.5 var(--body, "Inter", system-ui, sans-serif);text-transform:none;letter-spacing:0;text-align:left;
+  transform-origin:var(--ib-x, 20px) top}
+.ib-bulle.ib-dessus{transform-origin:var(--ib-x, 20px) bottom}
+.ib-bulle[hidden]{display:none !important}
+.ib-corps{display:flex;flex-direction:column;gap:8px}
+.ib-corps > *{margin:0 !important;color:var(--fg) !important;font-size:14px !important;line-height:1.5 !important;max-width:none !important}
+.ib-corps ul{padding-left:18px}
+.ib-x{position:absolute;top:8px;right:8px;width:28px;height:28px;border:0;border-radius:50%;background:var(--hover, var(--bg));color:var(--muted);font:600 18px/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center}
+.ib-x::before{content:"";position:absolute;inset:-8px}
+.ib-x:hover{color:var(--fg)}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more){ .ib-bulle{box-shadow:none;border:1px solid var(--fg)} }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -1265,6 +1292,101 @@ html:not(.mc-off) body.settingsmode .panel.fullpage .mc-head{display:flex}
 <div class="shop" id="shop" hidden role="dialog" aria-modal="true" aria-label="Réserver du mobilier"></div>
 
 <script>
+/* ---------- Explications dans une bulle ℹ (déc. 2026) ----------
+   Les textes d'explication (p.shelp, ul.shelp, p.explic) sont rangés derrière une icône ℹ placée au bout
+   du titre qui les précède (ou à leur place s'il n'y a pas de titre). Toucher l'icône ouvre la bulle ;
+   toucher ailleurs, Échap ou la croix la referment. Les messages d'état (role="status"/"alert") restent visibles.
+   La bulle reste dans la même partie de la page, donc les boutons qu'elle contient marchent comme avant. */
+const IB = { sel: (typeof IB_SEL !== 'undefined' && IB_SEL) || 'p.shelp:not([role]), ul.shelp, p.explic', ouvert: null, n: 0,
+  off(){ return document.documentElement.classList.contains('ib-off'); },
+  calme(){ return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } };
+const IB_ICONE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/><path d="M8 7.2v4.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+function ibTitre(el){ // le titre qui précède un groupe d'explications
+  const p = el.previousElementSibling; if(!p) return null;
+  if(p.matches('.mc-head')) return p.querySelector('.stitle');
+  if(p.matches('h1,h2,h3,h4,.ghead,.shead,.chead')) return p;
+  return null;
+}
+function ibCle(t, nodes){ return (t ? t.textContent : '') + '|' + (nodes[0].textContent || '').slice(0, 40); }
+function ibRanger(){
+  if(IB.off()) return;
+  const vus = new Set();
+  document.querySelectorAll(IB.sel).forEach(el => {
+    if(vus.has(el) || el.closest('.ib-bulle') || !el.parentElement) return;
+    // le groupe : cet élément et les explications qui le suivent directement
+    const nodes = [el]; let n = el.nextElementSibling;
+    while(n && n.matches(IB.sel)){ nodes.push(n); n = n.nextElementSibling; }
+    nodes.forEach(x => vus.add(x));
+    if(!nodes.some(x => x.textContent.trim())) return;
+    const titre = ibTitre(el), cle = ibCle(titre, nodes), id = 'ib-' + (++IB.n);
+    const ph = document.createComment('ib'); el.before(ph);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ib-btn'; btn.innerHTML = IB_ICONE;
+    btn.setAttribute('aria-label', 'Explications' + (titre ? ' : ' + titre.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) : ''));
+    btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', id);
+    const bulle = document.createElement('div'); bulle.className = 'ib-bulle'; bulle.id = id; bulle.hidden = true;
+    bulle.setAttribute('role', 'dialog'); bulle.setAttribute('aria-label', btn.getAttribute('aria-label'));
+    bulle.innerHTML = '<button type="button" class="ib-x" aria-label="Fermer">×</button><div class="ib-corps"></div>';
+    nodes.forEach(x => bulle.querySelector('.ib-corps').appendChild(x));
+    let ligne = null;
+    if(titre){ titre.classList.add('ib-titre'); titre.appendChild(btn); }
+    else { ligne = document.createElement('div'); ligne.className = 'ib-ligne'; ligne.appendChild(btn); ph.after(ligne); }
+    (ligne || ph).after(bulle);
+    btn._ib = {ph, nodes, bulle, ligne, titre, cle};
+    if(IB.ouvert === cle) ibOuvrir(btn, true);
+  });
+}
+function ibPlacer(btn){
+  const b = btn._ib.bulle; if(b.hidden) return;
+  const r = btn.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const w = Math.min(380, vw - 24); b.style.width = w + 'px';
+  let left = Math.max(12, Math.min(r.left + r.width / 2 - 28, vw - 12 - w));
+  const h = b.offsetHeight; let top = r.bottom + 10, dessous = true;
+  if(top + h > vh - 12 && r.top - 10 - h > 12){ top = r.top - 10 - h; dessous = false; }
+  b.style.left = left + 'px'; b.style.top = top + 'px';
+  b.classList.toggle('ib-dessus', !dessous);
+  b.style.setProperty('--ib-x', Math.max(14, Math.min(w - 14, r.left + r.width / 2 - left)) + 'px');
+}
+function ibOuvrir(btn, sansAnim){
+  document.querySelectorAll('.ib-btn[aria-expanded="true"]').forEach(x => x !== btn && ibFermer(x, true));
+  const b = btn._ib.bulle; b.hidden = false; btn.setAttribute('aria-expanded', 'true'); IB.ouvert = btn._ib.cle;
+  ibPlacer(btn);
+  if(!sansAnim && b.animate) b.animate(IB.calme() ? [{opacity: 0}, {opacity: 1}] : [{opacity: 0, scale: .94}, {opacity: 1, scale: 1}], {duration: IB.calme() ? 150 : 300, easing: 'cubic-bezier(.32,.72,0,1)'});
+}
+function ibFermer(btn, sansAnim){
+  if(!btn || !btn._ib) return; const b = btn._ib.bulle; if(b.hidden) return;
+  btn.setAttribute('aria-expanded', 'false'); if(IB.ouvert === btn._ib.cle) IB.ouvert = null;
+  if(sansAnim || !b.animate){ b.hidden = true; return; }
+  b.animate(IB.calme() ? [{opacity: 1}, {opacity: 0}] : [{opacity: 1, scale: 1}, {opacity: 0, scale: .96}], {duration: 150, easing: 'ease-in'}).onfinish = () => { if(btn.getAttribute('aria-expanded') !== 'true') b.hidden = true; };
+}
+function ibDefaire(){ // remet les explications en clair (sert à l'aperçu avant / après)
+  document.querySelectorAll('.ib-btn').forEach(btn => { const o = btn._ib; if(!o) return;
+    o.nodes.forEach(x => o.ph.before(x)); o.ph.remove(); o.bulle.remove(); if(o.ligne) o.ligne.remove(); if(o.titre) o.titre.classList.remove('ib-titre'); btn.remove(); });
+  IB.ouvert = null;
+}
+function ibBrancher(){
+  let att = false; const bientot = () => { if(!att){ att = true; requestAnimationFrame(() => { att = false; ibRanger(); }); } };
+  if(window.MutationObserver) new MutationObserver(bientot).observe(document.body, {childList: true, subtree: true});
+  document.addEventListener('click', e => {
+    const btn = e.target.closest && e.target.closest('.ib-btn');
+    if(btn){ e.preventDefault(); e.stopPropagation(); btn.getAttribute('aria-expanded') === 'true' ? ibFermer(btn) : ibOuvrir(btn); return; }
+    const x = e.target.closest && e.target.closest('.ib-x');
+    if(x){ e.stopPropagation(); const b = x.closest('.ib-bulle'); const o = document.querySelector(`.ib-btn[aria-controls="${b.id}"]`); ibFermer(o); if(o) o.focus(); }
+  }, true);
+  document.addEventListener('pointerdown', e => { // toucher ailleurs referme la bulle
+    if(e.target.closest && e.target.closest('.ib-bulle, .ib-btn')) return;
+    document.querySelectorAll('.ib-btn[aria-expanded="true"]').forEach(b => ibFermer(b));
+  }, true);
+  document.addEventListener('keydown', e => {
+    if(e.key !== 'Escape') return; const o = document.querySelector('.ib-btn[aria-expanded="true"]');
+    if(o){ e.stopPropagation(); e.preventDefault(); ibFermer(o); o.focus(); }
+  }, true);
+  const replacer = () => { const o = document.querySelector('.ib-btn[aria-expanded="true"]'); if(o) ibPlacer(o); };
+  window.addEventListener('resize', replacer); document.addEventListener('scroll', replacer, {capture: true, passive: true});
+  bientot();
+  window.IBapi = {ranger: ibRanger, defaire: ibDefaire};
+}
+if(document.body) ibBrancher(); else document.addEventListener('DOMContentLoaded', ibBrancher);
+
 (function(){
 'use strict';
 const $ = s => document.querySelector(s);
@@ -3927,10 +4049,10 @@ function mAlertList(){
   const msg = S.mMsgAl ? `<p class="mmsg${S.mMsgAl.err ? ' err' : ''}">${esc(S.mMsgAl.t)}</p>` : '';
   if(!manq.length && !conf.length && !rep.length) return msg + emptyBox('Tout est en ordre.', 'Aucun conflit de stock, aucun manquant à traiter, aucune pièce en réparation.');
   let h = msg;
-  h += `<div class="malsec"><h4>Conflits de stock · ${conf.length}</h4>${conf.length ? `<p class="muted small" style="margin:0">Ces commandes à venir demandent plus de pièces qu’il n’y en a d’utilisables (le stock a baissé depuis la réservation). Baisse une quantité dans la commande, change ses dates, ou remets des pièces en service.</p>
+  h += `<div class="malsec"><h4>Conflits de stock · ${conf.length}</h4>${conf.length ? `<p class="explic muted small" style="margin:0">Ces commandes à venir demandent plus de pièces qu’il n’y en a d’utilisables (le stock a baissé depuis la réservation). Baisse une quantité dans la commande, change ses dates, ou remets des pièces en service.</p>
     <div class="mcmds">${conf.map(({c, l}) => mCmdRow(c, true) + `<div class="malconf">${l.map(({r, c:k}) => { const a = S.mArt.get(r.article_id) || {};
       return `<div>${mThumb(a)}<span><strong>${esc(a.nom || '')}</strong> : ${k.v} réservées le ${esc(fd(k.d))} pour ${k.u} utilisable${k.u > 1 ? 's' : ''} <span class="errt">(${k.v - k.u} de trop)</span></span></div>`; }).join('')}</div>`).join('')}</div>` : '<p class="muted">Aucun conflit.</p>'}</div>`;
-  h += `<div class="malsec"><h4>Manquants au retour à traiter · ${manq.length}</h4>${manq.length ? `${adm ? '' : '<p class="muted small" style="margin:0">Un administrateur décide pour chaque manquant : déduire du stock, mettre en réparation, ou retrouvé.</p>'}
+  h += `<div class="malsec"><h4>Manquants au retour à traiter · ${manq.length}</h4>${manq.length ? `${adm ? '' : '<p class="explic muted small" style="margin:0">Un administrateur décide pour chaque manquant : déduire du stock, mettre en réparation, ou retrouvé.</p>'}
     <div class="tscroll"><table class="grid"><thead><tr><th>Article</th><th>Commande</th><th>Manquant</th><th></th></tr></thead><tbody>${manq.map(r => { const a = S.mArt.get(r.article_id) || {}, c = S.mCmd.get(r.commande_id);
       return `<tr><td><span class="minvl">${mThumb(a)}<span><span class="title-cell">${esc(a.nom || 'Article supprimé')}</span><br><span class="muted small">sorti ${r.qte_sortie ?? r.quantite} · rentré ${r.qte_retour}</span></span></span></td>
         <td>${c ? `<button type="button" class="link mlink" data-mopen="c:${esc(c.id)}">${esc(mNum(c))}</button><br><span class="muted small">${esc(mProj(c.project_id))}</span>` : '—'}</td>
@@ -3971,7 +4093,7 @@ function mTarifList(){
   return `<div class="mtar-h"><div class="avance2"><div class="barre"><i style="width:${all.length ? Math.round(avec / all.length * 100) : 0}%"></i></div><span><strong>${avec}</strong>/${all.length} articles ont un prix</span></div>
       <label class="mchk"><input type="checkbox" id="mSansPrix"${S.mSansPrix ? ' checked' : ''}> Sans prix seulement</label></div>
     ${cur && sansFam ? `<div class="mtar-bulk"><span>Même prix pour les <strong>${sansFam}</strong> article${sansFam > 1 ? 's' : ''} sans prix de « ${esc(cur)} » :</span><input type="text" inputmode="decimal" autocomplete="off" id="mTarBulk" placeholder="DH / jour"><button class="btn primary" type="button" data-tbulk>Appliquer</button></div>` : ''}
-    <p class="muted small" style="margin:6px 0 8px">Tape la référence ou le prix de location par jour (DH, par pièce) puis Entrée pour passer à l’article suivant. Chaque prix s’enregistre aussitôt et met à jour les commandes pas encore retournées.</p>
+    <p class="explic muted small" style="margin:6px 0 8px">Tape la référence ou le prix de location par jour (DH, par pièce) puis Entrée pour passer à l’article suivant. Chaque prix s’enregistre aussitôt et met à jour les commandes pas encore retournées.</p>
     ${as.length ? `<div class="tscroll"><table class="grid mtar"><thead><tr><th>Article</th><th>Réf.</th><th>Famille</th><th>Stock</th><th>Prix / jour</th></tr></thead><tbody>${as.map(a => `<tr>
       <td><span class="minvl">${mThumb(a)}<span><span class="title-cell">${esc(a.nom)}</span></span></span></td>
       <td><input class="mtar-ref" type="text" autocomplete="off" id="tr-${esc(a.id)}" data-tref="${esc(a.id)}" value="${esc(a.ref || '')}" placeholder="—" aria-label="Référence de ${esc(a.nom)}"></td>
@@ -4042,7 +4164,7 @@ function mInvList(){
         <span class="muted small">Ouvert${cur.ouvert_par ? ' par ' + esc(cur.ouvert_par) : ''} le ${esc(new Date(cur.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long'}))}${cur.termine_le ? ' · terminé le ' + esc(new Date(cur.termine_le).toLocaleDateString('fr-FR', {day:'numeric', month:'long'})) : ' · le dépôt compte encore'}</span></div>
         <div class="minvs"><span><strong>${ls.length}</strong>/${tot} comptés</span><span class="${ecarts.length ? 'errt' : ''}"><strong>${ecarts.length}</strong> écart${ecarts.length > 1 ? 's' : ''}</span></div>
         ${canAdminM() ? `<button class="btn primary" type="button" data-minvapply="${esc(cur.id)}"${ls.length ? '' : ' disabled'}>Appliquer au stock</button> <button class="btn danger" type="button" data-minvdel="${esc(cur.id)}">Supprimer</button>` : '<span class="muted small">Seul un admin applique ou supprime l’inventaire.</span>'}</div>
-      <p class="muted small" style="margin:0">Appliquer remplace le stock ${mMulti() ? 'de ce dépôt ' : ''}pour chaque article compté par : quantité comptée + pièces de ce dépôt actuellement sorties sur un événement. Les articles non comptés ne changent pas.</p>
+      <p class="explic muted small" style="margin:0">Appliquer remplace le stock ${mMulti() ? 'de ce dépôt ' : ''}pour chaque article compté par : quantité comptée + pièces de ce dépôt actuellement sorties sur un événement. Les articles non comptés ne changent pas.</p>
       ${S.mMsgInv && S.mMsgInv.id === cur.id ? `<p class="mmsg${S.mMsgInv.err ? ' err' : ''}">${esc(S.mMsgInv.t)}</p>` : ''}
       <h4>Écarts (${ecarts.filter(vis).length})</h4>${ecarts.filter(vis).length ? table(ecarts.filter(vis).sort(tri)) : '<p class="muted">Aucun écart.</p>'}
       ${sansEcart.length ? `<details class="mpast"><summary class="muted">Comptés sans écart (${sansEcart.length})</summary>${table(sansEcart.sort(tri))}</details>` : ''}</div>`;
@@ -4394,7 +4516,7 @@ function mStockSect(a, ro, day){
       <button class="btn primary" type="button" data-mact="transf">Transférer</button></div>`;
   return `<div class="sect"><h3>Stock par dépôt</h3>
     <div class="tscroll"><table class="grid mstock"><thead><tr><th>Dépôt</th><th>Quantité</th><th>Hors service</th><th>Aujourd’hui</th></tr></thead><tbody>${rows}</tbody></table></div>
-    ${ro ? '' : '<p class="muted small" style="margin:0">Hors service : cassé, en réparation… Pour déplacer des pièces d’un dépôt à l’autre, utilise « Transférer » (le stock total ne change pas).</p>'}
+    ${ro ? '' : '<p class="explic muted small" style="margin:0">Hors service : cassé, en réparation… Pour déplacer des pièces d’un dépôt à l’autre, utilise « Transférer » (le stock total ne change pas).</p>'}
     ${form}
     ${tr.length ? `<details class="mpast"><summary class="muted">Transferts (${tr.length})</summary><div class="linked">${tr.map(t => `<div class="item" style="cursor:default"><span><strong>${t.quantite}</strong> · ${esc(mLieuNom(t.de_lieu))} → ${esc(mLieuNom(t.vers_lieu))} <span class="muted small">· ${esc(fdt(t.created_at))}${t.par ? ' · ' + esc(mWho(t.par)) : ''}${t.note ? ' · ' + esc(t.note) : ''}</span></span></div>`).join('')}</div></details>` : ''}</div>`;
 }
@@ -4454,7 +4576,7 @@ function mRenderCmd(){
       ${ro || c.statut === 'Retourné' ? '' : `<div><button class="btn mbtn" type="button" data-mact="addart">+ Ajouter des articles</button></div>`}</div>
     <div class="sect"><h3><label for="c-notes">Notes pour le dépôt</label></h3><textarea id="c-notes" data-cf="notes" placeholder="Livraison, montage, contact sur place…">${esc(c.notes || '')}</textarea></div>
     ${c.created_by ? `<p class="muted small">Réservé par ${esc(mWho(c.created_by))} le ${esc(new Date(c.created_at).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'}))}.</p>` : ''}
-    ${ro || !peut('mobilier.stock') ? (ro ? '' : '<p class="muted small">Seul un rôle qui gère le stock peut supprimer une commande.</p>') : S.mConfirm
+    ${ro || !peut('mobilier.stock') ? (ro ? '' : '<p class="explic muted small">Seul un rôle qui gère le stock peut supprimer une commande.</p>') : S.mConfirm
       ? `<div class="confirm"><span>Supprimer définitivement la commande ${esc(mNum(c))} et ses ${plural(ls.length, 'ligne')} ? Le stock sera libéré.</span><button class="btn" type="button" data-mact="nodel">Annuler</button><button class="btn danger" type="button" data-mact="yesdel">Supprimer</button></div>`
       : `<div class="pacts"><button class="btn danger" type="button" data-mact="del">Supprimer la commande</button></div>`}
   </div>`;
@@ -4529,7 +4651,7 @@ function mRenderDepot(){
   const L = S.mDepotLink;
   panel.innerHTML = mHead('Application dépôt') + `<div class="pbody">
     <h2 class="mrt">Responsables dépôt</h2>
-    <p class="muted small" style="margin:0">Chaque responsable ouvre l’application dépôt avec son lien personnel : il voit les commandes à sortir et à rentrer, sans les prix, et marque « Sorti » puis « Retourné ». Le lien ne marche qu’une fois, sur un seul téléphone, et doit être ouvert sous 48 h ; le responsable choisit alors un code à 4 chiffres, redemandé après 12 h sans utilisation (5 codes faux bloquent). Un nouveau lien remplace l’ancien et débloque ; « Couper » coupe l’accès.</p>
+    <p class="explic muted small" style="margin:0">Chaque responsable ouvre l’application dépôt avec son lien personnel : il voit les commandes à sortir et à rentrer, sans les prix, et marque « Sorti » puis « Retourné ». Le lien ne marche qu’une fois, sur un seul téléphone, et doit être ouvert sous 48 h ; le responsable choisit alors un code à 4 chiffres, redemandé après 12 h sans utilisation (5 codes faux bloquent). Un nouveau lien remplace l’ancien et débloque ; « Couper » coupe l’accès.</p>
     ${mMsgBox()}
     ${(S.mDepot || []).filter(d => ((S.mAcces || new Map()).get(d.id) || {}).alerte).map(d => { const a = S.mAcces.get(d.id);
       return `<div class="mmsg err">⚠️ <strong>${esc(d.nom)}</strong> · ${esc(new Date(a.alerte_le).toLocaleString('fr-FR'))} : ${esc(a.alerte)} <button class="btn" type="button" data-mact="dvu" data-did="${esc(d.id)}">Vu</button></div>`; }).join('')}
@@ -4538,9 +4660,9 @@ function mRenderDepot(){
         ${mMulti() ? `<br><select class="mdlieu" data-dlieu="${esc(d.id)}" aria-label="Dépôt de ${esc(d.nom)}">${mLieuxL().map(l => `<option value="${esc(l.id)}"${l.id === d.lieu_id ? ' selected' : ''}>${esc(l.nom)}</option>`).join('')}</select>` : ''}</span>
       <span class="mright"><button class="btn" type="button" data-mact="dlink" data-did="${esc(d.id)}">${d.app_lien_cree ? 'Nouveau lien' : 'Créer le lien'}</button>${d.app_lien_cree ? `<button class="btn" type="button" data-mact="dcut" data-did="${esc(d.id)}">Couper</button>` : ''}<button class="iconbtn" type="button" data-mact="ddel" data-did="${esc(d.id)}" aria-label="Supprimer ${esc(d.nom)}">×</button></span></div>`).join('') || '<span class="muted">Aucun responsable pour l’instant.</span>'}</div>
     <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="d-nom" placeholder="Nom du responsable dépôt" autocomplete="off" style="flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 8px">${mMulti() ? `<select id="d-lieu" aria-label="Dépôt du nouveau responsable">${mLieuxL().map(l => `<option value="${esc(l.id)}">${esc(l.nom)}</option>`).join('')}</select>` : ''}<button class="btn primary" type="button" data-mact="dadd">Ajouter</button></div>
-    <p class="muted small" style="margin:0">Chaque responsable ne voit que les commandes et l’inventaire de son dépôt.</p>
+    <p class="explic muted small" style="margin:0">Chaque responsable ne voit que les commandes et l’inventaire de son dépôt.</p>
     <h2 class="mrt" style="margin-top:18px">Dépôts</h2>
-    <p class="muted small" style="margin:0">Le premier dépôt est celui par défaut (nouveaux articles, nouvelles commandes). Un dépôt ne se supprime que s’il est vide et n’a jamais servi.</p>
+    <p class="explic muted small" style="margin:0">Le premier dépôt est celui par défaut (nouveaux articles, nouvelles commandes). Un dépôt ne se supprime que s’il est vide et n’a jamais servi.</p>
     <div class="linked">${mLieuxL().map(l => { const n = [...S.mStock.values()].filter(s => s.lieu_id === l.id).reduce((t, s) => t + s.quantite, 0);
       return `<div class="item" style="cursor:default"><span style="flex:1;min-width:0"><input type="text" class="mlnom" data-lnom="${esc(l.id)}" value="${esc(l.nom)}" aria-label="Nom du dépôt" autocomplete="off"> <span class="muted small">${plural(n, 'pièce')}</span></span>
         <span class="mright"><button class="iconbtn" type="button" data-mact="ldel" data-lid="${esc(l.id)}" aria-label="Supprimer le dépôt ${esc(l.nom)}">×</button></span></div>`; }).join('')}</div>
@@ -4603,11 +4725,11 @@ function mRenderFam(){
   panel.innerHTML = mHead('Familles') + `<div class="pbody mfam">
     ${mMsgBox()}
     <h2 class="mrt">Les familles</h2>
-    <p class="muted small" style="margin:0">Les flèches changent l’ordre d’affichage (catalogue, réservation, dépôt). Change un nom puis Entrée pour renommer la famille sur tous ses articles ; le nom d’une autre famille les fusionne.</p>
+    <p class="explic muted small" style="margin:0">Les flèches changent l’ordre d’affichage (catalogue, réservation, dépôt). Change un nom puis Entrée pour renommer la famille sur tous ses articles ; le nom d’une autre famille les fusionne.</p>
     <div class="linked">${cats.map((c, i) => { const n = all.filter(a => famDe(a) === c).length; return `<div class="mfam-row"><span class="mfam-ord"><button type="button" class="iconbtn" data-mact="fup" data-fam="${esc(c)}" aria-label="Monter ${esc(c)}"${i ? '' : ' disabled'}>▲</button><button type="button" class="iconbtn" data-mact="fdown" data-fam="${esc(c)}" aria-label="Descendre ${esc(c)}"${i < cats.length - 1 ? '' : ' disabled'}>▼</button></span><span class="mfam-pic">${famPicto(c)}</span><input type="text" data-fren="${esc(c)}" value="${esc(c)}" autocomplete="off" aria-label="Nom de la famille ${esc(c)}"><span class="muted small mono">${n}</span></div>`; }).join('')}
       ${sans ? `<div class="muted small">${plural(sans, 'article')} sans famille.</div>` : ''}</div>
     <h2 class="mrt">Changer la famille d’articles</h2>
-    <p class="muted small" style="margin:0">Coche les articles, choisis la famille (ou tape un nouveau nom pour créer une famille), puis « Déplacer ».</p>
+    <p class="explic muted small" style="margin:0">Coche les articles, choisis la famille (ou tape un nouveau nom pour créer une famille), puis « Déplacer ».</p>
     <div class="mfam-tools"><select id="fam-src" aria-label="Montrer les articles de"><option value="">Toutes les familles</option>${sans ? `<option value="-"${F.src === '-' ? ' selected' : ''}>Sans famille</option>` : ''}${cats.map(c => `<option${c === F.src ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <input type="search" id="fam-q" placeholder="Rechercher" value="${esc(F.q)}" autocomplete="off" aria-label="Rechercher un article"></div>
     <div class="mfam-tools"><button class="btn" type="button" data-mact="fall">Tout cocher</button><button class="btn" type="button" data-mact="fnone">Tout décocher</button></div>
@@ -4725,7 +4847,7 @@ function mRenderNotifs(){
   const quand = d => new Date(d).toLocaleString('fr-FR', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
   panel.innerHTML = mHead('Alertes mobilier') + `<div class="pbody">
     <h2 class="mrt">Alertes${nl ? ` · ${nl} non lue${nl > 1 ? 's' : ''}` : ''}</h2>
-    <p class="muted small" style="margin:0">Tu es prévenu quand le dépôt sort moins de pièces que commandé sur un projet que tu as créé.</p>
+    <p class="explic muted small" style="margin:0">Tu es prévenu quand le dépôt sort moins de pièces que commandé sur un projet que tu as créé.</p>
     ${mMsgBox()}
     <div class="mmsg">${P === 'on' ? '🔔 Notifications activées sur cet appareil, même page fermée. <button class="btn" type="button" data-mact="npoff">Couper</button>'
       : P === 'bloque' ? '🔕 Les notifications sont bloquées pour ce site dans le navigateur : autorise-les dans les réglages du site pour les recevoir.'

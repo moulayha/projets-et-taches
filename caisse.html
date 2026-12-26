@@ -317,6 +317,33 @@ button.hbar .b i{background:var(--muted)}
 .topbar .iconb{background:var(--surface);color:var(--fg);border-color:var(--line)}
 #logout::before{content:"";width:15px;height:15px;flex:none;background:currentColor;-webkit-mask:var(--bi) center/contain no-repeat;mask:var(--bi) center/contain no-repeat;--bi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2.5H3.5v11H6M10 5l3 3-3 3M13 8H6.5'/%3E%3C/svg%3E")}
 @media (max-width:860px){ .btn{min-height:40px} .btn.sm{min-height:34px} }
+/* ---------- Explications dans une bulle ℹ ---------- */
+.ib-titre{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.ib-ligne{display:flex;margin:-2px 0}
+.ib-btn{position:relative;flex:none;display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;cursor:pointer;
+  background:var(--accent-soft);color:var(--accent);vertical-align:middle;font:inherit;text-transform:none;letter-spacing:0}
+.ib-btn svg{width:18px;height:18px}
+.ib-btn::before{content:"";position:absolute;inset:-8px;border-radius:50%} /* zone de toucher de 44 px */
+.ib-btn:hover{filter:brightness(.96)}
+.ib-btn[aria-expanded="true"]{background:var(--accent);color:var(--accent-fg, var(--surface))}
+.ib-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion: no-preference){
+  .ib-btn{transition:scale .32s cubic-bezier(.32,.72,0,1), background-color .15s ease, color .15s ease}
+  .ib-btn:active{scale:.9;transition-duration:.08s}
+}
+.ib-bulle{position:fixed;z-index:130;max-width:calc(100vw - 24px);max-height:min(60vh, 460px);overflow:auto;-webkit-overflow-scrolling:touch;
+  background:var(--surface);color:var(--fg);border-radius:16px;box-shadow:0 18px 48px rgba(0,30,60,.22),0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
+  padding:14px 40px 14px 16px;font:400 14px/1.5 var(--body, "Inter", system-ui, sans-serif);text-transform:none;letter-spacing:0;text-align:left;
+  transform-origin:var(--ib-x, 20px) top}
+.ib-bulle.ib-dessus{transform-origin:var(--ib-x, 20px) bottom}
+.ib-bulle[hidden]{display:none !important}
+.ib-corps{display:flex;flex-direction:column;gap:8px}
+.ib-corps > *{margin:0 !important;color:var(--fg) !important;font-size:14px !important;line-height:1.5 !important;max-width:none !important}
+.ib-corps ul{padding-left:18px}
+.ib-x{position:absolute;top:8px;right:8px;width:28px;height:28px;border:0;border-radius:50%;background:var(--hover, var(--bg));color:var(--muted);font:600 18px/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center}
+.ib-x::before{content:"";position:absolute;inset:-8px}
+.ib-x:hover{color:var(--fg)}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more){ .ib-bulle{box-shadow:none;border:1px solid var(--fg)} }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -383,6 +410,102 @@ button.hbar .b i{background:var(--muted)}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script>
+const IB_SEL = 'p.explic';
+/* ---------- Explications dans une bulle ℹ (déc. 2026) ----------
+   Les textes d'explication (p.shelp, ul.shelp, p.explic) sont rangés derrière une icône ℹ placée au bout
+   du titre qui les précède (ou à leur place s'il n'y a pas de titre). Toucher l'icône ouvre la bulle ;
+   toucher ailleurs, Échap ou la croix la referment. Les messages d'état (role="status"/"alert") restent visibles.
+   La bulle reste dans la même partie de la page, donc les boutons qu'elle contient marchent comme avant. */
+const IB = { sel: (typeof IB_SEL !== 'undefined' && IB_SEL) || 'p.shelp:not([role]), ul.shelp, p.explic', ouvert: null, n: 0,
+  off(){ return document.documentElement.classList.contains('ib-off'); },
+  calme(){ return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } };
+const IB_ICONE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/><path d="M8 7.2v4.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+function ibTitre(el){ // le titre qui précède un groupe d'explications
+  const p = el.previousElementSibling; if(!p) return null;
+  if(p.matches('.mc-head')) return p.querySelector('.stitle');
+  if(p.matches('h1,h2,h3,h4,.ghead,.shead,.chead')) return p;
+  return null;
+}
+function ibCle(t, nodes){ return (t ? t.textContent : '') + '|' + (nodes[0].textContent || '').slice(0, 40); }
+function ibRanger(){
+  if(IB.off()) return;
+  const vus = new Set();
+  document.querySelectorAll(IB.sel).forEach(el => {
+    if(vus.has(el) || el.closest('.ib-bulle') || !el.parentElement) return;
+    // le groupe : cet élément et les explications qui le suivent directement
+    const nodes = [el]; let n = el.nextElementSibling;
+    while(n && n.matches(IB.sel)){ nodes.push(n); n = n.nextElementSibling; }
+    nodes.forEach(x => vus.add(x));
+    if(!nodes.some(x => x.textContent.trim())) return;
+    const titre = ibTitre(el), cle = ibCle(titre, nodes), id = 'ib-' + (++IB.n);
+    const ph = document.createComment('ib'); el.before(ph);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ib-btn'; btn.innerHTML = IB_ICONE;
+    btn.setAttribute('aria-label', 'Explications' + (titre ? ' : ' + titre.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) : ''));
+    btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', id);
+    const bulle = document.createElement('div'); bulle.className = 'ib-bulle'; bulle.id = id; bulle.hidden = true;
+    bulle.setAttribute('role', 'dialog'); bulle.setAttribute('aria-label', btn.getAttribute('aria-label'));
+    bulle.innerHTML = '<button type="button" class="ib-x" aria-label="Fermer">×</button><div class="ib-corps"></div>';
+    nodes.forEach(x => bulle.querySelector('.ib-corps').appendChild(x));
+    let ligne = null;
+    if(titre){ titre.classList.add('ib-titre'); titre.appendChild(btn); }
+    else { ligne = document.createElement('div'); ligne.className = 'ib-ligne'; ligne.appendChild(btn); ph.after(ligne); }
+    (ligne || ph).after(bulle);
+    btn._ib = {ph, nodes, bulle, ligne, titre, cle};
+    if(IB.ouvert === cle) ibOuvrir(btn, true);
+  });
+}
+function ibPlacer(btn){
+  const b = btn._ib.bulle; if(b.hidden) return;
+  const r = btn.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const w = Math.min(380, vw - 24); b.style.width = w + 'px';
+  let left = Math.max(12, Math.min(r.left + r.width / 2 - 28, vw - 12 - w));
+  const h = b.offsetHeight; let top = r.bottom + 10, dessous = true;
+  if(top + h > vh - 12 && r.top - 10 - h > 12){ top = r.top - 10 - h; dessous = false; }
+  b.style.left = left + 'px'; b.style.top = top + 'px';
+  b.classList.toggle('ib-dessus', !dessous);
+  b.style.setProperty('--ib-x', Math.max(14, Math.min(w - 14, r.left + r.width / 2 - left)) + 'px');
+}
+function ibOuvrir(btn, sansAnim){
+  document.querySelectorAll('.ib-btn[aria-expanded="true"]').forEach(x => x !== btn && ibFermer(x, true));
+  const b = btn._ib.bulle; b.hidden = false; btn.setAttribute('aria-expanded', 'true'); IB.ouvert = btn._ib.cle;
+  ibPlacer(btn);
+  if(!sansAnim && b.animate) b.animate(IB.calme() ? [{opacity: 0}, {opacity: 1}] : [{opacity: 0, scale: .94}, {opacity: 1, scale: 1}], {duration: IB.calme() ? 150 : 300, easing: 'cubic-bezier(.32,.72,0,1)'});
+}
+function ibFermer(btn, sansAnim){
+  if(!btn || !btn._ib) return; const b = btn._ib.bulle; if(b.hidden) return;
+  btn.setAttribute('aria-expanded', 'false'); if(IB.ouvert === btn._ib.cle) IB.ouvert = null;
+  if(sansAnim || !b.animate){ b.hidden = true; return; }
+  b.animate(IB.calme() ? [{opacity: 1}, {opacity: 0}] : [{opacity: 1, scale: 1}, {opacity: 0, scale: .96}], {duration: 150, easing: 'ease-in'}).onfinish = () => { if(btn.getAttribute('aria-expanded') !== 'true') b.hidden = true; };
+}
+function ibDefaire(){ // remet les explications en clair (sert à l'aperçu avant / après)
+  document.querySelectorAll('.ib-btn').forEach(btn => { const o = btn._ib; if(!o) return;
+    o.nodes.forEach(x => o.ph.before(x)); o.ph.remove(); o.bulle.remove(); if(o.ligne) o.ligne.remove(); if(o.titre) o.titre.classList.remove('ib-titre'); btn.remove(); });
+  IB.ouvert = null;
+}
+function ibBrancher(){
+  let att = false; const bientot = () => { if(!att){ att = true; requestAnimationFrame(() => { att = false; ibRanger(); }); } };
+  if(window.MutationObserver) new MutationObserver(bientot).observe(document.body, {childList: true, subtree: true});
+  document.addEventListener('click', e => {
+    const btn = e.target.closest && e.target.closest('.ib-btn');
+    if(btn){ e.preventDefault(); e.stopPropagation(); btn.getAttribute('aria-expanded') === 'true' ? ibFermer(btn) : ibOuvrir(btn); return; }
+    const x = e.target.closest && e.target.closest('.ib-x');
+    if(x){ e.stopPropagation(); const b = x.closest('.ib-bulle'); const o = document.querySelector(`.ib-btn[aria-controls="${b.id}"]`); ibFermer(o); if(o) o.focus(); }
+  }, true);
+  document.addEventListener('pointerdown', e => { // toucher ailleurs referme la bulle
+    if(e.target.closest && e.target.closest('.ib-bulle, .ib-btn')) return;
+    document.querySelectorAll('.ib-btn[aria-expanded="true"]').forEach(b => ibFermer(b));
+  }, true);
+  document.addEventListener('keydown', e => {
+    if(e.key !== 'Escape') return; const o = document.querySelector('.ib-btn[aria-expanded="true"]');
+    if(o){ e.stopPropagation(); e.preventDefault(); ibFermer(o); o.focus(); }
+  }, true);
+  const replacer = () => { const o = document.querySelector('.ib-btn[aria-expanded="true"]'); if(o) ibPlacer(o); };
+  window.addEventListener('resize', replacer); document.addEventListener('scroll', replacer, {capture: true, passive: true});
+  bientot();
+  window.IBapi = {ranger: ibRanger, defaire: ibDefaire};
+}
+if(document.body) ibBrancher(); else document.addEventListener('DOMContentLoaded', ibBrancher);
+
 (function(){
 'use strict';
 const $ = s => document.querySelector(s);
@@ -652,7 +775,7 @@ const rows = S.soldes.filter(s => s.actif || Number(s.avances) || Number(s.depen
   ${rows.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Intervenant</th><th class="num">Avances reçues</th><th class="num">Dépenses validées</th><th class="num">Solde en main</th><th class="num">À valider</th></tr></thead><tbody>
     ${rows.map(s => `<tr class="row" data-ouvrier="${esc(s.ouvrier_id)}"><td>${esc(s.nom)}${s.actif ? '' : ' <span class="pill p-gray">inactif</span>'}</td><td class="num">${dh(s.avances)}</td><td class="num">${dh(s.depenses)}</td>
       <td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="num">${s.nb_a_valider ? `<span class="pill p-warn">${s.nb_a_valider}</span>` : ''}</td></tr>`).join('')}
-  </tbody></table></div><p class="muted small">Un solde négatif veut dire que l’intervenant a avancé de son argent : la société le lui doit.</p>`
+  </tbody></table></div><p class="explic muted small">Un solde négatif veut dire que l’intervenant a avancé de son argent : la société le lui doit.</p>`
   : `<div class="empty">Aucun intervenant pour le moment.${canReglages() ? ' Ajoute-les dans l’onglet <button class="linkbtn" type="button" data-goto="ouvriers">Intervenants</button>.' : ''}</div>`}`;
 }
 
@@ -788,7 +911,7 @@ function viewValider(){
       ${canValider() ? `<div class="vacts"><button class="btn danger sm" type="button" data-cmact="rejeter">Rejeter</button><button class="btn primary sm" type="button" data-cmact="valider">Valider le bon</button></div>` : ''}
     </article>`; }).join('') + '</div>' : '';
   if(!list.length) return head + cmdHtml + faHtml + trHtml;
-  const aide = canValider() ? `<p class="muted small aide-clavier" style="margin:-4px 0 12px">Raccourcis : <span class="kbd">Ctrl</span>+<span class="kbd">Entrée</span> valide la dépense en cours, <span class="kbd">Alt</span>+<span class="kbd">↓</span> / <span class="kbd">↑</span> passe à la suivante / précédente. Une validation peut être annulée pendant 5 secondes.</p>` : '';
+  const aide = canValider() ? `<p class="explic muted small aide-clavier" style="margin:-4px 0 12px">Raccourcis : <span class="kbd">Ctrl</span>+<span class="kbd">Entrée</span> valide la dépense en cours, <span class="kbd">Alt</span>+<span class="kbd">↓</span> / <span class="kbd">↑</span> passe à la suivante / précédente. Une validation peut être annulée pendant 5 secondes.</p>` : '';
   return head + cmdHtml + faHtml + trHtml + (trs.length || fas.length || cms.length ? '<h3 style="margin:4px 0 10px">Dépenses</h3>' : '') + aide + '<div class="cards">' + list.map(d => {
     const m = d.message_id ? S.messages.get(d.message_id) : null;
     const src = {app_texte:'Application · texte', app_vocal:'Application · vocal', app_photo:'Application · photo',
@@ -936,7 +1059,7 @@ function viewProjets(){
   const totRec = list.reduce((s, x) => s + (x.rec || 0), 0), totDep = list.reduce((s, x) => s + x.dep, 0);
   const nouv = '<div class="acts"><button class="btn" type="button" data-rapport-catfa>📊 Avec / sans facture</button>' + (canWrite() ? '<button class="btn primary" type="button" data-new="recette">+ Recette</button>' : '') + '</div>';
   if(!list.length) return `<div class="head"><h2>Projets</h2>${nouv}</div><div class="empty">Aucun projet actif.</div>`;
-  return `<div class="head"><h2>Projets · P&amp;L</h2>${nouv}</div><p class="muted small" style="margin-top:-6px">Recettes (montants TTC saisis ici) moins coûts : dépenses validées (intervenants et paiements directs) et factures fournisseurs validées. Projets actifs : état « ${esc((S.reglages.statuts_actifs || []).join(' », « '))} ».</p>
+  return `<div class="head"><h2>Projets · P&amp;L</h2>${nouv}</div><p class="explic muted small" style="margin-top:-6px">Recettes (montants TTC saisis ici) moins coûts : dépenses validées (intervenants et paiements directs) et factures fournisseurs validées. Projets actifs : état « ${esc((S.reglages.statuts_actifs || []).join(' », « '))} ».</p>
   ${totRec ? `<div class="kpis"><div class="kpi"><div class="l">Recettes</div><div class="v">${dh(totRec)}</div></div><div class="kpi"><div class="l">Coûts</div><div class="v">${dh(totDep)}</div></div>
     <div class="kpi"><div class="l">Marge</div><div class="v ${totRec - totDep < 0 ? 'neg' : ''}">${dh(totRec - totDep)}</div><div class="s">${Math.round((totRec - totDep) / totRec * 100)} % des recettes · projets de cette page</div></div></div>` : ''}
   <div class="pgrid">` + list.map(x => {
@@ -991,7 +1114,7 @@ function viewOuvriers(){
     <td>${(() => { const e = etatAcces(o), a = S.accesApp.get(o.id); return `<span class="pill ${e.cls}" title="${esc(e.detail)}">${e.txt}</span>${a && a.alerte ? ` <span class="pill p-bad" title="${esc(a.alerte)}">⚠️ Alerte</span>` : ''}${e.cls === 'p-ok' && a.derniere_ouverture ? `<div class="muted small">vu ${esc(depuis(a.derniere_ouverture))}</div>` : ''}`; })()}
       ${canReglages() && o.actif ? `<button class="btn sm" type="button" data-lien="${esc(o.id)}">📱 Lien</button>` : ''}</td>
     <td>${o.actif ? '<span class="pill p-ok">Actif</span>' : '<span class="pill p-gray">Inactif</span>'}${o.peut_factures ? ' <span class="pill p-info" title="Peut envoyer des factures depuis l’application">🧾 Factures</span>' : ''}</td><td class="num ${Number(s.solde) < 0 ? 'neg' : ''}">${dh(s.solde)}</td><td class="muted">${esc(o.note)}</td><td><button class="btn sm" type="button" data-releve="${esc(o.id)}">📄 Relevé</button></td></tr>`; }).join('')}
-  </tbody></table></div><p class="muted small">Chaque intervenant déclare ses dépenses dans l’application, ouverte avec son lien personnel (« 📱 Lien »). Le lien ne marche qu’une fois, sur un seul téléphone, et doit être ouvert sous 48 h ; l’intervenant choisit alors un code à 4 chiffres, redemandé après 12 h sans utilisation. 5 codes faux bloquent l’accès : un nouveau lien le débloque.${isSuper() ? '' : ' Seul un super admin peut ajouter ou modifier un intervenant et créer les liens.'}</p>`
+  </tbody></table></div><p class="explic muted small">Chaque intervenant déclare ses dépenses dans l’application, ouverte avec son lien personnel (« 📱 Lien »). Le lien ne marche qu’une fois, sur un seul téléphone, et doit être ouvert sous 48 h ; l’intervenant choisit alors un code à 4 chiffres, redemandé après 12 h sans utilisation. 5 codes faux bloquent l’accès : un nouveau lien le débloque.${isSuper() ? '' : ' Seul un super admin peut ajouter ou modifier un intervenant et créer les liens.'}</p>`
   : `<div class="empty">Aucun intervenant enregistré.${canReglages() ? ' Ajoute ton équipe avec « + Intervenant ».' : ''}</div>`}`;
 }
 
@@ -1084,7 +1207,7 @@ function viewCommandes(){
   const usedProj = [...new Set(S.commandes.map(x => x.project_id).filter(Boolean))].map(id => ({id, name:projName(id)})).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const tot = list.filter(engage).reduce((a, c) => a + Number(c.montant), 0);
   return `<div class="head"><h2>Bons de commande <span class="muted small">${list.length}</span></h2><div class="acts">${canWrite() ? '<button class="btn primary" type="button" data-new="commande">📝 Bon de commande</button>' : ''}</div></div>
-  <p class="muted small" style="margin-top:-6px">Un bon de commande garde la trace d’un achat commandé à un fournisseur et pas encore facturé (l’« engagé »). Il ne compte ni dans les coûts ni dans la caisse. Quand la commande est livrée ou facturée, clique « Clôturer ».</p>
+  <p class="explic muted small" style="margin-top:-6px">Un bon de commande garde la trace d’un achat commandé à un fournisseur et pas encore facturé (l’« engagé »). Il ne compte ni dans les coûts ni dans la caisse. Quand la commande est livrée ou facturée, clique « Clôturer ».</p>
   <div class="filters">
     <select data-fc="fournisseur" aria-label="Fournisseur">${fourOptions(f.fournisseur, {empty:'Tous les fournisseurs'})}</select>
     <select data-fc="projet" aria-label="Projet"><option value="">Tous les projets</option>${usedProj.map(p => `<option value="${esc(p.id)}" ${f.projet === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
@@ -1101,7 +1224,7 @@ function viewArretes(){
   const dates = [...S.alims, ...S.avances].map(x => x.date_op).concat(S.depenses.filter(x => toucheCaisse('depense', x)).map(x => x.date_op), S.paiements.filter(x => toucheCaisse('paiement', x)).map(x => x.date_op)).filter(Boolean).sort();
   if(dates.length) for(let m = moisDe(dates[0]); m < cur; m = moisSuivant(m)) if(!S.arretes.some(a => moisDe(a.mois) === m && a.statut === 'cloture')) aFaire.push(m);
   return `<div class="head"><h2>Arrêtés de caisse</h2><div class="acts"><button class="btn" type="button" data-rapport>📄 Rapport de caisse</button>${canValider() ? '<button class="btn primary" type="button" data-arreter>🔒 Arrêter un mois</button>' : ''}</div></div>
-  <p class="muted small" style="margin-top:-6px">En fin de mois, compte l’argent de la caisse : l’outil compare au solde calculé. Une fois le mois arrêté, ses mouvements en espèces (alimentations, avances, paiements directs et fournisseurs en espèces) ne peuvent plus être ajoutés, modifiés ni supprimés, même par le super admin, sauf s’il rouvre le mois.</p>
+  <p class="explic muted small" style="margin-top:-6px">En fin de mois, compte l’argent de la caisse : l’outil compare au solde calculé. Une fois le mois arrêté, ses mouvements en espèces (alimentations, avances, paiements directs et fournisseurs en espèces) ne peuvent plus être ajoutés, modifiés ni supprimés, même par le super admin, sauf s’il rouvre le mois.</p>
   ${aFaire.length ? `<div class="alertes"><div class="alerte bleu"><span aria-hidden="true">ℹ️</span><span>Pas encore arrêté : ${aFaire.map(m => canValider() ? `<button class="linkbtn" type="button" data-arreter="${m}">${esc(nomMois(m))}</button>` : esc(nomMois(m))).join(', ')}.</span></div></div>` : ''}
   ${S.arretes.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Mois</th><th class="num">Solde calculé</th><th class="num">Argent compté</th><th class="num">Écart</th><th>État</th><th>Arrêté par</th><th>Note</th><th></th></tr></thead><tbody>
     ${S.arretes.map(a => { const e = Number(a.ecart); return `<tr><td>${esc(nomMois(moisDe(a.mois)))}</td><td class="num">${dh(a.solde_theorique)}</td><td class="num">${dh(a.solde_compte)}</td>
@@ -1109,7 +1232,7 @@ function viewArretes(){
       <td>${a.statut === 'cloture' ? '<span class="pill p-ok">🔒 Clôturé</span>' : `<span class="pill p-warn" title="Rouvert par ${esc(personName(a.rouvert_par))} le ${a.rouvert_le ? new Date(a.rouvert_le).toLocaleString('fr-FR') : ''}">Rouvert</span>`}</td>
       <td class="small">${esc(personName(a.arrete_par) || '—')}<div class="muted">${new Date(a.arrete_le).toLocaleDateString('fr-FR')}</div></td><td class="small" dir="auto">${esc(a.note)}</td>
       <td>${a.statut === 'cloture' && canCorriger() ? `<button class="btn sm" type="button" data-rouvrir="${esc(a.id)}">Rouvrir</button>` : ''}${a.statut === 'rouvert' && canValider() ? `<button class="btn sm primary" type="button" data-arreter="${esc(moisDe(a.mois))}">Arrêter à nouveau</button>` : ''}</td></tr>`; }).join('')}
-  </tbody></table></div><p class="muted small">Écart = argent compté − solde calculé. Négatif : il manque de l’argent dans la caisse.</p>`
+  </tbody></table></div><p class="explic muted small">Écart = argent compté − solde calculé. Négatif : il manque de l’argent dans la caisse.</p>`
   : '<div class="empty">Aucun arrêté pour le moment.</div>'}`;
 }
 function ouvrirArrete(moisChoisi){
@@ -1124,7 +1247,7 @@ function ouvrirArrete(moisChoisi){
     <label class="f"><span>Argent compté dans la caisse (DH)</span><input type="number" name="compte" min="0" step="0.01" inputmode="decimal" required></label>
     <p class="small" id="arEcart" style="margin:0"></p>
     <label class="f"><span>Note (explication d’un écart…)</span><textarea name="note" rows="2"></textarea></label>
-    <p class="muted small" style="margin:0">Après l’arrêté, plus aucun mouvement en espèces de ce mois ne pourra être ajouté, modifié ou supprimé, sauf si le super admin rouvre le mois.</p>
+    <p class="explic muted small" style="margin:0">Après l’arrêté, plus aucun mouvement en espèces de ce mois ne pourra être ajouté, modifié ou supprimé, sauf si le super admin rouvre le mois.</p>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit" id="dlgSave">Arrêter le mois</button></div>`;
   let theo = null;
@@ -1231,7 +1354,7 @@ const premiereDate = l => l.map(x => x.date_op || x.date_facture || '').filter(B
 function ouvrirRapport(){
   form.innerHTML = `<h3>📄 Rapport de caisse</h3>
     ${champsPeriode({tout:premiereDate([...S.alims, ...S.avances, ...S.depenses, ...S.paiements, ...S.factures])})}
-    <p class="muted small" style="margin:0">Choisis un mois ou saisis la date de début et la date de fin. Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » dans la fenêtre d’impression.</p>
+    <p class="explic muted small" style="margin:0">Choisis un mois ou saisis la date de début et la date de fin. Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » dans la fenêtre d’impression.</p>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le rapport</button></div>`;
   form.oninput = null; form.onclick = null; form.onchange = majPeriode;
@@ -1344,7 +1467,7 @@ function ouvrirReleveOuvrier(id){
   const tous = mouvementsOuvrier(id), premier = tous.length ? tous[0].date : todayISO();
   form.innerHTML = `<h3>📄 Relevé de compte · ${esc(o.nom)}</h3>
     ${champsPeriode({tout:premier, defaut:'tout'})}
-    <p class="muted small" style="margin:0">Choisis un raccourci ou saisis la date de début et la date de fin. Le relevé s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » pour le garder ou l'envoyer à l'intervenant.</p>
+    <p class="explic muted small" style="margin:0">Choisis un raccourci ou saisis la date de début et la date de fin. Le relevé s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF » pour le garder ou l'envoyer à l'intervenant.</p>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le relevé</button></div>`;
   form.oninput = null; form.onclick = null;
@@ -1421,7 +1544,7 @@ function ouvrirDefraiement(){
     <label class="f"><span>Intervenant</span><select name="ouv"><option value="">Tous les intervenants (ceux qui ont des mouvements)</option>
       ${ouvs.map(o => `<option value="${esc(o.id)}">${esc(o.nom)}${o.actif ? '' : ' (inactif)'}</option>`).join('')}</select></label>
     ${champsPeriode({tout:premiereDate([...S.avances, ...S.depenses.filter(x => x.payeur === 'ouvrier'), ...S.transferts, ...S.paiements.filter(x => x.payeur === 'ouvrier')])})}
-    <p class="muted small" style="margin:0">Choisis un mois ou saisis la date de début et la date de fin. Pour chaque intervenant : avances reçues, frais engagés (par projet, par catégorie, en détail) et somme à lui rembourser ou à restituer. Le rapport s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
+    <p class="explic muted small" style="margin:0">Choisis un mois ou saisis la date de début et la date de fin. Pour chaque intervenant : avances reçues, frais engagés (par projet, par catégorie, en détail) et somme à lui rembourser ou à restituer. Le rapport s'ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le rapport</button></div>`;
   form.oninput = null; form.onclick = null;
@@ -1516,7 +1639,7 @@ function ouvrirRapportProjet(pid){
   const tout = premiereDate([...S.depenses, ...S.factures, ...S.avances, ...S.recettes].filter(x => x.project_id === pid));
   form.innerHTML = `<h3>📄 Rapport du projet · ${esc((p.name || 'Projet').trim())}</h3>
     ${champsPeriode({tout, defaut:'tout'})}
-    <p class="muted small" style="margin:0">« Depuis le début » donne le projet complet. Avec des dates, seuls les recettes, dépenses, factures et avances datées dans la période sont comptées. Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
+    <p class="explic muted small" style="margin:0">« Depuis le début » donne le projet complet. Avec des dates, seuls les recettes, dépenses, factures et avances datées dans la période sont comptées. Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le rapport</button></div>`;
   form.oninput = null; form.onclick = null; form.onchange = majPeriode;
@@ -1640,7 +1763,7 @@ function ouvrirRapportCatFacture(pid = ''){
     <label class="f"><span>Projet</span><select name="pid"><option value="">Tous les projets (ceux qui ont des coûts)</option>
       ${ids.map(id => `<option value="${esc(id)}" ${id === pid ? 'selected' : ''}>${esc(projName(id))}</option>`).join('')}</select></label>
     ${champsPeriode({tout:premiereDate([...S.depenses, ...S.factures].filter(x => x.statut === 'validee' && x.project_id)), defaut:'tout'})}
-    <p class="muted small" style="margin:0">Pour chaque projet, les coûts par catégorie, séparés en « avec facture » (factures fournisseurs validées) et « sans facture » (dépenses validées : tickets, intervenants, paiements directs). Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
+    <p class="explic muted small" style="margin:0">Pour chaque projet, les coûts par catégorie, séparés en « avec facture » (factures fournisseurs validées) et « sans facture » (dépenses validées : tickets, intervenants, paiements directs). Le rapport s’ouvre dans un nouvel onglet : choisis « Enregistrer au format PDF ».</p>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts"><span class="sp"></span><button class="btn" type="button" id="dlgCancel">Annuler</button><button class="btn primary" type="submit">Ouvrir le rapport</button></div>`;
   form.oninput = null; form.onclick = null; form.onchange = majPeriode;
@@ -1712,7 +1835,7 @@ function ouvrirLien(ouvId, jeton){
   const tel = String(o.telephone || '').replace(/\D/g, '');
   const texte = `السلام ${o.nom}، هادا الرابط ديال لاكيس. حلّو ف التيليفون ديالك (كيخدم مرة وحدة، فـ 48 ساعة)، ختار كود سري ديال 4 أرقام ومتعطيهش لحد، ودير «Ajouter à l'écran d'accueil» :\n${url}`;
   c.innerHTML = `<h3>📱 Application de ${esc(o.nom)}</h3>
-    ${jeton ? `<p class="muted small">Fais scanner ce code avec <b>son</b> téléphone, ou envoie-lui le lien. Le lien ne marche <b>qu’une fois</b>, sur le premier téléphone qui l’ouvre, et pendant <b>48 h</b>. À l’ouverture, l’intervenant choisit un code secret à 4 chiffres. <b>Ce lien ne sera plus affiché.</b></p>
+    ${jeton ? `<p class="explic muted small">Fais scanner ce code avec <b>son</b> téléphone, ou envoie-lui le lien. Le lien ne marche <b>qu’une fois</b>, sur le premier téléphone qui l’ouvre, et pendant <b>48 h</b>. À l’ouverture, l’intervenant choisit un code secret à 4 chiffres. <b>Ce lien ne sera plus affiché.</b></p>
       <div id="qrBox" style="display:flex;justify-content:center;padding:8px">…</div>
       <input type="text" readonly id="lienUrl" value="${esc(url)}" style="width:100%;font-family:var(--mono);font-size:12px">
       <div class="dacts" style="flex-wrap:wrap"><button class="btn" type="button" id="lienCopier">Copier le lien</button>
@@ -1750,7 +1873,7 @@ function viewReglages(){
   const statuts = [...new Set([...S.pstat, ...actifs])];
   return `<div class="head"><h2>Réglages</h2></div><div class="sets">
   ${S.droits ? `<div class="setcard"><h3>Accès à la caisse</h3>
-    <p class="muted small">L’accès à la caisse et au pointage vient du rôle de chaque compte : il se règle dans <a href="./#parametres-roles">Paramètres › Rôles</a>.</p>
+    <p class="explic muted small">L’accès à la caisse et au pointage vient du rôle de chaque compte : il se règle dans <a href="./#parametres-roles">Paramètres › Rôles</a>.</p>
     ${(S.accesRoles || []).length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Personne</th><th>Rôle</th><th>Caisse</th></tr></thead><tbody>
       ${S.accesRoles.map(a => `<tr><td>${esc(personName(a.person_id) || a.person_id)}</td><td>${esc(a.role_nom)}</td><td class="muted">${esc(a.niveau)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Aucun compte n’a accès à la caisse.</p>'}</div>` : `<div class="setcard"><h3>Accès à la caisse</h3>
     <p class="muted small">Accès automatique : ${esc(auto.join(', ') || '—')}. Les administrateurs n’ont jamais accès à la caisse.</p>
@@ -1761,18 +1884,18 @@ function viewReglages(){
     <div class="inline"><select id="accesPerson" aria-label="Personne"><option value="">— Choisir une personne —</option>${candidates.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
       <select id="accesNiveau" aria-label="Niveau"><option value="gestionnaire">Gestion</option><option value="lecture">Lecture seule</option></select><button class="btn primary" type="button" id="accesAdd">Donner l’accès</button></div></div>`}
 
-  <div class="setcard"><h3>Projets actifs pour la caisse</h3><p class="muted small">Seuls les projets dans ces états sont proposés pour une nouvelle avance ou dépense.</p>
+  <div class="setcard"><h3>Projets actifs pour la caisse</h3><p class="explic muted small">Seuls les projets dans ces états sont proposés pour une nouvelle avance ou dépense.</p>
     <div class="chk" id="statuts">${statuts.map(s => `<label><input type="checkbox" value="${esc(s)}" ${actifs.has(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('')}</div>
     <div style="margin-top:10px"><button class="btn primary" type="button" id="saveStatuts">Enregistrer</button></div></div>
 
-  <div class="setcard"><h3>Projets : nom court, budget et application</h3><p class="muted small">Le nom court est le nom affiché aux intervenants dans l’application, et il aide l’IA à reconnaître le projet (ex. « Botola »). Le budget est optionnel. Décoche « Application » pour retirer un projet de la liste proposée aux intervenants : il reste actif dans la caisse.</p>
+  <div class="setcard"><h3>Projets : nom court, budget et application</h3><p class="explic muted small">Le nom court est le nom affiché aux intervenants dans l’application, et il aide l’IA à reconnaître le projet (ex. « Botola »). Le budget est optionnel. Décoche « Application » pour retirer un projet de la liste proposée aux intervenants : il reste actif dans la caisse.</p>
     ${S.actifs.length ? `<div class="tscroll"><table class="grid"><thead><tr><th>Projet</th><th>Nom court</th><th>Budget (DH)</th><th>Application</th><th></th></tr></thead><tbody>
     ${S.actifs.map(p => `<tr data-pr="${esc(p.id)}"><td>${esc(p.name)}<div class="muted small">${esc(p.status)}</div></td><td><input type="text" data-k="nom_court" value="${esc(p.nom_court || '')}" dir="auto"></td>
       <td><input type="number" min="0" step="0.01" data-k="budget" value="${p.budget ?? ''}"></td>
       <td><label class="small"><input type="checkbox" data-k="affiche" ${p.masque_whatsapp ? '' : 'checked'}> ${p.masque_whatsapp ? 'Masqué' : 'Affiché'}</label></td>
       <td><button class="btn sm" type="button" data-save-pr>Enregistrer</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Aucun projet actif.</p>'}</div>
 
-  <div class="setcard"><h3>Catégories</h3><p class="muted small">Les mots-clés (séparés par des virgules) aident l’IA à classer les dépenses.</p>
+  <div class="setcard"><h3>Catégories</h3><p class="explic muted small">Les mots-clés (séparés par des virgules) aident l’IA à classer les dépenses.</p>
     <div class="tscroll"><table class="grid"><thead><tr><th>Icône</th><th>Nom</th><th>Mots-clés</th><th>Active</th><th></th></tr></thead><tbody>
     ${S.categories.map(c => `<tr data-cat="${esc(c.id)}"><td><input type="text" data-k="icone" value="${esc(c.icone)}" style="width:52px"></td><td><input type="text" data-k="nom" value="${esc(c.nom)}"></td>
       <td><input type="text" data-k="mots_cles" value="${esc((c.mots_cles || []).join(', '))}" dir="auto"></td><td><input type="checkbox" data-k="actif" ${c.actif ? 'checked' : ''} aria-label="Active"></td>
@@ -2203,7 +2326,7 @@ function openForm(kind, id, override){
       <label class="f"><span>Libellé</span><input type="text" name="libelle" dir="auto" placeholder="ex. Facture client n° 2026-045, acompte 50 %" value="${esc(cur.libelle || '')}" ${dis}></label>
       <label class="f"><span>Justificatif (facture client, bon de commande, avis de virement… photo ou PDF, optionnel)</span>${cur.justificatif ? `<span><button class="linkbtn" type="button" data-justif-dlg="${esc(cur.justificatif)}">📎 Voir le justificatif actuel</button>${editable ? ' <span class="muted small">· choisis un fichier pour le remplacer</span>' : ''}</span>` : ''}<input type="file" name="fichier" accept="image/*,application/pdf" ${dis}></label>
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
-      <p class="muted small" style="margin:0">La recette compte dans le P&amp;L du projet (recettes − coûts). Elle ne touche pas la caisse en espèces.</p>`;
+      <p class="explic muted small" style="margin:0">La recette compte dans le P&amp;L du projet (recettes − coûts). Elle ne touche pas la caisse en espèces.</p>`;
   } else if(kind === 'avance'){
     title = id ? 'Avance à un intervenant' : 'Nouvelle avance (تسبيق)';
     body = `<div class="frow">${dateF}${montantF}</div><label class="f"><span>Intervenant</span><select name="ouvrier_id" required ${dis}>${ouvOptions(cur.ouvrier_id)}</select></label>
@@ -2227,7 +2350,7 @@ function openForm(kind, id, override){
       <label class="f"><span>Catégorie</span><select name="categorie_id" required ${dis}>${catOptions(cur.categorie_id)}</select></label>
       <label class="f"><span>Libellé</span><input type="text" name="libelle" dir="auto" placeholder="ex. مزوط 200" value="${esc(cur.libelle || '')}" ${dis}></label>
       <label class="f"><span>Justificatif (photo du ticket, optionnel)</span>${cur.justificatif ? `<span><button class="linkbtn" type="button" data-justif-dlg="${esc(cur.justificatif)}">Voir le justificatif actuel</button></span>` : ''}<input type="file" name="fichier" accept="image/*,application/pdf" ${dis}></label>
-      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="muted small" style="margin:0">Une dépense saisie ici est validée directement.</p>'}
+      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="explic muted small" style="margin:0">Une dépense saisie ici est validée directement.</p>'}
       ${cur.validee_par ? `<p class="muted small" style="margin:0">Validée par ${esc(personName(cur.validee_par))} le ${new Date(cur.validee_le).toLocaleString('fr-FR')}</p>` : ''}`;
   } else if(kind === 'transfert'){
     title = id ? 'Transfert entre intervenants' : 'Nouveau transfert entre intervenants';
@@ -2235,7 +2358,7 @@ function openForm(kind, id, override){
       <label class="f"><span>Donné par</span><select name="de_ouvrier_id" required ${dis}>${ouvOptions(cur.de_ouvrier_id)}</select></label>
       <label class="f"><span>Reçu par</span><select name="vers_ouvrier_id" required ${dis}>${ouvOptions(cur.vers_ouvrier_id)}</select></label>
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
-      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="muted small" style="margin:0">Un transfert saisi ici est validé directement : le montant passe du solde de l’un au solde de l’autre. La caisse principale ne bouge pas.</p>'}
+      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="explic muted small" style="margin:0">Un transfert saisi ici est validé directement : le montant passe du solde de l’un au solde de l’autre. La caisse principale ne bouge pas.</p>'}
       ${cur.source === 'app' ? `<p class="muted small" style="margin:0">Déclaré dans l’application${cur.confirme_par_ouvrier ? ` · confirmé par ${esc(ouvName(cur.confirme_par_ouvrier))}` : ''}</p>` : ''}
       ${cur.validee_par ? `<p class="muted small" style="margin:0">Validé par ${esc(personName(cur.validee_par) || ouvName(cur.confirme_par_ouvrier))} le ${new Date(cur.validee_le).toLocaleString('fr-FR')}</p>` : ''}`;
   } else if(kind === 'fournisseur'){
@@ -2267,7 +2390,7 @@ function openForm(kind, id, override){
           ${canWrite() && cur.statut === 'validee' && x.reste > 0 ? `<span><button class="btn sm" type="button" data-pay-facture>+ Ajouter un paiement</button></span>` : ''}</div>`
       : `<label class="f"><span><input type="checkbox" name="payee"> Payée maintenant (en totalité)</span></label>
         <div id="fPay" hidden>${paiementChamps({}, '')}</div>
-        <p class="muted small" style="margin:0">Une facture saisie ici est validée directement et compte dans le coût du projet, payée ou non.</p>`}
+        <p class="explic muted small" style="margin:0">Une facture saisie ici est validée directement et compte dans le coût du projet, payée ou non.</p>`}
       ${cur.validee_par ? `<p class="muted small" style="margin:0">Validée par ${esc(personName(cur.validee_par))} le ${new Date(cur.validee_le).toLocaleString('fr-FR')}</p>` : ''}`;
   } else if(kind === 'paiement'){
     title = id ? 'Paiement fournisseur' : 'Nouveau paiement fournisseur';
@@ -2277,7 +2400,7 @@ function openForm(kind, id, override){
       <div class="frow">${dateF}${montantF}</div>
       ${paiementChamps(cur, dis, refSeul)}
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
-      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="muted small" style="margin:0">Sans facture, le paiement est un acompte : tu pourras le rattacher quand la facture arrivera. Payé en espèces par la caisse, il baisse le solde de la caisse ; par un intervenant, il baisse son solde.</p>'}`;
+      ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : '<p class="explic muted small" style="margin:0">Sans facture, le paiement est un acompte : tu pourras le rattacher quand la facture arrivera. Payé en espèces par la caisse, il baisse le solde de la caisse ; par un intervenant, il baisse son solde.</p>'}`;
   } else if(kind === 'commande'){
     title = id ? 'Bon de commande fournisseur' : 'Nouveau bon de commande fournisseur';
     body = `${fournChamp(cur, dis)}${id && !cur.fournisseur_id && cur.fournisseur_nom ? `<p class="muted small" style="margin:0">Nom écrit par l’intervenant : <b dir="auto">${esc(cur.fournisseur_nom)}</b></p>` : ''}
@@ -2288,7 +2411,7 @@ function openForm(kind, id, override){
       <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur.note || '')}</textarea></label>
       ${id ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STATUT).map(([k, [l]]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <p class="muted small" style="margin:0">${cur.source === 'app' ? `Envoyé depuis l’application par ${esc(ouvName(cur.ouvrier_id))}. ` : ''}${cur.cloture_le ? `Clôturé le ${new Date(cur.cloture_le).toLocaleDateString('fr-FR')}${cur.cloture_par ? ' par ' + esc(personName(cur.cloture_par)) : ''}.` : cur.statut === 'validee' ? 'Engagé : compte dans l’engagé du fournisseur et du projet tant qu’il n’est pas clôturé.' : ''}</p>`
-      : '<p class="muted small" style="margin:0">Un bon saisi ici est validé directement et compte dans l’engagé (commandé, pas encore facturé). Il ne touche ni les coûts ni la caisse.</p>'}`;
+      : '<p class="explic muted small" style="margin:0">Un bon saisi ici est validé directement et compte dans l’engagé (commandé, pas encore facturé). Il ne touche ni les coûts ni la caisse.</p>'}`;
   } else if(kind === 'ouvrier'){
     title = id ? 'Intervenant' : 'Nouvel intervenant';
     body = `<label class="f"><span>Nom</span><input type="text" name="nom" required value="${esc(cur.nom || '')}" ${dis}></label>
@@ -2554,7 +2677,7 @@ function viewPointages(){
     <select data-fp="lieu" aria-label="Dépôt"><option value="">Tous les dépôts</option>${opt(S.lieux, 'id', 'nom', f.lieu)}</select></div>
   ${blocAValider}${blocTot}${blocJours}
   ${viewDepotsPointage()}
-  <p class="muted small" style="margin-top:14px">Les intervenants pointent dans لاكيس, et les responsables de dépôt dans l’appli Dépôt (bouton ⏱️), en scannant le QR code collé à l’entrée du dépôt. L’application envoie aussi la position du téléphone : un pointage loin du dépôt, sans GPS ou envoyé longtemps après (hors réseau) arrive « à valider ». Entrée ou sortie est choisi automatiquement ; une heure se corrige en cliquant dessus. Un scan fait par erreur peut être annulé depuis le téléphone pendant 10 minutes.</p>`;
+  <p class="explic muted small" style="margin-top:14px">Les intervenants pointent dans لاكيس, et les responsables de dépôt dans l’appli Dépôt (bouton ⏱️), en scannant le QR code collé à l’entrée du dépôt. L’application envoie aussi la position du téléphone : un pointage loin du dépôt, sans GPS ou envoyé longtemps après (hors réseau) arrive « à valider ». Entrée ou sortie est choisi automatiquement ; une heure se corrige en cliquant dessus. Un scan fait par erreur peut être annulé depuis le téléphone pendant 10 minutes.</p>`;
 }
 function viewDepotsPointage(){
   if(!S.lieux.length) return '';
@@ -2565,7 +2688,7 @@ function viewDepotsPointage(){
       return `<tr><td><b>${esc(d.nom)}</b>${d.actif ? '' : ' <span class="muted small">(inactif)</span>'}</td><td>${canPt('depots')
         ? `<select data-pt-lier="${esc(d.id)}" aria-label="Intervenant de لاكيس relié à ${esc(d.nom)}"><option value="">Lui-même (pas d’intervenant لاكيس)</option>${S.ouvriers.filter(o => (o.actif && !pris.has(o.id)) || o.id === d.ouvrier_id).map(o => `<option value="${esc(o.id)}" ${o.id === d.ouvrier_id ? 'selected' : ''}>${esc(o.nom)} (لاكيس)</option>`).join('')}</select>`
         : esc(d.ouvrier_id ? ouvName(d.ouvrier_id) + ' (لاكيس)' : 'Lui-même')}</td></tr>`; }).join('')}
-    </tbody></table></div><p class="muted small">Une personne reliée à son intervenant de لاكيس pointe à son nom dans les deux applis : une entrée faite dans l’une se ferme par une sortie faite dans l’autre. Ses pointages déjà faits depuis l’appli Dépôt suivent la liaison.</p>` : '';
+    </tbody></table></div><p class="explic muted small">Une personne reliée à son intervenant de لاكيس pointe à son nom dans les deux applis : une entrée faite dans l’une se ferme par une sortie faite dans l’autre. Ses pointages déjà faits depuis l’appli Dépôt suivent la liaison.</p>` : '';
   return liaison + `<h3 style="margin:24px 0 8px">Dépôts</h3><div class="tscroll"><table class="grid"><thead><tr><th>Dépôt</th><th>Pointage</th><th>Position</th><th>Rayon accepté</th><th></th></tr></thead><tbody>
     ${S.lieux.map(l => { const c = S.ptLieux.find(x => x.lieu_id === l.id);
       return `<tr><td><b>${esc(l.nom)}</b></td>
@@ -2574,7 +2697,7 @@ function viewDepotsPointage(){
       <td>${c ? (canPt('depots') ? `<select data-pt-rayon="${esc(l.id)}">${RAYONS.map(r => `<option value="${r}" ${r === c.rayon_m ? 'selected' : ''}>${r} m</option>`).join('')}${RAYONS.includes(c.rayon_m) ? '' : `<option selected value="${c.rayon_m}">${c.rayon_m} m</option>`}</select>` : c.rayon_m + ' m') : '—'}</td>
       <td style="white-space:nowrap">${!c ? (canPt('depots') ? `<button class="btn sm primary" type="button" data-pt-lieu="ouvrir" data-id="${esc(l.id)}">Ouvrir au pointage</button>` : '')
         : `${canPt('depots') ? `<button class="btn sm" type="button" data-pt-lieu="position" data-id="${esc(l.id)}" title="À faire depuis un téléphone, debout dans le dépôt">📍 Fixer la position ici</button> ` : ''}${canPt('depots') || canPt('valider') ? `<button class="btn sm" type="button" data-pt-lieu="qr" data-id="${esc(l.id)}">🖨️ QR code</button> ` : ''}${canPt('depots') ? `<button class="btn sm" type="button" data-pt-lieu="nouveau_qr" data-id="${esc(l.id)}" title="L’ancien QR code ne marchera plus">↻ Nouveau QR</button> <button class="btn sm" type="button" data-pt-lieu="${c.actif ? 'suspendre' : 'reprendre'}" data-id="${esc(l.id)}">${c.actif ? 'Suspendre' : 'Reprendre'}</button>` : ''}`}</td></tr>`; }).join('')}
-    </tbody></table></div><p class="muted small">Pour fixer la position, ouvre la caisse sur un téléphone en étant dans le dépôt et appuie sur « 📍 Fixer la position ici ». « ↻ Nouveau QR » rend l’ancien QR inutilisable (par exemple s’il a été photographié et partagé) : il faut alors imprimer et coller le nouveau.</p>`;
+    </tbody></table></div><p class="explic muted small">Pour fixer la position, ouvre la caisse sur un téléphone en étant dans le dépôt et appuie sur « 📍 Fixer la position ici ». « ↻ Nouveau QR » rend l’ancien QR inutilisable (par exemple s’il a été photographié et partagé) : il faut alors imprimer et coller le nouveau.</p>`;
 }
 
 // Clics de l'onglet Pointages (renvoie true si le clic a été traité).
@@ -2677,7 +2800,7 @@ function ouvrirPointage(id){
     <div class="frow"><label class="f"><span>Date</span><input type="date" name="date" required max="${esc(todayISO())}" value="${esc(date)}" ${dis}></label>
       <label class="f"><span>Heure</span><input type="time" name="heure" required value="${esc(heure)}" ${dis}></label></div>
     ${cur ? `<label class="f"><span>Statut</span><select name="statut" ${dis}>${Object.entries(STAT).map(([k, l]) => `<option value="${k}" ${cur.statut === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <p class="muted small" style="margin:0">${cur.source !== 'saisie' ? `Scanné dans ${cur.source === 'depot' ? 'l’appli Dépôt' : 'لاكيس'}, reçu le ${esc(dateHeure(cur.recu_le))}` + (cur.distance_m != null ? ` · ${cur.distance_m} m du dépôt${cur.precision_m ? ' (GPS ± ' + Math.round(cur.precision_m) + ' m)' : ''}` : ' · sans position') + (cur.motif ? ` · ${esc(PT_MOTIF[cur.motif] || '')}` : '') + '.' : `Saisi dans la caisse${cur.created_by ? ' par ' + esc(personName(cur.created_by) || '—') : ''}.`}${cur.validee_par ? ` Validé par ${esc(personName(cur.validee_par) || '—')}.` : ''}</p>` : '<p class="muted small" style="margin:0">Pour un oubli ou un téléphone en panne : le pointage saisi ici est validé directement.</p>'}
+      <p class="muted small" style="margin:0">${cur.source !== 'saisie' ? `Scanné dans ${cur.source === 'depot' ? 'l’appli Dépôt' : 'لاكيس'}, reçu le ${esc(dateHeure(cur.recu_le))}` + (cur.distance_m != null ? ` · ${cur.distance_m} m du dépôt${cur.precision_m ? ' (GPS ± ' + Math.round(cur.precision_m) + ' m)' : ''}` : ' · sans position') + (cur.motif ? ` · ${esc(PT_MOTIF[cur.motif] || '')}` : '') + '.' : `Saisi dans la caisse${cur.created_by ? ' par ' + esc(personName(cur.created_by) || '—') : ''}.`}${cur.validee_par ? ` Validé par ${esc(personName(cur.validee_par) || '—')}.` : ''}</p>` : '<p class="explic muted small" style="margin:0">Pour un oubli ou un téléphone en panne : le pointage saisi ici est validé directement.</p>'}
     <label class="f"><span>Note</span><textarea name="note" rows="2" ${dis}>${esc(cur ? cur.note || '' : '')}</textarea></label>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="dacts">${cur && canPt('supprimer') ? '<button class="btn danger" type="button" id="dlgDel">Supprimer</button>' : ''}<span class="sp"></span><button class="btn" type="button" id="dlgCancel">${editable ? 'Annuler' : 'Fermer'}</button>${editable ? '<button class="btn primary" type="submit" id="dlgSave">Enregistrer</button>' : ''}</div>`;
