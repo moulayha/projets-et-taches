@@ -183,10 +183,21 @@ const IB = { sel: (typeof IB_SEL !== 'undefined' && IB_SEL) || 'p.shelp:not([rol
   off(){ return document.documentElement.classList.contains('ib-off'); },
   calme(){ return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } };
 const IB_ICONE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/><path d="M8 7.2v4.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
-function ibTitre(el){ // le titre qui précède un groupe d'explications
-  const p = el.previousElementSibling; if(!p) return null;
-  if(p.matches('.mc-head')) return p.querySelector('.stitle');
-  if(p.matches('h1,h2,h3,h4,.ghead,.shead,.chead')) return p;
+const IB_H = 'h1,h2,h3,h4,.stitle,.mrt,.ghead,.shead,.chead';
+function ibTitre(el){ // le titre de la partie où se trouve l'explication : l'icône ℹ se met juste à côté
+  const dans = n => { if(!n || n.nodeType !== 1 || n.matches('.ib-bulle,.ib-ligne,.adc')) return null;
+    if(n.matches('.mc-head')) return n.querySelector('.stitle');
+    if(n.matches(IB_H)) return n;
+    if(n.matches('form,table,ul,ol,.slist,.tscroll,.grid')) return null; // pas le titre d'un élément de liste
+    const hs = n.querySelectorAll(IB_H); return hs.length && hs.length <= 2 ? hs[hs.length - 1] : null; };
+  // 1. juste avant, ou dans le bloc juste avant (ex. <div class="head"><h2>…</h2><boutons></div>)
+  let p = el.previousElementSibling, pas = 0;
+  while(p && pas < 6){ const h = dans(p); if(h) return h; p = p.previousElementSibling; pas++; }
+  // 2. sinon le titre au début du bloc qui la contient (carte, fenêtre), jusqu'à 3 niveaux
+  for(let q = el.parentElement, k = 0; q && k < 3 && q !== document.body; q = q.parentElement, k++){
+    const f = [...q.children].find(c => c.matches(IB_H) || c.matches('.mc-head') || (c.matches('.head,header') && c.querySelector(IB_H)));
+    if(f && f.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) return f.matches('.mc-head') ? f.querySelector('.stitle') : f.matches(IB_H) ? f : f.querySelector(IB_H);
+  }
   return null;
 }
 function ibCle(t, nodes){ return (t ? t.textContent : '') + '|' + (nodes[0].textContent || '').slice(0, 40); }
@@ -200,8 +211,12 @@ function ibRanger(){
     while(n && n.matches(IB.sel)){ nodes.push(n); n = n.nextElementSibling; }
     nodes.forEach(x => vus.add(x));
     if(!nodes.some(x => x.textContent.trim())) return;
-    const titre = ibTitre(el), cle = ibCle(titre, nodes), id = 'ib-' + (++IB.n);
+    const titre = ibTitre(el);
     const ph = document.createComment('ib'); el.before(ph);
+    // ce titre a déjà son icône : l'explication rejoint la même bulle
+    const deja = titre && [...titre.children].find(c => c.classList && c.classList.contains('ib-btn'));
+    if(deja && deja._ib){ const corps = deja._ib.bulle.querySelector('.ib-corps'); nodes.forEach(x => corps.appendChild(x)); deja._ib.groupes.push({ph, nodes}); return; }
+    const cle = ibCle(titre, nodes), id = 'ib-' + (++IB.n);
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ib-btn'; btn.innerHTML = IB_ICONE;
     btn.setAttribute('aria-label', 'Explications' + (titre ? ' : ' + titre.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) : ''));
     btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', id);
@@ -210,10 +225,9 @@ function ibRanger(){
     bulle.innerHTML = '<button type="button" class="ib-x" aria-label="Fermer">×</button><div class="ib-corps"></div>';
     nodes.forEach(x => bulle.querySelector('.ib-corps').appendChild(x));
     let ligne = null;
-    if(titre){ titre.classList.add('ib-titre'); titre.appendChild(btn); }
-    else { ligne = document.createElement('div'); ligne.className = 'ib-ligne'; ligne.appendChild(btn); ph.after(ligne); }
-    (ligne || ph).after(bulle);
-    btn._ib = {ph, nodes, bulle, ligne, titre, cle};
+    if(titre){ titre.classList.add('ib-titre'); titre.appendChild(btn); titre.after(bulle); }
+    else { ligne = document.createElement('div'); ligne.className = 'ib-ligne'; ligne.appendChild(btn); ph.after(ligne); ligne.after(bulle); }
+    btn._ib = {groupes: [{ph, nodes}], bulle, ligne, titre, cle};
     if(IB.ouvert === cle) ibOuvrir(btn, true);
   });
 }
@@ -242,7 +256,7 @@ function ibFermer(btn, sansAnim){
 }
 function ibDefaire(){ // remet les explications en clair (sert à l'aperçu avant / après)
   document.querySelectorAll('.ib-btn').forEach(btn => { const o = btn._ib; if(!o) return;
-    o.nodes.forEach(x => o.ph.before(x)); o.ph.remove(); o.bulle.remove(); if(o.ligne) o.ligne.remove(); if(o.titre) o.titre.classList.remove('ib-titre'); btn.remove(); });
+    o.groupes.forEach(g => { g.nodes.forEach(x => g.ph.before(x)); g.ph.remove(); }); o.bulle.remove(); if(o.ligne) o.ligne.remove(); if(o.titre) o.titre.classList.remove('ib-titre'); btn.remove(); });
   IB.ouvert = null;
 }
 function ibBrancher(){
