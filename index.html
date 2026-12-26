@@ -1175,6 +1175,10 @@ html:not(.mc-off) body.settingsmode .panel.fullpage .qmod{border:0;border-radius
   html:not(.mc-off) body.settingsmode .panel.fullpage .mc-tile{width:60px;height:60px;border-radius:16px;margin-top:-34px}
 }
 
+/* correctif 26/12 : la colonne des Paramètres défile ; ses blocs gardent leur hauteur (une carte arrondie
+   qui cache ce qui dépasse rétrécissait au lieu de s'allonger, et coupait la liste des utilisateurs) */
+html:not(.mc-off) body.settingsmode .panel.fullpage .sgrid .pbody > *,html:not(.mc-off) body.settingsmode .panel.fullpage .snav > *{flex-shrink:0}
+
 /* éléments de l'en-tête : cachés hors de ce style */
 .mc-band,.mc-tile{display:none}
 .mc-head{display:contents}
