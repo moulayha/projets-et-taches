@@ -924,6 +924,79 @@ section.db .db-head h2 .n{font-family:var(--body);font-size:15px;font-weight:500
 .linkb{text-decoration:underline;text-underline-offset:3px;font-weight:600}
 .linkb::after{content:" →"}
 @media (max-width:860px){ .btn{min-height:40px} }
+/* ---------- Retouches « façon Apple » (audit apple-design, déc. 2026) ----------
+   1. Retour immédiat au toucher : tout ce qui se clique s'enfonce un peu dès l'appui.
+   2. Téléphone et tablette : champs à 16 px (plus de zoom automatique sur iPhone),
+      boutons et croix de fermeture assez grands pour le doigt.
+   3. Fiche : s'ouvre et se ferme par le même chemin, voile en fondu,
+      et on peut la glisser vers la droite pour la fermer au doigt.
+   Tout est désactivé si la racine porte la classe .ad-off (sert à l'aperçu avant/après). */
+html:not(.ad-off){-webkit-tap-highlight-color:transparent}
+
+/* 1. Retour au toucher */
+@media (prefers-reduced-motion: no-preference){
+  html:not(.ad-off) :is(.btn,.iconbtn,.navi,.linkb,.addb,.sback,.scart,.cartbar,.rchip,.ea-step,.ea-exit,.refhint,.pwdeye,.chip button,.addcard,.ctile,.cchip,.step button,.undated button,.sortbtn,.hm-kpi,.card,.mcard,.prod.mprod,.linked button.item,.cal-bar,.tbar,.qmod .btn){
+    transition:scale .38s cubic-bezier(.32,.72,0,1), filter .15s ease, background-color .15s ease, border-color .15s ease}
+  html:not(.ad-off) :is(.btn,.iconbtn,.linkb,.addb,.sback,.scart,.rchip,.ea-exit,.refhint,.pwdeye,.chip button,.addcard,.step button,.undated button,.sortbtn,.cal-bar,.tbar):active:not(:disabled){scale:.95;transition-duration:.08s}
+  html:not(.ad-off) .cartbar:active:not(:disabled){scale:.97;transition-duration:.08s}
+  html:not(.ad-off) :is(.navi,.ctile,.cchip,.ea-step):active:not(:disabled){scale:.93;transition-duration:.08s}
+  html:not(.ad-off) :is(.hm-kpi,.card,.mcard,.prod.mprod,.linked button.item):active{scale:.98;transition-duration:.08s}
+}
+/* lignes pleine largeur et onglets : on fonce le fond plutôt que de rétrécir */
+html:not(.ad-off) :is(.hm-row,.hm-todo,.ctask,.gr,.snav button,.navi):active{background:color-mix(in srgb, var(--fg) 8%, transparent)}
+html:not(.ad-off) .grid tr.row:active td{background:color-mix(in srgb, var(--fg) 7%, var(--surface))}
+html:not(.ad-off) :is(.tab,.ptabs button,.hm-seg button,.dm-seg button):active{filter:brightness(.92)}
+html:not(.ad-off) :is(.btn.primary,.pacts [data-act],.cartbar,.btn.tbtn,.btn.mbtn,.btn.march):active:not(:disabled){filter:brightness(.9)}
+@media (prefers-reduced-motion: reduce){
+  html:not(.ad-off) :is(.btn,.iconbtn,.addb,.rchip,.card,.hm-kpi,.mcard,.linked button.item):active{filter:brightness(.92)}
+}
+/* sur écran tactile, le survol « collé » après un appui disparaît */
+@media (hover: none){
+  html:not(.ad-off) .btn[class="btn"]:hover{background:var(--surface)}
+  html:not(.ad-off) :is(.iconbtn,.navi,.hm-row,.hm-todo,.ctask,.gr,.snav button,.addcard,.sortbtn,.chip button):hover:not(:active){background:none}
+  html:not(.ad-off) .navi[aria-current="page"]:hover{background:var(--accent-soft)}
+  html:not(.ad-off) .grid tr.row:hover:not(:active) td{background:transparent}
+  html:not(.ad-off) :is(.card,.hm-kpi,.mcard,.linked button.item):hover:not(:active){border-color:var(--line);box-shadow:none}
+  html:not(.ad-off) .btn.primary:hover,html:not(.ad-off) .pacts [data-act]:hover,html:not(.ad-off) .cartbar:hover{filter:none}
+}
+@media (hover: none) and (max-width:860px){
+  html:not(.ad-off) .navi[aria-current="page"]:hover{background:none}
+}
+
+/* 2. Téléphone et tablette (écran tactile) */
+@media (pointer: coarse){
+  html:not(.ad-off) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not(.ptitle),select,textarea){font-size:16px}
+  html:not(.ad-off) .btn{min-height:42px}
+  html:not(.ad-off) .sortbar .btn,html:not(.ad-off) .who-acts .btn,html:not(.ad-off) .cal-nav .btn{min-height:38px}
+  html:not(.ad-off) .iconbtn{width:44px;height:44px;border-radius:12px}
+  html:not(.ad-off) .ph{padding-top:6px;padding-bottom:6px}
+  html:not(.ad-off) .chip button{width:26px;height:26px}
+  html:not(.ad-off) .ea-exit{padding:5px 12px}
+}
+
+/* 3. Fiche : même chemin à l'ouverture et à la fermeture, voile en fondu */
+@media (prefers-reduced-motion: no-preference){
+  html:not(.ad-off) .panel{animation:ad-in .36s cubic-bezier(.32,.72,0,1)}
+  html:not(.ad-off) .panel.fullpage{animation:ad-fade .2s ease-out}
+  html:not(.ad-off) .scrim{animation:ad-fade .3s ease-out}
+  html:not(.ad-off) .panel .pdlg{animation:ad-fade .18s ease-out}
+  html:not(.ad-off) .panel .pdlg-box{animation:ad-pop .32s cubic-bezier(.32,.72,0,1)}
+}
+@media (prefers-reduced-motion: no-preference) and (max-width:640px){
+  html:not(.ad-off) .panel:not(.fullpage){animation-name:ad-in-full}
+}
+@media (prefers-reduced-motion: reduce){
+  html:not(.ad-off) .panel{animation:ad-fade .2s ease}
+}
+@keyframes ad-in{from{translate:56px 0;opacity:0}to{translate:0 0;opacity:1}}
+@keyframes ad-in-full{from{translate:100% 0}to{translate:0 0}}
+@keyframes ad-fade{from{opacity:0}to{opacity:1}}
+@keyframes ad-pop{from{scale:.94;opacity:0}to{scale:1;opacity:1}}
+/* copie de la fiche qui repart (fermeture), et fiche qu'on tire au doigt */
+.ad-ghost{pointer-events:none !important;animation:none !important}
+html:not(.ad-off) .panel.ad-drag{animation:none;transition:none;will-change:translate}
+html:not(.ad-off) .panel:not(.fullpage) .pbody{touch-action:pan-y pinch-zoom}
+html:not(.ad-off) .panel:not(.fullpage) .ph{touch-action:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -1677,6 +1750,108 @@ function setSync(text, warn){ const el = $('#sync'); el.textContent = text; el.c
 
 /* ---------- panel ---------- */
 const panel = $('#panel'), scrim = $('#scrim');
+/* ---------- Retouches « façon Apple » : fermeture de la fiche et glisser pour fermer ----------
+   - adGhostOut() : appelée au début de closePanel(). Une copie visuelle de la fiche repart
+     par le même chemin qu'à l'ouverture (vers la droite), à la vitesse du doigt si on la glissait.
+   - Glisser vers la droite au doigt (téléphone, tablette) : la fiche suit le doigt 1:1 ;
+     au lâcher, si l'élan l'emmène au-delà de la moitié, elle se ferme (comme un clic sur le voile,
+     donc avec la question « modifications non enregistrées » si besoin), sinon elle revient en place.
+   Rien ne change pour la souris ni pour les paramètres en pleine page. */
+const AD = {
+  on(){ return !document.documentElement.classList.contains('ad-off'); },
+  calme(){ return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); },
+  ease: 'cubic-bezier(.32,.72,0,1)',
+  relache: null,   // {x, v} : position et vitesse (px/s) au moment où le doigt lâche
+  anim: null
+};
+function adPleineLargeur(){ const r = panel.getBoundingClientRect(); return r.width >= window.innerWidth - 2; }
+function adDecalage(){ const t = getComputedStyle(panel).translate; const x = parseFloat(t); return isFinite(x) ? x : 0; }
+function adGhostOut(){
+  try {
+    if(!AD.on() || panel.hidden || panel.classList.contains('fullpage') || !panel.firstChild) return;
+    const w = panel.getBoundingClientRect().width, plein = adPleineLargeur();
+    const x0 = AD.relache ? AD.relache.x : adDecalage();
+    const v = AD.relache ? Math.max(0, AD.relache.v) : 0; AD.relache = null;
+    const g = panel.cloneNode(true); g.removeAttribute('id'); g.classList.add('ad-ghost'); g.classList.remove('ad-drag');
+    g.setAttribute('aria-hidden', 'true'); g.inert = true; g.style.translate = x0 + 'px 0';
+    const gs = scrim.hidden ? null : scrim.cloneNode(false);
+    document.body.appendChild(g); if(gs){ gs.removeAttribute('id'); gs.hidden = false; gs.classList.add('ad-ghost'); document.body.appendChild(gs); }
+    const fin = () => { g.remove(); if(gs) gs.remove(); };
+    setTimeout(fin, 700); if(typeof g.animate !== 'function'){ fin(); return; }
+    if(AD.calme()){ g.animate([{opacity: 1}, {opacity: 0}], {duration: 160, easing: 'ease'}).onfinish = fin; if(gs) gs.animate([{opacity: 1}, {opacity: 0}], {duration: 160}); return; }
+    // même chemin qu'à l'entrée : vers la droite (toute la largeur sur téléphone, 56 px en fondu sur ordinateur)
+    const xFin = plein || x0 > 0 ? w + 24 : 56;
+    // le doigt donne la vitesse : la fiche continue à cette allure (entre 0,14 et 0,32 s)
+    const reste = Math.max(1, xFin - x0), dur = v > 200 ? Math.min(320, Math.max(140, reste / v * 1000 * 1.6)) : 280;
+    const op = plein || x0 > 0 ? [1, 1] : [1, 0];
+    g.animate([{translate: x0 + 'px 0', opacity: op[0]}, {translate: xFin + 'px 0', opacity: op[1]}], {duration: dur, easing: v > 200 ? 'cubic-bezier(.2,.6,.35,1)' : AD.ease, fill: 'forwards'}).onfinish = fin;
+    if(gs) gs.animate([{opacity: getComputedStyle(scrim).opacity || 1}, {opacity: 0}], {duration: dur, easing: 'ease-out', fill: 'forwards'});
+  } catch(_){}
+  finally { panel.style.translate = ''; scrim.style.opacity = ''; panel.classList.remove('ad-drag'); }
+}
+(function adGlisser(){
+  let g = null; // geste en cours
+  const peutDefiler = el => { // un bloc qui défile de côté garde son geste (onglets, étapes, tableaux…)
+    for(let n = el; n && n !== panel; n = n.parentElement){
+      if(n.matches('input,textarea,select,[contenteditable],.mcrop-st,iframe')) return true;
+      if(n.scrollWidth > n.clientWidth + 2){ const o = getComputedStyle(n).overflowX; if(o === 'auto' || o === 'scroll') return true; }
+    }
+    return false;
+  };
+  const rubber = (d, dim) => (d * dim * .55) / (dim + .55 * Math.abs(d)); // résistance au-delà du bord
+  panel.addEventListener('pointerdown', e => {
+    if(!AD.on() || e.pointerType === 'mouse' || panel.hidden || panel.classList.contains('fullpage') || !e.isPrimary) return;
+    if(panel.querySelector('.pdlg')) return; // question « quitter sans enregistrer ? » ouverte
+    if(peutDefiler(e.target)) return;
+    // on reprend la fiche là où elle est, même si elle était en train de revenir
+    const x = AD.anim ? adDecalage() : 0; if(AD.anim){ AD.anim.cancel(); AD.anim = null; panel.style.translate = x + 'px 0'; }
+    g = {id: e.pointerId, x0: e.clientX, y0: e.clientY, base: x, actif: x !== 0, h: [{x: e.clientX, t: e.timeStamp}], w: panel.getBoundingClientRect().width};
+    if(g.actif){ panel.classList.add('ad-drag'); try { panel.setPointerCapture(e.pointerId); } catch(_){} }
+  });
+  panel.addEventListener('pointermove', e => {
+    if(!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+    if(!g.actif){
+      if(Math.abs(dx) < 10 && Math.abs(dy) < 10) return;           // petit seuil avant de décider
+      if(dx > 0 && dx > Math.abs(dy) * 1.4){ g.actif = true; g.x0 = e.clientX; panel.classList.add('ad-drag'); try { panel.setPointerCapture(e.pointerId); } catch(_){} }
+      else { g = null; return; }                                     // geste vertical : on laisse défiler
+    }
+    const brut = g.base + (e.clientX - g.x0), x = brut >= 0 ? brut : rubber(brut, g.w);
+    panel.style.translate = x + 'px 0';
+    scrim.style.opacity = String(Math.max(0, 1 - x / g.w));
+    g.h.push({x: e.clientX, t: e.timeStamp}); if(g.h.length > 6) g.h.shift();
+    e.preventDefault();
+  });
+  const lacher = e => {
+    if(!g || e.pointerId !== g.id) return;
+    const geste = g; g = null; if(!geste.actif) return;
+    const x = adDecalage(), a = geste.h[0], b = geste.h[geste.h.length - 1];
+    const v = b.t > a.t ? (b.x - a.x) / (b.t - a.t) * 1000 : 0;       // px/s au lâcher
+    const projete = x + (v / 1000) * .998 / (1 - .998);                // où l'élan l'emmène (formule d'Apple)
+    panel.classList.remove('ad-drag');
+    if(e.type !== 'pointercancel' && projete > geste.w * .5 && v > -100){
+      AD.relache = {x, v};
+      panel.style.translate = x + 'px 0';
+      scrim.click();                                                   // même chemin que le clic sur le voile
+      // la fermeture peut attendre un instant (vérification des modifications) : on regarde juste après
+      setTimeout(() => { if(!panel.hidden){ AD.relache = null; adRevenir(x, v); } }, 40);
+      return;
+    }
+    adRevenir(x, v);
+  };
+  panel.addEventListener('pointerup', lacher);
+  panel.addEventListener('pointercancel', lacher);
+})();
+function adRevenir(x, v){
+  if(!x){ panel.style.translate = ''; scrim.style.opacity = ''; return; }
+  if(typeof panel.animate !== 'function' || AD.calme()){ panel.style.translate = ''; scrim.style.opacity = ''; return; }
+  const dur = 380;
+  panel.style.translate = '0px 0'; scrim.style.opacity = '';
+  AD.anim = panel.animate([{translate: x + 'px 0'}, {translate: '0px 0'}], {duration: dur, easing: AD.ease});
+  AD.anim.onfinish = () => { AD.anim = null; panel.style.translate = ''; };
+  scrim.animate([{opacity: Math.max(0, 1 - x / panel.getBoundingClientRect().width)}, {opacity: 1}], {duration: dur, easing: AD.ease});
+}
+
 /* ---------- Fiches projet / tâche : les modifications restent dans la fiche jusqu'à « Valider » ----------
    S.draft = {kind, id, isNew, orig (copie avant modification), data (champs modifiés), ref (nouvel élément), refTypo} */
 function updateDraftBar(){
@@ -1744,7 +1919,7 @@ function openItemRaw(kind, id){ leaveFullpage(); if(!S.open || S.open.id !== id)
 function openItem(kind, id){ if(S.draft && S.draft.id === id){ openItemRaw(kind, id); return; } if(S.draft) guardDraft(() => openItemRaw(kind, id)); else openItemRaw(kind, id); }
 function closeItem(){ if(S.draft) guardDraft(closePanel); else closePanel(); }
 window.addEventListener('beforeunload', e => { if(draftDirty()){ e.preventDefault(); e.returnValue = ''; } });
-function closePanel(){ if(S.draft){ const d = S.draft; S.draft = null; if(d.isNew) mapOf(d.kind).delete(d.id); else if(d.orig && Object.keys(d.data).length) mapOf(d.kind).set(d.id, d.orig); renderMain(); } const wasFull = panel.classList.contains('fullpage'); panel.classList.remove('fullpage'); document.body.classList.remove('settingsmode'); if(wasFull) setTimeout(renderSection, 0); $('#settingsBtn').removeAttribute('aria-current'); S.mMsg = null; S.mConfirm = false; S.open = null; panel.hidden = true; scrim.hidden = true; panel.innerHTML = ''; panel.classList.remove('wide'); S.userMsg = ''; S.uEdit = null; S.pwdMsg = ''; }
+function closePanel(){ adGhostOut(); if(S.draft){ const d = S.draft; S.draft = null; if(d.isNew) mapOf(d.kind).delete(d.id); else if(d.orig && Object.keys(d.data).length) mapOf(d.kind).set(d.id, d.orig); renderMain(); } const wasFull = panel.classList.contains('fullpage'); panel.classList.remove('fullpage'); document.body.classList.remove('settingsmode'); if(wasFull) setTimeout(renderSection, 0); $('#settingsBtn').removeAttribute('aria-current'); S.mMsg = null; S.mConfirm = false; S.open = null; panel.hidden = true; scrim.hidden = true; panel.innerHTML = ''; panel.classList.remove('wide'); S.userMsg = ''; S.uEdit = null; S.pwdMsg = ''; }
 function openMyPassword(){ S.open = {kind:'me'}; S.pwdMsg = ''; renderPanel(); const f = $('#my-pwd1'); if(f) f.focus(); }
 function renderMyPassword(){
   panel.classList.remove('wide');
